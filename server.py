@@ -57,6 +57,10 @@ def storefront(live):
         html=html.replace("const demoCopy={", "const demoCopyOriginal={",1)
         html=html.replace("const imageLabels=", "const demoCopy="+json.dumps(CATALOG_LABELS,ensure_ascii=False)+"; const imageLabels=",1)
         html=html.replace("ac-preview-watch-v4","ac-live-watch-v1")
+        guide={"de":"Vergleiche Gesamtpreise inklusive Versand. Prüfe Zustand, Rückgabe und Händler.","en":"Compare total prices including delivery. Check condition, returns and seller.","ar":"قارن السعر الإجمالي مع الشحن، وتحقق من حالة المنتج وسياسة الإرجاع والبائع.","fr":"Comparez les prix totaux avec livraison, l’état et le vendeur.","es":"Compara precios totales con envío, estado y vendedor.","it":"Confronta prezzi totali con spedizione, condizioni e venditore.","pt":"Compare preços totais com envio, estado e vendedor."}
+        html=html.replace("const guideCopy=", "const oldGuideCopy=",1)
+        html=html.replace(";let modal='';",";const guideCopy="+json.dumps(guide,ensure_ascii=False)+";let modal='';",1)
+
         html=html.replace("if(productImages[g])","if(local&&productImages[g])")
         html=html.replace("else{pic.innerHTML=icon(arr[0].category)}","else{pic.innerHTML=icon(cats.includes(arr[0].category)?arr[0].category:'box')}")
         html=html.replace("if(u){const dest=", "if(u){const dest=",1)
