@@ -185,7 +185,7 @@ def approved_offers(query=""):
 CATALOG_LABELS={"de":"Echte Angebote · Nur freigegebene, aktuelle Händlerdaten. Keine Demopreise.","en":"Live catalog · Approved, current merchant data only. No demo prices.","ar":"الكتالوج الحقيقي · بيانات متاجر معتمدة وحديثة فقط. لا أسعار افتراضية.","fr":"Catalogue réel · Données marchands approuvées et actuelles uniquement.","es":"Catálogo real · Solo datos actuales y autorizados.","it":"Catalogo reale · Solo dati attuali e autorizzati.","pt":"Catálogo real · Apenas dados atuais e aprovados."}
 def storefront(live):
     html=HTML.decode("utf-8")
-    nav='<nav style="padding:12px 4%;text-align:center;background:#e8f1e7;font:600 14px system-ui"><a href="/">Demo / معاينة</a> &nbsp; | &nbsp; <a href="/catalog">Live catalog / الكتالوج الحقيقي</a></nav>'
+    nav='<nav style="padding:12px 4%;text-align:center;background:#e8f1e7;font:600 14px system-ui"><a href="/demo">Demo / معاينة</a> &nbsp; | &nbsp; <a href="/catalog">Live catalog / الكتالوج الحقيقي</a></nav>'
     html=html.replace("<body>","<body>"+nav,1)
     if live:
         html=html.replace("const local=true;","const local=false;",1)
@@ -200,6 +200,25 @@ def storefront(live):
         html=html.replace("else{pic.innerHTML=icon(arr[0].category)}","else{pic.innerHTML=icon(cats.includes(arr[0].category)?arr[0].category:'box')}")
         html=html.replace("if(u){const dest=", "if(u){const dest=",1)
     return html.encode()
+
+import html as html_lib
+PUBLIC_URL="https://ac-globalshop-storefront-preview.up.railway.app/"
+def commercial_ready():
+    return os.getenv("AC_PUBLIC_COMMERCIAL_APPROVED")=="yes" and bool(os.getenv("AC_IMPRINT_TEXT")) and bool(os.getenv("AC_PRIVACY_TEXT")) and os.getenv("AC_CATALOG_APPROVED")=="yes"
+def public_landing():
+    # Informational launch page, no analytics, accounts, cookies or offers.
+    return """<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop — Preisvergleich in Vorbereitung</title><meta name="description" content="AC GlobalShop: Preise und Versandkosten vergleichen. Der Dienst befindet sich in Vorbereitung."><meta name="robots" content="noindex,nofollow"><style>*{box-sizing:border-box}body{margin:0;background:#f7f9f4;color:#163b2d;font:16px/1.6 system-ui,sans-serif}header,main,footer{max-width:1120px;padding:24px;margin:auto}header{font-weight:800;font-size:25px;display:flex;align-items:center;gap:12px}header b{background:#163b2d;color:#dcf6ae;border-radius:12px;padding:8px 13px}.hero{background:#193e30;color:white;padding:clamp(28px,6vw,78px);border-radius:24px;min-height:320px}h1{font-size:clamp(36px,6vw,68px);line-height:1.04;margin:18px 0;letter-spacing:-.04em}.tag{color:#d4efad;font-weight:700;letter-spacing:.08em}p{max-width:740px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:15px;margin-top:24px}.tile{background:white;border:1px solid #d5dfd6;border-radius:14px;padding:22px}.tile strong{display:block;font-size:19px}.muted{color:#52685d;font-size:14px}a{color:inherit}footer{border-top:1px solid #d5dfd6;font-size:14px}.notice{padding:18px;background:#eef3e8;border-radius:12px;margin:20px 0}</style></head><body><header><b>AC</b> GlobalShop</header><main><section class="hero"><span class="tag">SEARCH · COMPARE · SAVE</span><h1>Preise vergleichen.<br>Bewusst einkaufen.</h1><p>Eine Plattform für den Vergleich von Händlerangeboten, Gesamtpreisen und Versandkosten — zunächst für Deutschland.</p><p><strong>In Vorbereitung · Coming soon</strong></p></section><div class="grid"><div class="tile"><strong>Elektronik</strong>Technik und Zubehör</div><div class="tile"><strong>Haushalt</strong>Produkte für den Alltag</div><div class="tile"><strong>Sport &amp; Freizeit</strong>Ausrüstung und Zubehör</div><div class="tile"><strong>Werkzeug</strong>Heimwerken und Garten</div></div><div class="notice"><strong>Vor dem Start</strong><p>Der Preisvergleich ist noch nicht freigeschaltet. Es werden keine Angebote, Bestellungen oder Zahlungen verarbeitet.</p><p lang="en">The service is being prepared. No offers, purchases or payments are currently available.</p><p lang="ar" dir="rtl">المنصة قيد التجهيز، ولا توجد عروض تجارية أو عمليات شراء أو دفع حالياً.</p></div><p class="muted">Diese Informationsseite verwendet keine Analyse- oder Marketing-Cookies. Technische Zugriffsprotokolle können beim Hosting-Anbieter anfallen.</p></main><footer>© AC GlobalShop · <a href="/login">Private Vorschau / Owner login</a></footer></body></html>""".encode()
+def marketing_drafts():
+    # Drafts only, no posting and no fabricated price or savings claims.
+    general={"de":"AC GlobalShop ist in Vorbereitung. Geplant: Händlerangebote und Gesamtpreise inklusive Versand vergleichen. "+PUBLIC_URL,"en":"AC GlobalShop is in preparation. Planned: compare merchant offers and total prices including delivery. "+PUBLIC_URL,"ar":"AC GlobalShop قيد التجهيز. هدفنا مقارنة عروض المتاجر والأسعار الإجمالية مع الشحن. "+PUBLIC_URL}
+    offers=[]
+    if commercial_ready():
+        for o in approved_offers()[:3]:
+            # Unknown shipping is not an all-in price.
+            if o["shipping_cents"] is None: continue
+            total=(o["price_cents"]+o["shipping_cents"])/100
+            offers.append({"title":o["title"],"caption_de":"Werbung / Affiliate-Link: "+o["title"]+" – Gesamtpreis "+format(total,".2f")+" EUR bei "+o["shop"]+". Stand: "+o["checked_at"]+". Preis und Verfügbarkeit können sich ändern. "+o["url"],"source_checked_at":o["checked_at"]})
+    return {"state":"draft_only","publication":"not_connected","launch_copy":general,"offer_drafts":offers}
 
 class Handler(BaseHTTPRequestHandler):
     def send_body(self,status,body,typ="text/plain; charset=utf-8",extra=None):
@@ -223,12 +242,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlsplit(self.path).path
         if path=="/health": return self.send_body(200,b"ok")
+        if path=="/":
+            return self.send_body(200,public_landing(),"text/html; charset=utf-8")
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
-        if path not in ("/","/login","/catalog","/api/offers","/ops"): return self.send_body(404,b"Not found")
+        if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing"): return self.send_body(404,b"Not found")
         if not self.authorized(password):
             if path=="/api/offers": return self.send_body(401,b'{"error":"unauthorized"}',"application/json")
             return self.login_page()
+        if path=="/marketing": return self.send_body(200,json.dumps(marketing_drafts(),ensure_ascii=False,indent=2).encode(),"application/json; charset=utf-8")
         if path=="/ops":
             status=sync_status()
             status["valid_offers"]=len(approved_offers())
@@ -251,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
         if not valid:
             time.sleep(0.5)
             return self.login_page(True)
-        return self.send_body(303,b"",extra={"Location":"/","Set-Cookie":"acpreview="+token(password)+"; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict"})
+        return self.send_body(303,b"",extra={"Location":"/demo","Set-Cookie":"acpreview="+token(password)+"; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict"})
 if __name__=="__main__":
     threading.Thread(target=sync_worker,daemon=True,name="affiliate-sync").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8080"))),Handler).serve_forever()
