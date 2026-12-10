@@ -242,8 +242,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlsplit(self.path).path
         if path=="/health": return self.send_body(200,b"ok")
-        if path=="/media/launch-de.mp4":
-            try: video=base64.b64decode(Path(__file__).with_name("launch-video.b64").read_bytes(),validate=True)
+        media_files={"/media/launch-de.mp4":"launch-video.b64","/media/ad-de.mp4":"ad-de.b64","/media/ad-en.mp4":"ad-en.b64"}
+        if path in media_files:
+            try: video=base64.b64decode(Path(__file__).with_name(media_files[path]).read_bytes(),validate=True)
             except (OSError,ValueError): return self.send_body(503,b"Media unavailable")
             return self.send_body(200,video,"video/mp4",{"Cache-Control":"public, max-age=3600"})
         if path=="/":
