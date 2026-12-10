@@ -1,6 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
-COPY server.py index.html ./
+COPY server.py index.html test_server.py ./
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+RUN python -m unittest -v test_server
 USER 65534:65534
-ENV PYTHONUNBUFFERED=1
 CMD ["python","server.py"]
