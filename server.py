@@ -12,6 +12,56 @@ def signature(value,password):
 def token(password):
     value=str(int(time.time())+43200)+"."+secrets.token_hex(16)
     return value+"."+signature(value,password)
+import json, re
+from datetime import datetime, timezone, timedelta
+def approved_offers(query=""):
+    # This preview accepts only owner-reviewed, authorized feed snapshots.
+    # No scraping, automatic enrollment, or external requests occur here.
+    if os.getenv("AC_CATALOG_APPROVED")!="yes": return []
+    hosts={x.strip().lower() for x in os.getenv("AC_APPROVED_LINK_HOSTS","").split(",") if x.strip()}
+    try:
+        rows=json.loads(os.getenv("AC_APPROVED_OFFERS_JSON","[]"))
+        if not isinstance(rows,list): return []
+    except ValueError: return []
+    now=datetime.now(timezone.utc)
+    found=[]
+    for o in rows[:5000]:
+        if not isinstance(o,dict): continue
+        if o.get("network") not in {"awin","ebay"} or o.get("currency")!="EUR" or o.get("market")!="DE": continue
+        g=str(o.get("gtin",""))
+        if not re.fullmatch(r"[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14}",g): continue
+        if sum(int(c)*(3 if i%2 else 1) for i,c in enumerate(reversed(g)))%10: continue
+        if not any(c!="0" for c in g): continue
+        p,s=o.get("price_cents"),o.get("shipping_cents")
+        if type(p) is not int or not 0<p<=100000000: continue
+        if s is not None and (type(s) is not int or not 0<=s<=100000000): continue
+        title,shop,cat=o.get("title"),o.get("shop"),o.get("category")
+        if not all(isinstance(v,str) and 0<len(v.strip())<=200 for v in (title,shop,cat)): continue
+        try:
+            checked=datetime.fromisoformat(o.get("checked_at","").replace("Z","+00:00"))
+            if not now-timedelta(hours=24)<=checked<=now+timedelta(minutes=5): continue
+            url=o.get("url","")
+            u=urlsplit(url)
+            if u.scheme!="https" or u.hostname not in hosts or u.username or u.password or u.port not in (443,None): continue
+        except (ValueError,TypeError,AttributeError): continue
+        if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
+        found.append({"gtin":g,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":"EUR","url":url,"checked_at":checked.isoformat()})
+    return sorted(found,key=lambda o:(o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
+CATALOG_LABELS={"de":"Echte Angebote · Nur freigegebene, aktuelle Händlerdaten. Keine Demopreise.","en":"Live catalog · Approved, current merchant data only. No demo prices.","ar":"الكتالوج الحقيقي · بيانات متاجر معتمدة وحديثة فقط. لا أسعار افتراضية.","fr":"Catalogue réel · Données marchands approuvées et actuelles uniquement.","es":"Catálogo real · Solo datos actuales y autorizados.","it":"Catalogo reale · Solo dati attuali e autorizzati.","pt":"Catálogo real · Apenas dados atuais e aprovados."}
+def storefront(live):
+    html=HTML.decode("utf-8")
+    nav='<nav style="padding:12px 4%;text-align:center;background:#e8f1e7;font:600 14px system-ui"><a href="/">Demo / معاينة</a> &nbsp; | &nbsp; <a href="/catalog">Live catalog / الكتالوج الحقيقي</a></nav>'
+    html=html.replace("<body>","<body>"+nav,1)
+    if live:
+        html=html.replace("const local=true;","const local=false;",1)
+        html=html.replace("const demoCopy={", "const demoCopyOriginal={",1)
+        html=html.replace("const imageLabels=", "const demoCopy="+json.dumps(CATALOG_LABELS,ensure_ascii=False)+"; const imageLabels=",1)
+        html=html.replace("ac-preview-watch-v4","ac-live-watch-v1")
+        html=html.replace("if(productImages[g])","if(local&&productImages[g])")
+        html=html.replace("else{pic.innerHTML=icon(arr[0].category)}","else{pic.innerHTML=icon(cats.includes(arr[0].category)?arr[0].category:'box')}")
+        html=html.replace("if(u){const dest=", "if(u){const dest=",1)
+    return html.encode()
+
 class Handler(BaseHTTPRequestHandler):
     def send_body(self,status,body,typ="text/plain; charset=utf-8",extra=None):
         self.send_response(status)
@@ -36,9 +86,15 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/health": return self.send_body(200,b"ok")
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
-        if path not in ("/","/login"): return self.send_body(404,b"Not found")
-        if not self.authorized(password): return self.login_page()
-        return self.send_body(200,HTML,"text/html; charset=utf-8")
+        if path not in ("/","/login","/catalog","/api/offers"): return self.send_body(404,b"Not found")
+        if not self.authorized(password):
+            if path=="/api/offers": return self.send_body(401,b'{"error":"unauthorized"}',"application/json")
+            return self.login_page()
+        if path=="/api/offers":
+            try: q=parse_qs(urlsplit(self.path).query,max_num_fields=4).get("q",[""])[0][:160]
+            except ValueError: return self.send_body(400,b'{"error":"invalid query"}',"application/json")
+            return self.send_body(200,json.dumps({"offers":approved_offers(q),"search_mode":"keywords_fallback"}).encode(),"application/json")
+        return self.send_body(200,storefront(path=="/catalog"),"text/html; charset=utf-8")
     def do_POST(self):
         if urlsplit(self.path).path!="/login": return self.send_body(404,b"Not found")
         user,password=credentials()
