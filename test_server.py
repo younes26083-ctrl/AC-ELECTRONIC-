@@ -66,4 +66,19 @@ class Tests(unittest.TestCase):
         self.assertIn("if(local&&productImages[g])",h)
     def test_blocked_api_host(self):
         with self.assertRaises(ValueError): s.download("https://evil.example/")
+    def test_public_landing(self):
+        text=s.public_landing().decode()
+        self.assertIn("AC GlobalShop",text)
+        self.assertIn("In Vorbereitung",text)
+        self.assertNotIn("Demo Shop",text)
+        self.assertNotIn("localStorage",text)
+    def test_marketing_no_unapproved_claims(self):
+        with patch.dict(os.environ,{},clear=True):
+            self.assertFalse(s.commercial_ready())
+            d=s.marketing_drafts()
+            self.assertEqual(d["offer_drafts"],[])
+            self.assertEqual(d["publication"],"not_connected")
+    def test_commercial_gate_legal(self):
+        with patch.dict(os.environ,{"AC_PUBLIC_COMMERCIAL_APPROVED":"yes","AC_CATALOG_APPROVED":"yes"},clear=True):
+            self.assertFalse(s.commercial_ready())
 if __name__=="__main__": unittest.main()
