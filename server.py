@@ -282,10 +282,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,public_landing(),"text/html; charset=utf-8")
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
-        if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing"): return self.send_body(404,b"Not found")
+        if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing","/owner"): return self.send_body(404,b"Not found")
         if not self.authorized(password):
             if path=="/api/offers": return self.send_body(401,b'{"error":"unauthorized"}',"application/json")
             return self.login_page()
+        if path in ("/owner","/login"):
+            from owner_dashboard import render
+            return self.send_body(200,render(sync_status(),approved_offers(),marketing_drafts()),"text/html; charset=utf-8")
         if path=="/marketing": return self.send_body(200,json.dumps(marketing_drafts(),ensure_ascii=False,indent=2).encode(),"application/json; charset=utf-8")
         if path=="/ops":
             status=sync_status()
@@ -309,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
         if not valid:
             time.sleep(0.5)
             return self.login_page(True)
-        return self.send_body(303,b"",extra={"Location":"/demo","Set-Cookie":"acpreview="+token(password)+"; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict"})
+        return self.send_body(303,b"",extra={"Location":"/owner","Set-Cookie":"acpreview="+token(password)+"; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict"})
 if __name__=="__main__":
     threading.Thread(target=sync_worker,daemon=True,name="affiliate-sync").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8080"))),Handler).serve_forever()
