@@ -12,6 +12,38 @@ def env(rows=None,**kw):
 class Tests(unittest.TestCase):
     def setUp(self):
         for k in s._sync_rows: s._sync_rows[k]=[]
+    def test_owner_dashboard_counts_and_local_time(self):
+        from owner_dashboard import render
+        data={"networks":{"awin":{"state":"error","http_status":403}},"last_cycle":"2026-12-11T12:30:00+00:00"}
+        html=render(data,[offer(),offer(shipping_cents=None)],{"offer_drafts":[{"caption_de":"<Test>"}]}).decode()
+        self.assertIn("13:30 CET",html)
+        self.assertIn("&lt;Test&gt;",html)
+        self.assertIn("المنتجات المتاحة</span><strong>1",html)
+        self.assertIn("العروض الصالحة</span><strong>2",html)
+        self.assertIn("رفض المصدر",html)
+    def test_owner_http_session(self):
+        import http.client, threading
+        from urllib.parse import urlencode
+        with patch.dict(os.environ,{"PREVIEW_USER":"owner","PREVIEW_PASSWORD":"fixture"},clear=True), s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            client=http.client.HTTPConnection(*httpd.server_address)
+            try:
+                client.request("GET","/owner")
+                self.assertIn(b'<form',client.getresponse().read())
+                client.request("POST","/login",urlencode({"user":"owner","password":"fixture"}))
+                login=client.getresponse()
+                self.assertEqual(login.status,303)
+                self.assertEqual(login.getheader("Location"),"/owner")
+                cookie=login.getheader("Set-Cookie").split(";")[0]
+                login.read()
+                client.request("GET","/owner",headers={"Cookie":cookie})
+                page=client.getresponse()
+                self.assertEqual(page.status,200)
+                self.assertIn("لوحة المالك",page.read().decode())
+            finally:
+                client.close()
+                httpd.shutdown()
+
     def test_gtin(self):
         self.assertTrue(s.gtin_ok(G))
         self.assertFalse(s.gtin_ok("0000000000000"))
