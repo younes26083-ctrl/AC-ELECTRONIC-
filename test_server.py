@@ -81,4 +81,21 @@ class Tests(unittest.TestCase):
     def test_commercial_gate_legal(self):
         with patch.dict(os.environ,{"AC_PUBLIC_COMMERCIAL_APPROVED":"yes","AC_CATALOG_APPROVED":"yes"},clear=True):
             self.assertFalse(s.commercial_ready())
+    def test_owner_awin_feed_directory(self):
+        u="https://productdata.awin.com/datafeed/download/apikey/fake/fid/42/delimiter/%7C/"
+        payload=("Advertiser ID,Primary Region,Membership Status,Datafeed Format,Feed ID,URL\n"
+                 "11,DE,inactive,Awin,42,"+u+"\n12,DE,active,Awin,42,"+u+"\n").encode()
+        with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",**{"Awin Product Feed":u}),clear=True),patch.object(s,"download",return_value=payload):
+            self.assertTrue(s.awin_configured())
+            self.assertEqual(s.awin_feed_config(),[{"approved":True,"merchant_id":"12","download_url":u,"delimiter":"|"}])
+    def test_owner_awin_blocks_external_host(self):
+        with patch.dict(os.environ,env(**{"Awin Product Feed":"https://evil.example/secret"}),clear=True),patch.object(s,"download") as fetch:
+            with self.assertRaises(ValueError): s.awin_feed_config()
+            fetch.assert_not_called()
+    def test_owner_awin_requires_active_de(self):
+        u="https://productdata.awin.com/datafeed/download/apikey/fake/fid/42/"
+        payload=("Advertiser ID,Primary Region,Membership Status,Datafeed Format,Feed ID,URL\n"
+                 "12,AT,active,Awin,42,"+u+"\n").encode()
+        with patch.dict(os.environ,env(**{"Awin Product Feed":u}),clear=True),patch.object(s,"download",return_value=payload):
+            with self.assertRaises(ValueError): s.awin_feed_config()
 if __name__=="__main__": unittest.main()
