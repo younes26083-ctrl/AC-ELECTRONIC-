@@ -98,4 +98,11 @@ class Tests(unittest.TestCase):
                  "12,AT,active,Awin,42,"+u+"\n").encode()
         with patch.dict(os.environ,env(**{"Awin Product Feed":u}),clear=True),patch.object(s,"download",return_value=payload):
             with self.assertRaises(ValueError): s.awin_feed_config()
+    def test_public_approved_films(self):
+        h=s.public_landing().decode()
+        self.assertIn("https://static.metricool.com/planner/202612/8755326-file-11395565247585051582.mp4",h)
+        self.assertIn("https://static.metricool.com/planner/202612/8755326-file-4693082320010571927.mp4",h)
+        self.assertIn("rel=\"noopener noreferrer\"",h)
+        self.assertNotIn("<video",h)
+        self.assertNotIn("GlobalShop AI",h)
 if __name__=="__main__": unittest.main()
