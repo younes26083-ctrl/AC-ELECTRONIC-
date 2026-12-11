@@ -104,6 +104,31 @@ class Tests(unittest.TestCase):
         self.assertIn("if(local&&productImages[g])",h)
     def test_blocked_api_host(self):
         with self.assertRaises(ValueError): s.download("https://evil.example/")
+    def test_public_indexing(self):
+        import http.client, threading
+        import xml.etree.ElementTree as ET
+        with patch.dict(os.environ, {"PREVIEW_USER":"local","PREVIEW_PASSWORD":"test"}, clear=True), s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            client = http.client.HTTPConnection(*httpd.server_address)
+            try:
+                for path in ["/","/robots.txt","/sitemap.xml","/owner","/demo","/api/offers","/login","/catalog","/ops","/marketing"]:
+                    client.request("GET",path)
+                    response = client.getresponse()
+                    body = response.read().decode()
+                    if path == "/":
+                        self.assertEqual(response.getheader("X-Robots-Tag"), "index, follow")
+                        self.assertNotIn("noindex",body)
+                        self.assertIn(f'rel="canonical" href="{s.PUBLIC_URL}"',body)
+                    elif path == "/robots.txt":
+                        self.assertIn("Sitemap: "+s.PUBLIC_URL+"sitemap.xml",body)
+                    elif path == "/sitemap.xml":
+                        self.assertEqual([x.text for x in ET.fromstring(body).iterfind(".//{*}loc")],[s.PUBLIC_URL])
+                    else:
+                        self.assertIn("noindex",response.getheader("X-Robots-Tag"))
+            finally:
+                client.close()
+                httpd.shutdown()
+
     def test_public_landing(self):
         text=s.public_landing().decode()
         self.assertIn("AC GlobalShop",text)
