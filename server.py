@@ -184,6 +184,7 @@ def refresh_cycle():
             with _sync_lock:
                 _sync_state[name]={"state":"error","error_type":type(e).__name__,"last_attempt":_sync_started,"count":len(_sync_rows[name])}
                 if isinstance(e,HTTPError): _sync_state[name]["http_status"]=e.code
+    print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","ebay_enabled":os.getenv("AC_EBAY_ENABLED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","ebay_credentials_present":all(bool(os.getenv(k)) for k in ("EBAY_CLIENT_ID","EBAY_CLIENT_SECRET","EBAY_CAMPAIGN_ID")),"awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("Awin Product Feed")),"target_count":len(targets())}),flush=True)
     print("affiliate_refresh "+json.dumps(sync_status()),flush=True)
 def sync_worker():
     while True:
