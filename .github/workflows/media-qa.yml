@@ -1,0 +1,28 @@
+name: AC GlobalShop media QA
+on:
+  push:
+    branches: [media-qa]
+    paths:
+      - 'media/voice_qa.py'
+      - '.github/workflows/media-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ac-globalshop-media-qa
+  cancel-in-progress: true
+jobs:
+  voice-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install local speech engine
+        run: python -m pip install piper-tts huggingface-hub
+      - name: Render and validate both narration samples
+        run: python media/voice_qa.py
+      - name: Verify reports
+        run: cat voice-output/voice-report.json
