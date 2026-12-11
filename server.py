@@ -241,7 +241,16 @@ def public_landing():
 
 def marketing_drafts():
     # Drafts only, no posting and no fabricated price or savings claims.
-    general={"de":"AC GlobalShop ist in Vorbereitung. Geplant: Händlerangebote und Gesamtpreise inklusive Versand vergleichen. "+PUBLIC_URL,"en":"AC GlobalShop is in preparation. Planned: compare merchant offers and total prices including delivery. "+PUBLIC_URL,"ar":"AC GlobalShop قيد التجهيز. هدفنا مقارنة عروض المتاجر والأسعار الإجمالية مع الشحن. "+PUBLIC_URL}
+    messages = {
+        "de": "Was kostet dein Einkauf mit Versand? AC GlobalShop bereitet den Preisvergleich für Deutschland vor. Entdecke die ersten Kategorien.",
+        "en": "How much will you pay with shipping? We’re building AC GlobalShop to compare total prices in Germany. Explore the first categories.",
+        "ar": "كم ستدفع بعد إضافة الشحن؟ نجهّز AC GlobalShop لمقارنة التكلفة الإجمالية في ألمانيا. اكتشف الأقسام الأولى.",
+        "fr": "Quel prix paierez-vous avec la livraison ? AC GlobalShop prépare son comparateur de prix pour l’Allemagne. Découvrez les premières catégories.",
+        "es": "¿Cuánto pagarás con el envío? Estamos preparando AC GlobalShop para comparar precios totales en Alemania. Explora las primeras categorías.",
+        "it": "Quanto spenderai con la spedizione? Stiamo preparando AC GlobalShop per confrontare i prezzi totali in Germania. Scopri le prime categorie.",
+        "pt": "Quanto vai pagar com os portes de envio? Estamos a preparar o AC GlobalShop para comparar preços totais na Alemanha. Explore as primeiras categorias.",
+    }
+    general = {lang: message + " " + PUBLIC_URL for lang, message in messages.items()}
     offers=[]
     if commercial_ready():
         for o in approved_offers()[:3]:
@@ -300,6 +309,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,json.dumps({"offers":approved_offers(q),"search_mode":"keywords_fallback"}).encode(),"application/json")
         return self.send_body(200,storefront(path=="/catalog"),"text/html; charset=utf-8")
     def do_POST(self):
+        if urlsplit(self.path).path == "/logout":
+            return self.send_body(303, b"", extra={
+                "Location": "/login",
+                "Set-Cookie": "acpreview=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
+            })
         if urlsplit(self.path).path!="/login": return self.send_body(404,b"Not found")
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
