@@ -26,16 +26,12 @@ class NoRedirect(HTTPRedirectHandler):
 _opener=build_opener(NoRedirect())
 def download(url,headers=None,data=None,limit=2_000_000):
     u=urlsplit(url)
-    if u.scheme!="https" or u.hostname not in {"api.ebay.com","productdata.awin.com"} or u.username or u.password or u.port not in (443,None):
+    if u.scheme!="https" or u.hostname not in {"productdata.awin.com"} or u.username or u.password or u.port not in (443,None):
         raise ValueError("unapproved API host")
     with _opener.open(Request(url,data=data,headers=headers or {}),timeout=15) as response:
         payload=response.read(limit+1)
         if len(payload)>limit: raise ValueError("feed exceeds pilot size cap")
         return payload
-def api(url,headers=None,data=None):
-    value=json.loads(download(url,headers,data))
-    if not isinstance(value,dict): raise ValueError("invalid API response")
-    return value
 def gtin_ok(g):
     return isinstance(g,str) and bool(re.fullmatch(r"[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14}",g)) and any(c!="0" for c in g) and sum(int(c)*(3 if i%2 else 1) for i,c in enumerate(reversed(g)))%10==0
 def cents(v):
@@ -48,48 +44,24 @@ def targets():
     try: raw=json.loads(os.getenv("AC_TARGET_GTINS_JSON","{}"))
     except ValueError: return {}
     if not isinstance(raw,dict): return {}
-    return {g:c for g,c in list(raw.items())[:8] if gtin_ok(g) and c in ("electronics","home","sports","tools")}
-def ebay_configured():
-    return os.getenv("AC_EBAY_ENABLED")=="yes" and all(os.getenv(k) for k in ("EBAY_CLIENT_ID","EBAY_CLIENT_SECRET","EBAY_CAMPAIGN_ID")) and bool(targets())
-def ebay_refresh():
-    campaign=os.environ["EBAY_CAMPAIGN_ID"]
-    if not re.fullmatch(r"[0-9]{1,30}",campaign): raise ValueError("invalid campaign")
-    auth=base64.b64encode((os.environ["EBAY_CLIENT_ID"]+":"+os.environ["EBAY_CLIENT_SECRET"]).encode()).decode()
-    data=urlencode({"grant_type":"client_credentials","scope":"https://api.ebay.com/oauth/api_scope"}).encode()
-    tok=api("https://api.ebay.com/identity/v1/oauth2/token",{"Authorization":"Basic "+auth,"Content-Type":"application/x-www-form-urlencoded"},data)["access_token"]
-    hdr={"Authorization":"Bearer "+tok,"X-EBAY-C-MARKETPLACE-ID":"EBAY_DE","X-EBAY-C-ENDUSERCTX":"affiliateCampaignId="+campaign+",contextualLocation=country%3DDE"}
-    now=datetime.now(timezone.utc).isoformat()
-    rows=[]
-    for g,cat in targets().items():
-        params=urlencode({"gtin":g,"limit":"5","filter":"buyingOptions:{FIXED_PRICE},conditionIds:{1000},deliveryCountry:DE"})
-        result=api("https://api.ebay.com/buy/browse/v1/item_summary/search?"+params,hdr)
-        for hit in result.get("itemSummaries",[])[:5]:
-            if not isinstance(hit,dict) or not hit.get("itemId"): continue
-            d=api("https://api.ebay.com/buy/browse/v1/item/"+quote(hit["itemId"],safe=""),hdr)
-            if str(d.get("conditionId"))!="1000" or "FIXED_PRICE" not in d.get("buyingOptions",[]): continue
-            # Verify returned GTIN, never infer from a title or a keyword search.
-            actual=d.get("gtin") or d.get("product",{}).get("gtin")
-            actual=actual if isinstance(actual,list) else [actual]
-            if not any(gtin_ok(x) and x.zfill(14)==g.zfill(14) for x in actual): continue
-            p=d.get("price",{})
-            if p.get("currency")!="EUR" or cents(p.get("value")) in (None,0): continue
-            costs=[cents(x.get("shippingCost",{}).get("value")) for x in d.get("shippingOptions",[]) if x.get("shippingCost",{}).get("currency")=="EUR" and x.get("shippingCostType")=="FIXED"]
-            known=[x for x in costs if x is not None]
-            link=d.get("itemAffiliateWebUrl","")
-            if urlsplit(link).hostname not in ("www.ebay.de","ebay.de","www.ebay.com","ebay.com"): continue
-            title=d.get("title",""); seller=d.get("seller",{}).get("username","")
-            if not title or not seller: continue
-            rows.append({"network":"ebay","market":"DE","gtin":g,"title":title,"shop":"eBay · "+seller,"category":cat,"price_cents":cents(p.get("value")),"shipping_cents":min(known) if known else None,"currency":"EUR","url":link,"checked_at":now})
-    return rows
+    return {g:c for g,c in list(raw.items())[:8] if gtin_ok(g) and c in ("electronics","home","sports","tools","beauty")}
 def awin_configured():
     return os.getenv("AC_AWIN_ENABLED")=="yes" and bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("Awin Product Feed")) and bool(targets())
+class NoApprovedFeed(ValueError):
+    pass
+
 def awin_feed_config():
     explicit=os.getenv("AC_AWIN_FEEDS_JSON")
-    if explicit: return json.loads(explicit)
+    if explicit:
+        feeds=json.loads(explicit)
+        if not isinstance(feeds,list) or len(feeds)!=1 or not isinstance(feeds[0],dict) or feeds[0].get("approved") is not True or str(feeds[0].get("merchant_id"))!="131974":
+            raise ValueError("unexpected advertiser configuration")
+        supplied=feeds[0].get("download_url","")
+    else:
+        supplied=os.getenv("Awin Product Feed","").strip()
     # The owner's pasted feed stays in Railway. Confirm German market and active membership
     # using the authenticated Awin feed directory before processing any product data.
     from urllib.parse import unquote
-    supplied=os.getenv("Awin Product Feed","").strip()
     u=urlsplit(supplied)
     if u.scheme!="https" or u.hostname!="productdata.awin.com" or u.username or u.password or u.port not in (443,None):
         raise ValueError("invalid Awin feed host")
@@ -104,9 +76,9 @@ def awin_feed_config():
     if m.group(1)=="download" and not (fid or mid): raise ValueError("feed identifier required")
     for row in reader:
         v={str(k).strip().lower():str(val or "").strip() for k,val in row.items()}
-        if v.get("primary region","").upper()!="DE" or v.get("membership status","").lower()!="active" or v.get("datafeed format","").lower()!="awin": continue
+        if v.get("primary region","").upper()!="DE" or v.get("membership status","").lower()!="active" or v.get("datafeed format","").lower() not in ("awin","legacy"): continue
         merchant=v.get("advertiser id","")
-        if not merchant.isdigit(): continue
+        if merchant!="131974": continue
         if fid and v.get("feed id")!=fid.group(1): continue
         if mid and merchant!=mid.group(1): continue
         url=supplied if m.group(1)=="download" else v.get("url","")
@@ -117,8 +89,20 @@ def awin_feed_config():
         if delim not in (",",";","|","\\t"): continue
         selected.append({"approved":True,"merchant_id":merchant,"download_url":url,"delimiter":delim})
         if len(selected)>=1: break
-    if not selected: raise ValueError("no verified active German legacy feed")
+    if not selected: raise NoApprovedFeed("no verified active German legacy feed")
     return selected
+def valid_product_link(link):
+    try:
+        u=urlsplit(link)
+        if u.scheme!="https" or u.hostname not in ("www.awin1.com","awin1.com") or u.username or u.password or u.port not in (443,None):
+            return False
+        q=parse_qs(u.query)
+        if u.path=="/pclick.php":
+            return q.get("a")==["3184717"] and q.get("m")==["131974"] and len(q.get("p",[]))==1 and q["p"][0].isdigit()
+        return u.path=="/cread.php" and q.get("awinaffid")==["3184717"] and q.get("awinmid")==["131974"] and len(q.get("ued",[]))==1
+    except (ValueError,TypeError):
+        return False
+
 def awin_refresh():
     feeds=awin_feed_config()
     if not isinstance(feeds,list) or not 1<=len(feeds)<=2: raise ValueError("expected one or two approved feeds")
@@ -141,13 +125,13 @@ def awin_refresh():
         if len(payload)>12_000_000: raise ValueError("feed exceeds pilot size cap")
         reader=csv.DictReader(io.StringIO(payload.decode("utf-8-sig")),delimiter=feed.get("delimiter",","))
         for i,row in enumerate(reader):
-            if i>=50000: break
+            if i>=50000: raise ValueError("feed exceeds pilot row limit")
             if str(row.get("merchant_id",""))!=merchant or row.get("currency")!="EUR" or row.get("in_stock")!="1": continue
             if row.get("is_for_sale")=="0" or row.get("product_condition","").lower() not in ("new","neu"): continue
             g=row.get("product_GTIN") or row.get("product_gtin") or row.get("ean") or ""
             if g not in wanted: continue
             p=cents(row.get("search_price")); link=row.get("aw_deep_link","")
-            if p in (None,0) or urlsplit(link).hostname not in ("www.awin1.com","awin1.com"): continue
+            if p in (None,0) or not valid_product_link(link): continue
             stamp=row.get("last_updated","")
             if len(stamp)<16: continue
             try:
@@ -156,11 +140,11 @@ def awin_refresh():
                 dt=dt.astimezone(timezone.utc)
             except ValueError: continue
             rows.append({"network":"awin","market":"DE","gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":wanted[g],"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"checked_at":dt.isoformat()})
-            if len(rows)>=500: return rows
+            if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
     return rows
 _sync_lock=threading.Lock()
-_sync_rows={"ebay":[],"awin":[]}
-_sync_state={"ebay":{"state":"not_configured"},"awin":{"state":"not_configured"}}
+_sync_rows={"awin":[]}
+_sync_state={"awin":{"state":"not_configured"}}
 _sync_started=None
 def sync_status():
     with _sync_lock:
@@ -168,7 +152,7 @@ def sync_status():
 def refresh_cycle():
     global _sync_started
     _sync_started=datetime.now(timezone.utc).isoformat()
-    for name,configured,fetch in (("ebay",ebay_configured,ebay_refresh),("awin",awin_configured,awin_refresh)):
+    for name,configured,fetch in (("awin",awin_configured,awin_refresh),):
         if os.getenv("AC_CATALOG_APPROVED")!="yes" or not configured():
             with _sync_lock:
                 _sync_rows[name]=[]
@@ -182,9 +166,11 @@ def refresh_cycle():
         except Exception as e:
             # Do not log request URLs, response bodies, or keys.
             with _sync_lock:
+                if isinstance(e,NoApprovedFeed) or isinstance(e,HTTPError) and e.code in (401,403):
+                    _sync_rows[name]=[]
                 _sync_state[name]={"state":"error","error_type":type(e).__name__,"last_attempt":_sync_started,"count":len(_sync_rows[name])}
                 if isinstance(e,HTTPError): _sync_state[name]["http_status"]=e.code
-    print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","ebay_enabled":os.getenv("AC_EBAY_ENABLED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","ebay_credentials_present":all(bool(os.getenv(k)) for k in ("EBAY_CLIENT_ID","EBAY_CLIENT_SECRET","EBAY_CAMPAIGN_ID")),"awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("Awin Product Feed")),"target_count":len(targets())}),flush=True)
+    print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("Awin Product Feed")),"target_count":len(targets())}),flush=True)
     print("affiliate_refresh "+json.dumps(sync_status()),flush=True)
 def sync_worker():
     while True:
@@ -202,12 +188,12 @@ def approved_offers(query=""):
         if not isinstance(rows,list): return []
     except ValueError: return []
     with _sync_lock:
-        rows=rows+list(_sync_rows['ebay'])+list(_sync_rows['awin'])
+        rows=rows+list(_sync_rows['awin'])
     now=datetime.now(timezone.utc)
     found=[]
     for o in rows[:5000]:
         if not isinstance(o,dict): continue
-        if o.get("network") not in {"awin","ebay"} or o.get("currency")!="EUR" or o.get("market")!="DE": continue
+        if o.get("network")!="awin" or not valid_product_link(o.get("url","")) or o.get("currency")!="EUR" or o.get("market")!="DE": continue
         g=str(o.get("gtin",""))
         if not re.fullmatch(r"[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14}",g): continue
         if sum(int(c)*(3 if i%2 else 1) for i,c in enumerate(reversed(g)))%10: continue
@@ -255,7 +241,16 @@ def public_landing():
 
 def marketing_drafts():
     # Drafts only, no posting and no fabricated price or savings claims.
-    general={"de":"AC GlobalShop ist in Vorbereitung. Geplant: Händlerangebote und Gesamtpreise inklusive Versand vergleichen. "+PUBLIC_URL,"en":"AC GlobalShop is in preparation. Planned: compare merchant offers and total prices including delivery. "+PUBLIC_URL,"ar":"AC GlobalShop قيد التجهيز. هدفنا مقارنة عروض المتاجر والأسعار الإجمالية مع الشحن. "+PUBLIC_URL}
+    messages = {
+        "de": "Was kostet dein Einkauf mit Versand? AC GlobalShop bereitet den Preisvergleich für Deutschland vor. Entdecke die ersten Kategorien.",
+        "en": "How much will you pay with shipping? We’re building AC GlobalShop to compare total prices in Germany. Explore the first categories.",
+        "ar": "كم ستدفع بعد إضافة الشحن؟ نجهّز AC GlobalShop لمقارنة التكلفة الإجمالية في ألمانيا. اكتشف الأقسام الأولى.",
+        "fr": "Quel prix paierez-vous avec la livraison ? AC GlobalShop prépare son comparateur de prix pour l’Allemagne. Découvrez les premières catégories.",
+        "es": "¿Cuánto pagarás con el envío? Estamos preparando AC GlobalShop para comparar precios totales en Alemania. Explora las primeras categorías.",
+        "it": "Quanto spenderai con la spedizione? Stiamo preparando AC GlobalShop per confrontare i prezzi totali in Germania. Scopri le prime categorie.",
+        "pt": "Quanto vai pagar com os portes de envio? Estamos a preparar o AC GlobalShop para comparar preços totais na Alemanha. Explore as primeiras categorias.",
+    }
+    general = {lang: message + " " + PUBLIC_URL for lang, message in messages.items()}
     offers=[]
     if commercial_ready():
         for o in approved_offers()[:3]:
@@ -296,10 +291,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,public_landing(),"text/html; charset=utf-8")
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
-        if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing"): return self.send_body(404,b"Not found")
+        if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing","/owner"): return self.send_body(404,b"Not found")
         if not self.authorized(password):
             if path=="/api/offers": return self.send_body(401,b'{"error":"unauthorized"}',"application/json")
             return self.login_page()
+        if path in ("/owner","/login"):
+            from owner_dashboard import render
+            return self.send_body(200,render(sync_status(),approved_offers(),marketing_drafts()),"text/html; charset=utf-8")
         if path=="/marketing": return self.send_body(200,json.dumps(marketing_drafts(),ensure_ascii=False,indent=2).encode(),"application/json; charset=utf-8")
         if path=="/ops":
             status=sync_status()
@@ -311,6 +309,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,json.dumps({"offers":approved_offers(q),"search_mode":"keywords_fallback"}).encode(),"application/json")
         return self.send_body(200,storefront(path=="/catalog"),"text/html; charset=utf-8")
     def do_POST(self):
+        if urlsplit(self.path).path == "/logout":
+            return self.send_body(303, b"", extra={
+                "Location": "/login",
+                "Set-Cookie": "acpreview=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict"
+            })
         if urlsplit(self.path).path!="/login": return self.send_body(404,b"Not found")
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
@@ -323,7 +326,7 @@ class Handler(BaseHTTPRequestHandler):
         if not valid:
             time.sleep(0.5)
             return self.login_page(True)
-        return self.send_body(303,b"",extra={"Location":"/demo","Set-Cookie":"acpreview="+token(password)+"; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict"})
+        return self.send_body(303,b"",extra={"Location":"/owner","Set-Cookie":"acpreview="+token(password)+"; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict"})
 if __name__=="__main__":
     threading.Thread(target=sync_worker,daemon=True,name="affiliate-sync").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8080"))),Handler).serve_forever()

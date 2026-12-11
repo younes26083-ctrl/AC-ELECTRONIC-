@@ -5,13 +5,52 @@ from urllib.parse import urlsplit
 import server as s
 G="4006381333931"
 def offer(**kw):
-    d=dict(network="ebay",market="DE",gtin=G,title="Pilot item",shop="Test seller",category="tools",price_cents=1000,shipping_cents=200,currency="EUR",url="https://www.ebay.de/itm/123",checked_at=datetime.now(timezone.utc).isoformat())
+    d=dict(network="awin",market="DE",gtin=G,title="Pilot item",shop="Test seller",category="tools",price_cents=1000,shipping_cents=200,currency="EUR",url="https://www.awin1.com/pclick.php?a=3184717&m=131974&p=123",checked_at=datetime.now(timezone.utc).isoformat())
     d.update(kw); return d
 def env(rows=None,**kw):
     return {"AC_CATALOG_APPROVED":"yes","AC_APPROVED_LINK_HOSTS":"www.ebay.de,www.awin1.com","AC_APPROVED_OFFERS_JSON":json.dumps(rows or []),"AC_TARGET_GTINS_JSON":json.dumps({G:"tools"}),**kw}
 class Tests(unittest.TestCase):
     def setUp(self):
         for k in s._sync_rows: s._sync_rows[k]=[]
+    def test_owner_dashboard_counts_and_local_time(self):
+        from owner_dashboard import render
+        data={"networks":{"awin":{"state":"error","http_status":403}},"last_cycle":"2026-12-11T12:30:00+00:00"}
+        html=render(data,[offer(),offer(shipping_cents=None)],{"offer_drafts":[{"caption_de":"<Test>"}]}).decode()
+        self.assertIn("13:30 CET",html)
+        self.assertIn("&lt;Test&gt;",html)
+        self.assertIn("المنتجات المتاحة</span><strong>1",html)
+        self.assertIn("العروض الصالحة</span><strong>2",html)
+        self.assertIn("رفض المصدر",html)
+    def test_owner_http_session(self):
+        import http.client, threading
+        from urllib.parse import urlencode
+        with patch.dict(os.environ,{"PREVIEW_USER":"owner","PREVIEW_PASSWORD":"fixture"},clear=True), s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            client=http.client.HTTPConnection(*httpd.server_address)
+            try:
+                client.request("GET","/owner")
+                self.assertIn(b'<form',client.getresponse().read())
+                client.request("POST","/login",urlencode({"user":"owner","password":"fixture"}))
+                login=client.getresponse()
+                self.assertEqual(login.status,303)
+                self.assertEqual(login.getheader("Location"),"/owner")
+                cookie=login.getheader("Set-Cookie").split(";")[0]
+                login.read()
+                client.request("GET","/owner",headers={"Cookie":cookie})
+                page=client.getresponse()
+                self.assertEqual(page.status,200)
+                html = page.read().decode()
+                self.assertIn("لوحة المالك", html)
+                self.assertEqual(html.count("<details>"), 7)
+                client.request("POST", "/logout", headers={"Cookie": cookie})
+                logout = client.getresponse()
+                self.assertEqual(logout.status, 303)
+                self.assertIn("Max-Age=0", logout.getheader("Set-Cookie"))
+                logout.read()
+            finally:
+                client.close()
+                httpd.shutdown()
+
     def test_gtin(self):
         self.assertTrue(s.gtin_ok(G))
         self.assertFalse(s.gtin_ok("0000000000000"))
@@ -40,25 +79,24 @@ class Tests(unittest.TestCase):
         with patch.dict(os.environ,{},clear=True),patch.object(s,"download") as fetch:
             s.refresh_cycle()
             fetch.assert_not_called()
-            self.assertEqual(s.sync_status()["networks"]["ebay"]["state"],"not_configured")
-    def test_ebay_mock(self):
-        d={"conditionId":"1000","buyingOptions":["FIXED_PRICE"],"gtin":G,"price":{"currency":"EUR","value":"10.00"},"shippingOptions":[{"shippingCostType":"FIXED","shippingCost":{"currency":"EUR","value":"2.00"}}],"itemAffiliateWebUrl":"https://www.ebay.de/itm/123","title":"Pilot item","seller":{"username":"test"}}
-        with patch.dict(os.environ,env(AC_EBAY_ENABLED="yes",EBAY_CLIENT_ID="fake",EBAY_CLIENT_SECRET="fake",EBAY_CAMPAIGN_ID="123"),clear=True),patch.object(s,"api",side_effect=[{"access_token":"fake"},{"itemSummaries":[{"itemId":"x"}]},d]) as api:
-            r=s.ebay_refresh()
-            self.assertEqual(len(r),1); self.assertEqual(r[0]["shipping_cents"],200)
-            self.assertIn("affiliateCampaignId=123",api.call_args_list[1].args[1]["X-EBAY-C-ENDUSERCTX"])
-    def test_ebay_wrong_gtin(self):
-        d={"conditionId":"1000","buyingOptions":["FIXED_PRICE"],"gtin":"0000000000000"}
-        with patch.dict(os.environ,env(EBAY_CLIENT_ID="fake",EBAY_CLIENT_SECRET="fake",EBAY_CAMPAIGN_ID="123"),clear=True),patch.object(s,"api",side_effect=[{"access_token":"fake"},{"itemSummaries":[{"itemId":"x"}]},d]):
-            self.assertEqual(s.ebay_refresh(),[])
+            self.assertEqual(s.sync_status()["networks"]["awin"]["state"],"not_configured")
+    def test_excluded_network(self):
+        with patch.dict(os.environ,env([offer(network="ebay")],AC_EBAY_ENABLED="yes"),clear=True),patch.object(s,"download") as fetch:
+            s.refresh_cycle()
+            fetch.assert_not_called()
+            self.assertEqual(s.approved_offers(),[])
+    def test_wrong_publisher_and_advertiser(self):
+        url=offer()["url"]
+        for wrong in (url.replace("3184717","123"),url.replace("131974","123"),url.replace("https:","http:")):
+            self.assertFalse(s.valid_product_link(wrong))
     def test_awin_mock(self):
-        cfg=[dict(approved=True,merchant_id="12",download_url="https://productdata.awin.com/datafeed/download/example")]
-        payload=("merchant_id,currency,in_stock,product_condition,ean,search_price,aw_deep_link,last_updated,product_name,merchant_name,delivery_cost\n12,EUR,1,new,"+G+",15.00,https://www.awin1.com/cread.php,"+datetime.now(timezone.utc).isoformat()+",Pilot,Test seller,3.00\n").encode()
-        with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_FEEDS_JSON=json.dumps(cfg)),clear=True),patch.object(s,"download",return_value=payload):
+        cfg=[dict(approved=True,merchant_id="131974",download_url="https://productdata.awin.com/datafeed/download/example")]
+        payload=("merchant_id,currency,in_stock,product_condition,ean,search_price,aw_deep_link,last_updated,product_name,merchant_name,delivery_cost\n131974,EUR,1,new,"+G+",15.00,https://www.awin1.com/pclick.php?a=3184717&m=131974&p=123,"+datetime.now(timezone.utc).isoformat()+",Pilot,Test seller,3.00\n").encode()
+        with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_FEEDS_JSON=json.dumps(cfg)),clear=True),patch.object(s,"awin_feed_config",return_value=cfg),patch.object(s,"download",return_value=payload):
             r=s.awin_refresh(); self.assertEqual(len(r),1); self.assertEqual(r[0]["price_cents"],1500)
     def test_worker_error_safe(self):
-        with patch.dict(os.environ,env(AC_EBAY_ENABLED="yes",EBAY_CLIENT_ID="fake",EBAY_CLIENT_SECRET="fake",EBAY_CAMPAIGN_ID="123"),clear=True),patch.object(s,"ebay_refresh",side_effect=RuntimeError("secret not logged")):
-            s.refresh_cycle(); self.assertEqual(s.sync_status()["networks"]["ebay"]["error_type"],"RuntimeError")
+        with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_FEEDS_JSON="[]"),clear=True),patch.object(s,"awin_refresh",side_effect=RuntimeError("secret not logged")):
+            s.refresh_cycle(); self.assertEqual(s.sync_status()["networks"]["awin"]["error_type"],"RuntimeError")
     def test_no_fake_catalog(self):
         h=s.storefront(True).decode()
         self.assertIn("const local=false;",h)
@@ -84,10 +122,22 @@ class Tests(unittest.TestCase):
     def test_owner_awin_feed_directory(self):
         u="https://productdata.awin.com/datafeed/download/apikey/fake/fid/42/delimiter/%7C/"
         payload=("Advertiser ID,Primary Region,Membership Status,Datafeed Format,Feed ID,URL\n"
-                 "11,DE,inactive,Awin,42,"+u+"\n12,DE,active,Awin,42,"+u+"\n").encode()
+                 "11,DE,inactive,Awin,42,"+u+"\n131974,DE,active,Awin,42,"+u+"\n").encode()
         with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",**{"Awin Product Feed":u}),clear=True),patch.object(s,"download",return_value=payload):
             self.assertTrue(s.awin_configured())
-            self.assertEqual(s.awin_feed_config(),[{"approved":True,"merchant_id":"12","download_url":u,"delimiter":"|"}])
+            self.assertEqual(s.awin_feed_config(),[{"approved":True,"merchant_id":"131974","download_url":u,"delimiter":"|"}])
+    def test_revoked_feed_removes_cached_offers(self):
+        s._sync_rows["awin"]=[offer()]
+        with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_FEEDS_JSON="[]"),clear=True),patch.object(s,"awin_refresh",side_effect=s.NoApprovedFeed()):
+            s.refresh_cycle()
+            self.assertEqual(s.approved_offers(),[])
+
+    def test_other_active_merchant_excluded(self):
+        u="https://productdata.awin.com/datafeed/list/apikey/fake"
+        body=b"Advertiser ID,Primary Region,Membership Status,Datafeed Format,Feed ID,URL\n999,DE,active,Awin,42,https://productdata.awin.com/datafeed/download/apikey/fake/fid/42/\n"
+        with patch.dict(os.environ,{"Awin Product Feed":u},clear=True),patch.object(s,"download",return_value=body):
+            with self.assertRaises(s.NoApprovedFeed): s.awin_feed_config()
+
     def test_owner_awin_blocks_external_host(self):
         with patch.dict(os.environ,env(**{"Awin Product Feed":"https://evil.example/secret"}),clear=True),patch.object(s,"download") as fetch:
             with self.assertRaises(ValueError): s.awin_feed_config()
