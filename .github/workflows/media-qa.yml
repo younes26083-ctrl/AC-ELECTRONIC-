@@ -4,6 +4,7 @@ on:
     branches: [media-qa]
     paths:
       - 'media/voice_qa.py'
+      - 'media/render_review.py'
       - '.github/workflows/media-qa.yml'
   workflow_dispatch:
 permissions:
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   voice-qa:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,3 +27,22 @@ jobs:
         run: python media/voice_qa.py
       - name: Verify reports
         run: cat voice-output/voice-report.json
+      - name: Install video tools
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+      - name: Render review videos
+        run: python media/render_review.py
+      - name: Save review videos and source manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: AC-GlobalShop-bilingual-review
+          path: review/
+          retention-days: 5
+          if-no-files-found: error
+      - name: Save voice samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AC-GlobalShop-neural-voice
+          path: voice-output/
+          retention-days: 5
+          if-no-files-found: error
