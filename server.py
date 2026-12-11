@@ -294,12 +294,15 @@ function translate(){
  ui.querySelectorAll('label').forEach((el,i)=>el.firstChild.nodeValue=tr[17+i%2]+' (€)');
  help.textContent='iPhone (Safari): '+tr[23]+' · Android (Chrome ⋮): '+tr[24];reset.textContent=tr[25];
  put('section.notice:not(#ac-app)',22);
+const cover=document.querySelector('.hero img');if(cover)cover.alt=tr[7];
+const admin=document.querySelector('footer a');if(admin)admin.textContent=['Inhaber-Login','Owner login','دخول المالك','Accès propriétaire','Acceso del propietario','Accesso proprietario','Acesso do proprietário'][rows.indexOf(tr)];
  if(slot)document.title='AC GlobalShop · '+tr[5];
  ui.oninput();
 }
 picker.value=rows.some(r=>r[0]===location.hash.slice(1))?location.hash.slice(1):'de';
 picker.onchange=()=>{translate();history.replaceState(null,'','#'+picker.value)};
 translate();
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',translate,{once:true});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{btn.hidden=true});
 })();
 </script></section>"""
