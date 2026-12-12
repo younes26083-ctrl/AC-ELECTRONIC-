@@ -178,7 +178,7 @@ def sync_worker():
         except Exception as e: print("affiliate_refresh_error "+type(e).__name__,flush=True)
         time.sleep(3600)
 
-def approved_offers(query=""):
+def approved_offers(query="", *, feed_only=False):
     # This preview accepts only owner-reviewed, authorized feed snapshots.
     # No scraping, automatic enrollment, or external requests occur here.
     if os.getenv("AC_CATALOG_APPROVED")!="yes": return []
@@ -188,7 +188,7 @@ def approved_offers(query=""):
         if not isinstance(rows,list): return []
     except ValueError: return []
     with _sync_lock:
-        rows=rows+list(_sync_rows['awin'])
+        rows=([] if feed_only else rows)+list(_sync_rows['awin'])
     now=datetime.now(timezone.utc)
     found=[]
     for o in rows[:5000]:
@@ -437,6 +437,50 @@ def marketing_drafts():
             offers.append({"title":o["title"],"caption_de":"Werbung / Affiliate-Link: "+o["title"]+" – Gesamtpreis "+format(total,".2f")+" EUR bei "+o["shop"]+". Stand: "+o["checked_at"]+". Preis und Verfügbarkeit können sich ändern. "+o["url"],"source_checked_at":o["checked_at"]})
     return {"state":"draft_only","publication":"not_connected","launch_copy":general,"offer_drafts":offers}
 
+def public_products():
+    products = {}
+    if os.getenv("AC_PUBLIC_PRODUCTS") == "yes":
+        for offer in approved_offers(feed_only=True):
+            products.setdefault(offer["gtin"], []).append(offer)
+    return products
+
+
+def product_page(gtin, offers):
+    escape = html_lib.escape
+    title = offers[0]["title"]
+    canonical = PUBLIC_URL + "produkt/" + gtin
+    product = {"@context": "https://schema.org", "@type": "Product",
+               "name": title, "gtin": gtin, "url": canonical, "offers": []}
+    cards = []
+    for offer in offers:
+        price = offer["price_cents"]
+        shipping = offer["shipping_cents"]
+        def euros(cents):
+            return f"{cents / 100:.2f}".replace(".", ",") + " €"
+        details = "Versandkosten beim Händler prüfen"
+        if shipping is not None:
+            details = f"Versand {euros(shipping)} · Gesamt {euros(price + shipping)}"
+        cards.append(f"""<article><h2>{escape(offer['shop'])}</h2>
+            <strong>{euros(price)}</strong> · Neu · Auf Lager laut Anbieter
+            <p>{details}</p><p>Stand {escape(offer['checked_at'][:16].replace('T',' '))} UTC</p>
+            <a rel="sponsored nofollow noopener" href="{escape(offer['url'])}">Zum Händler</a></article>""")
+        product["offers"].append({"@type": "Offer", "priceCurrency": "EUR",
+            "price": f"{price / 100:.2f}", "availability": "https://schema.org/InStock",
+            "seller": {"@type": "Organization", "name": offer["shop"]}})
+    schema = json.dumps(product).replace("<", r"\u003c")
+    return f"""<!doctype html><html lang="de"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{escape(title)} | AC GlobalShop</title><link rel="canonical" href="{canonical}">
+    <script type="application/ld+json">{schema}</script>
+    <style>body{{font:17px/1.5 system-ui;color:#142943;background:#f2f6fa;max-width:760px;margin:5vh auto;padding:20px;overflow-wrap:anywhere}}
+    article{{background:white;padding:24px;border-radius:16px;margin:16px 0}}strong{{font-size:24px}}
+    a{{color:#005d66}}article a{{display:inline-block;background:#005d66;color:white;padding:12px 20px;border-radius:8px}}</style>
+    <main><a href="/">AC GlobalShop</a><h1>{escape(title)}</h1>GTIN {gtin} · Deutschland
+    <p>Werbung · Bei einem Kauf über unsere Links können wir eine Provision erhalten.
+    Vertrag, Zahlung und Versand erfolgen beim Händler. Dort gelten die aktuellen Preise und Lieferbedingungen.</p>
+    {''.join(cards)}</main></html>""".encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_body(self,status,body,typ="text/plain; charset=utf-8",extra=None):
         self.send_response(status)
@@ -469,10 +513,20 @@ class Handler(BaseHTTPRequestHandler):
             robots = f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_URL}sitemap.xml\n"
             return self.send_body(200, robots.encode(), "text/plain; charset=utf-8")
         if path == "/sitemap.xml":
+            locations = [PUBLIC_URL] + [PUBLIC_URL + "produkt/" + g for g in sorted(public_products())]
+            entries = "".join(f"<url><loc>{url}</loc></url>" for url in locations)
             sitemap = ('<?xml version="1.0" encoding="UTF-8"?>'
                        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-                       f'<url><loc>{PUBLIC_URL}</loc></url></urlset>')
-            return self.send_body(200, sitemap.encode(), "application/xml; charset=utf-8")
+                       + entries + '</urlset>')
+            return self.send_body(200, sitemap.encode(), "application/xml; charset=utf-8",
+                                  {"X-Robots-Tag": "index, follow"})
+        if path.startswith("/produkt/"):
+            gtin = path[len("/produkt/"):]
+            offers = public_products().get(gtin)
+            if not offers:
+                return self.send_body(404, b"Not found")
+            return self.send_body(200, product_page(gtin, offers), "text/html; charset=utf-8",
+                                  {"X-Robots-Tag": "index, follow"})
         if path == "/":
             return self.send_body(200, public_landing(), "text/html; charset=utf-8",
                                   {"X-Robots-Tag": "index, follow"})
