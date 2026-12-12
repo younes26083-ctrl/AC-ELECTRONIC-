@@ -268,7 +268,7 @@ def storefront(live):
     return html.encode()
 
 import html as html_lib
-PUBLIC_URL="https://ac-globalshop-storefront-preview.up.railway.app/"
+PUBLIC_URL="https://globalshop.acelectronic-shop.de/"
 def commercial_ready():
     return os.getenv("AC_PUBLIC_COMMERCIAL_APPROVED")=="yes" and bool(os.getenv("AC_IMPRINT_TEXT")) and bool(os.getenv("AC_PRIVACY_TEXT")) and os.getenv("AC_CATALOG_APPROVED")=="yes"
 APP_HEAD = """<meta name="theme-color" content="#183c30"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-192.png">"""
