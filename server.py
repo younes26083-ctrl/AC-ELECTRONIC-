@@ -211,9 +211,44 @@ def approved_offers(query=""):
             if u.scheme!="https" or u.hostname not in hosts or u.username or u.password or u.port not in (443,None): continue
         except (ValueError,TypeError,AttributeError): continue
         if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
-        found.append({"gtin":g,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":"EUR","url":url,"checked_at":checked.isoformat()})
+        found.append({"gtin":g,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":"EUR","url":url,"checked_at":checked.astimezone(timezone.utc).isoformat()})
     return sorted(found,key=lambda o:(o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
 CATALOG_LABELS={"de":"Echte Angebote · Nur freigegebene, aktuelle Händlerdaten. Keine Demopreise.","en":"Live catalog · Approved, current merchant data only. No demo prices.","ar":"الكتالوج الحقيقي · بيانات متاجر معتمدة وحديثة فقط. لا أسعار افتراضية.","fr":"Catalogue réel · Données marchands approuvées et actuelles uniquement.","es":"Catálogo real · Solo datos actuales y autorizados.","it":"Catalogo reale · Solo dati attuali e autorizzati.","pt":"Catálogo real · Apenas dados atuais e aprovados."}
+def compare_offers(offers):
+    groups={}
+    for o in offers:
+        # approved_offers has already checked the market, GTIN, currency and timestamp.
+        key=o["gtin"].zfill(14)
+        shop=" ".join(o["shop"].casefold().split())
+        seller=groups.setdefault(key,{})
+        if shop not in seller or o["checked_at"]>seller[shop]["checked_at"]:
+            seller[shop]=o
+    result=[]
+    for gtin,shops in groups.items():
+        def total(o):
+            return None if o["shipping_cents"] is None else o["price_cents"]+o["shipping_cents"]
+        ranked=sorted(shops.values(),key=lambda o:(total(o) is None,total(o) or 0))
+        state="single" if len(ranked)<2 else "incomplete" if total(ranked[-1]) is None else "tie" if total(ranked[0])==total(ranked[1]) else "ranked"
+        gap=total(ranked[1])-total(ranked[0]) if state in ("tie","ranked") else None
+        result.append(dict(gtin=gtin,title=ranked[0]["title"],state=state,gap_cents=gap,
+            offers=[dict(shop=o["shop"],price_cents=o["price_cents"],shipping_cents=o["shipping_cents"],total_cents=total(o),checked_at=o["checked_at"]) for o in ranked]))
+    return result
+
+def comparison_panel(offers):
+    from html import escape
+    labels={"single":"متجر واحد فقط","incomplete":"الشحن غير مكتمل، لا يمكن تحديد الأرخص","tie":"أقل إجمالي متساوٍ بين متجرين أو أكثر","ranked":"الفرق عن ثاني أقل إجمالي"}
+    def euro(n):
+        return "غير معروف" if n is None else f'<bdi>{n//100},{n%100:02d} €</bdi>'
+    parts=['<section id="comparison"><h2>المقارنة التلقائية مع الشحن</h2>']
+    groups=compare_offers(offers)
+    if not groups: parts.append('<p>لا تتوفر عروض معتمدة وحديثة للمقارنة حالياً.</p>')
+    for item in groups:
+        parts.append('<h3>'+escape(item["title"])+'</h3><small>GTIN '+item["gtin"]+'</small>')
+        parts.append('<p>'+labels[item["state"]]+(' · '+euro(item["gap_cents"]) if item["state"]=="ranked" else '')+'</p>')
+        for row in item["offers"]:
+            parts.append('<p>'+escape(row["shop"])+' · السعر '+euro(row["price_cents"])+' · الشحن '+euro(row["shipping_cents"])+' · الإجمالي '+euro(row["total_cents"])+'</p>')
+    return ''.join(parts)+'</section>'
+
 def storefront(live):
     html=HTML.decode("utf-8")
     nav='<nav style="padding:12px 4%;text-align:center;background:#e8f1e7;font:600 14px system-ui"><a href="/demo">Demo / معاينة</a> &nbsp; | &nbsp; <a href="/catalog">Live catalog / الكتالوج الحقيقي</a></nav>'
@@ -393,7 +428,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.login_page()
         if path in ("/owner","/login"):
             from owner_dashboard import render
-            return self.send_body(200,render(sync_status(),approved_offers(),marketing_drafts()),"text/html; charset=utf-8")
+            offers=approved_offers()
+            dashboard=render(sync_status(),offers,marketing_drafts()).replace(b'<nav>',comparison_panel(offers).encode()+b'<nav>',1)
+            return self.send_body(200,dashboard,"text/html; charset=utf-8")
         if path=="/marketing": return self.send_body(200,json.dumps(marketing_drafts(),ensure_ascii=False,indent=2).encode(),"application/json; charset=utf-8")
         if path=="/ops":
             status=sync_status()
