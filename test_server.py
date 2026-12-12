@@ -94,6 +94,17 @@ class Tests(unittest.TestCase):
         payload=("merchant_id,currency,in_stock,product_condition,ean,search_price,aw_deep_link,last_updated,product_name,merchant_name,delivery_cost\n131974,EUR,1,new,"+G+",15.00,https://www.awin1.com/pclick.php?a=3184717&m=131974&p=123,"+datetime.now(timezone.utc).isoformat()+",Pilot,Test seller,3.00\n").encode()
         with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_FEEDS_JSON=json.dumps(cfg)),clear=True),patch.object(s,"awin_feed_config",return_value=cfg),patch.object(s,"download",return_value=payload):
             r=s.awin_refresh(); self.assertEqual(len(r),1); self.assertEqual(r[0]["price_cents"],1500)
+    def test_getgoods(self):
+        import gzip,io
+        cfg=[dict(approved=True,merchant_id="17430",download_url="https://productdata.awin.com/datafeed/download/apikey/example/")]
+        link="https://www.awin1.com/pclick.php?a=3184717&m=17430&p=123"
+        row="17430,EUR,1,new,"+G+",15.00,"+link+","+datetime.now(timezone.utc).isoformat()
+        header="merchant_id,currency,in_stock,product_condition,ean,search_price,aw_deep_link,last_updated"
+        payload="\n".join([header]+[""]*50001+[row,row.replace("EUR","USD"),row.replace(",1,",",0,"),row.replace("m=17430","m=131974"),row.replace("3184717","1"),row.replace("15.00","-1")]).encode()
+        with patch.dict(os.environ,env(AC_AWIN_MERCHANT="17430"),clear=True),patch.object(s,"awin_feed_config",return_value=cfg):
+            for data in (payload,gzip.compress(payload)):
+                with patch.object(s._opener,"open",return_value=io.BytesIO(data)):
+                    self.assertEqual([x["price_cents"] for x in s.awin_refresh()],[1500])
     def test_worker_error_safe(self):
         with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_FEEDS_JSON="[]"),clear=True),patch.object(s,"awin_refresh",side_effect=RuntimeError("secret not logged")):
             s.refresh_cycle(); self.assertEqual(s.sync_status()["networks"]["awin"]["error_type"],"RuntimeError")
