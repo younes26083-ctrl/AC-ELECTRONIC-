@@ -50,11 +50,34 @@ def awin_configured():
 class NoApprovedFeed(ValueError):
     pass
 
+def awin_merchant():
+    return "17430" if os.getenv("AC_AWIN_MERCHANT")=="17430" else "131974"
+
+def getgoods_rows(url,delimiter):
+    import time
+    u=urlsplit(url)
+    if u.scheme!="https" or u.netloc!="productdata.awin.com" or not u.path.startswith("/datafeed/download/apikey/"):
+        raise ValueError("invalid feed")
+    deadline=time.monotonic()+120
+    with _opener.open(Request(url),timeout=15) as response:
+        with io.BufferedReader(response) as raw:
+            stream=gzip.GzipFile(fileobj=raw) if raw.peek(2)[:2]==b"\x1f\x8b" else raw
+            def bounded():
+                total=0
+                while True:
+                    line=stream.readline(262145)
+                    if not line: return
+                    total+=len(line)
+                    if len(line)>262144 or total>1024**3 or time.monotonic()>deadline:
+                        raise ValueError("feed exceeds bounds")
+                    yield line.decode("utf-8-sig")
+            yield from csv.DictReader(bounded(),delimiter=delimiter)
+
 def awin_feed_config():
     explicit=os.getenv("AC_AWIN_FEEDS_JSON")
     if explicit:
         feeds=json.loads(explicit)
-        if not isinstance(feeds,list) or len(feeds)!=1 or not isinstance(feeds[0],dict) or feeds[0].get("approved") is not True or str(feeds[0].get("merchant_id"))!="131974":
+        if not isinstance(feeds,list) or len(feeds)!=1 or not isinstance(feeds[0],dict) or feeds[0].get("approved") is not True or str(feeds[0].get("merchant_id"))!=awin_merchant():
             raise ValueError("unexpected advertiser configuration")
         supplied=feeds[0].get("download_url","")
     else:
@@ -78,7 +101,7 @@ def awin_feed_config():
         v={str(k).strip().lower():str(val or "").strip() for k,val in row.items()}
         if v.get("primary region","").upper()!="DE" or v.get("membership status","").lower()!="active" or v.get("datafeed format","").lower() not in ("awin","legacy"): continue
         merchant=v.get("advertiser id","")
-        if merchant!="131974": continue
+        if merchant!=awin_merchant(): continue
         if fid and v.get("feed id")!=fid.group(1): continue
         if mid and merchant!=mid.group(1): continue
         url=supplied if m.group(1)=="download" else v.get("url","")
@@ -98,8 +121,8 @@ def valid_product_link(link):
             return False
         q=parse_qs(u.query)
         if u.path=="/pclick.php":
-            return q.get("a")==["3184717"] and q.get("m")==["131974"] and len(q.get("p",[]))==1 and q["p"][0].isdigit()
-        return u.path=="/cread.php" and q.get("awinaffid")==["3184717"] and q.get("awinmid")==["131974"] and len(q.get("ued",[]))==1
+            return q.get("a")==["3184717"] and q.get("m")==[awin_merchant()] and len(q.get("p",[]))==1 and q["p"][0].isdigit()
+        return u.path=="/cread.php" and q.get("awinaffid")==["3184717"] and q.get("awinmid")==[awin_merchant()] and len(q.get("ued",[]))==1
     except (ValueError,TypeError):
         return False
 
@@ -110,22 +133,25 @@ def awin_refresh():
     for feed in feeds:
         if not isinstance(feed,dict) or feed.get("approved") is not True: continue
         merchant=str(feed.get("merchant_id",""))
-        if not merchant.isdigit(): continue
+        if merchant!=awin_merchant(): continue
         url=feed.get("download_url","")
         if urlsplit(url).hostname!="productdata.awin.com" or not urlsplit(url).path.startswith("/datafeed/download/"): continue
-        payload=download(url,limit=4_000_000)
-        if payload.startswith(b"\x1f\x8b"):
-            with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz: payload=gz.read(12_000_001)
-        elif payload.startswith(b"PK\x03\x04"):
-            import zipfile
-            with zipfile.ZipFile(io.BytesIO(payload)) as z:
-                files=[x for x in z.infolist() if not x.is_dir()]
-                if len(files)!=1 or files[0].file_size>12_000_000: raise ValueError("unsupported feed archive")
-                with z.open(files[0]) as member: payload=member.read(12_000_001)
-        if len(payload)>12_000_000: raise ValueError("feed exceeds pilot size cap")
-        reader=csv.DictReader(io.StringIO(payload.decode("utf-8-sig")),delimiter=feed.get("delimiter",","))
+        if merchant=="17430":
+            reader=getgoods_rows(url,feed.get("delimiter",","))
+        else:
+            payload=download(url,limit=4_000_000)
+            if payload.startswith(b"\x1f\x8b"):
+                with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz: payload=gz.read(12_000_001)
+            elif payload.startswith(b"PK\x03\x04"):
+                import zipfile
+                with zipfile.ZipFile(io.BytesIO(payload)) as z:
+                    files=[x for x in z.infolist() if not x.is_dir()]
+                    if len(files)!=1 or files[0].file_size>12_000_000: raise ValueError("unsupported feed archive")
+                    with z.open(files[0]) as member: payload=member.read(12_000_001)
+            if len(payload)>12_000_000: raise ValueError("feed exceeds pilot size cap")
+            reader=csv.DictReader(io.StringIO(payload.decode("utf-8-sig")),delimiter=feed.get("delimiter",","))
         for i,row in enumerate(reader):
-            if i>=50000: raise ValueError("feed exceeds pilot row limit")
+            if i>=(750000 if merchant=="17430" else 50000): raise ValueError("feed exceeds pilot row limit")
             if str(row.get("merchant_id",""))!=merchant or row.get("currency")!="EUR" or row.get("in_stock")!="1": continue
             if row.get("is_for_sale")=="0" or row.get("product_condition","").lower() not in ("new","neu"): continue
             g=row.get("product_GTIN") or row.get("product_gtin") or row.get("ean") or ""
