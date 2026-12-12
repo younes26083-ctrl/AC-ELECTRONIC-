@@ -280,6 +280,13 @@ APP_PANEL = r"""<section id="ac-app" class="notice">
 #ac-app legend{font-weight:bold;color:#def5b8}#ac-app input{display:block;width:100%;min-width:0;border:none;border-radius:10px;font:inherit;padding:12px;margin-top:6px;color:#183c30;background:white}
 #ac-app output{display:block;padding:12px 0;font-weight:bold}
 #ac-app button{font:inherit;background:#def5b8;color:#183c30;border:0;border-radius:30px;font-weight:bold;padding:10px 18px;cursor:pointer}
+#ac-saved{border-top:1px solid #ffffff44;margin-top:18px;padding-top:16px}
+#ac-saved small{display:block;color:#fff;margin-top:8px;line-height:1.5}
+#ac-saved button:disabled{opacity:.6;cursor:default}
+#ac-saved>div>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #ffffff33;padding:12px 0}
+#ac-saved span{white-space:pre-line;overflow-wrap:anywhere;flex:1 1 300px;line-height:1.7;font-variant-numeric:tabular-nums}
+#ac-saved span~button{font-size:.9rem;padding:10px 12px}
+#ac-saved span~button:last-child{background:transparent;color:white;border:1px solid #fff9}
 </style>
 <h2>Was kostet es mit Versand?</h2>
 <p>Trage zwei Angebote ein. Bei kostenlosem Versand gib 0 ein. Deine Angaben bleiben auf diesem Gerät.</p>
@@ -301,11 +308,13 @@ window.addEventListener('appinstalled',()=>{btn.hidden=help.hidden=true;if(short
 btn.onclick=async()=>{if(!invite){help.hidden=!help.hidden;return}const e=invite;invite=null;await e.prompt()};
 const money=n=>new Intl.NumberFormat(tr[0],{style:'currency',currency:'EUR'}).format(n/100);
 ui.querySelector('form').onsubmit=e=>e.preventDefault();
-ui.oninput=()=>{
+function calculate(){
+ candidate=null;
 const out=ui.querySelector('output'),v=[...ui.querySelectorAll('input')].map(i=>i.value.trim().replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776).replace('٫','.'));
 if(v.some(x=>x&&!/^[0-9]{1,7}([.,][0-9]{1,2})?$/.test(x))){out.textContent=tr[19];return}
 if(v.includes('')){out.textContent='';return}
 const [p,s,q,t]=v.map(x=>Math.round(Number(x.replace(',','.'))*100)),a=p+s,b=q+t;
+candidate=[p,s,q,t];
 out.textContent='A: '+money(a)+' · B: '+money(b)+' — '+(a===b?tr[20]:(a<b?'A':'B')+': '+tr[21]+' '+money(Math.abs(a-b)));
 };
 const rows=[["de", "Deutsch", "In Vorbereitung", "Einkaufswelten entdecken.", "Vergleiche zwei Endpreise mit Versand in Deutschland. Gib die Beträge selbst ein.", "Versand vergleichen", "App installieren", "Unsere Kategorien", "Elektronik", "Haushalt", "Sport & Freizeit", "Werkzeug", "AC GlobalShop kennenlernen", "Unser Projekt in 20 Sekunden. Die Filme öffnen sich extern.", "Was kostet es mit Versand?", "Bei kostenlosem Versand 0 eingeben. Die Daten bleiben auf diesem Gerät.", "Angebot", "Preis", "Versand", "Bitte Beträge ab 0 mit maximal zwei Nachkommastellen eingeben.", "Gleicher Gesamtpreis", "Günstiger um", "Händlerangebote folgen nach Freischaltung. Keine Bestellungen oder Zahlungen.", "Teilen → Zum Home-Bildschirm", "Zum Startbildschirm hinzufügen", "Zurücksetzen", "Offline · Erneut verbinden"], ["en", "English", "Coming soon", "Explore our categories.", "Compare two totals including shipping in Germany. Enter your own prices.", "Compare totals", "Install app", "Categories", "Electronics", "Home", "Sports & leisure", "Tools", "Meet AC GlobalShop", "Our project in 20 seconds. Videos open on an external site.", "How much with delivery?", "Enter 0 for free shipping. Your data stays on this device.", "Offer", "Price", "Shipping", "Enter amounts from 0 with up to two decimal places.", "Same total", "Cheaper by", "Retailer offers are coming after approval. No orders or payments.", "Share → Add to Home Screen", "Add to Home screen", "Reset", "Offline · Reconnect"], ["ar", "العربية", "قريباً", "استكشف أقسام التسوق", "أدخل سعر كل عرض وتكلفة الشحن داخل ألمانيا لمعرفة أيهما أوفر.", "قارن التكلفة", "ثبّت التطبيق", "الأقسام", "الإلكترونيات", "المنزل", "الرياضة والترفيه", "الأدوات", "تعرّف على AC GlobalShop", "المشروع في 20 ثانية. تُفتح الفيديوهات على موقع خارجي.", "كم ستدفع مع الشحن؟", "أدخل صفراً للشحن المجاني. تبقى البيانات على جهازك.", "العرض", "السعر", "الشحن", "أدخل مبلغاً يبدأ من صفر وبمنزلتين عشريتين كحد أقصى.", "التكلفة متساوية", "أوفر بمقدار", "ستظهر عروض المتاجر بعد الموافقة. لا نستقبل طلبات أو مدفوعات.", "مشاركة ← إضافة إلى الشاشة الرئيسية", "إضافة إلى الشاشة الرئيسية", "مسح القيم", "غير متصل · إعادة الاتصال"], ["fr", "Français", "Bientôt disponible", "Explorez les catégories.", "Saisissez deux prix pour comparer les totaux avec livraison en Allemagne.", "Comparer les totaux", "Installer l’application", "Catégories", "Électronique", "Maison", "Sport et loisirs", "Outillage", "Découvrir AC GlobalShop", "Le projet en 20 secondes. Les vidéos s’ouvrent sur un site externe.", "Combien avec la livraison ?", "Indiquez 0 si la livraison est gratuite. Les données restent sur cet appareil.", "Offre", "Prix", "Livraison", "Saisissez un montant positif ou nul avec deux décimales au maximum.", "Même total", "Économie de", "Offres après validation des partenaires. Aucune commande ni paiement.", "Partager → Sur l’écran d’accueil", "Ajouter à l’écran d’accueil", "Effacer", "Hors ligne · Reconnexion"], ["es", "Español", "Próximamente", "Explora las categorías.", "Introduce dos precios y compara los totales con envío en Alemania.", "Comparar totales", "Instalar la aplicación", "Categorías", "Electrónica", "Hogar", "Deporte y ocio", "Herramientas", "Conoce AC GlobalShop", "El proyecto en 20 segundos. Los vídeos se abren en otra web.", "¿Cuánto cuesta con envío?", "Indica 0 para el envío gratis. Los datos se quedan en tu dispositivo.", "Oferta", "Precio", "Envío", "Introduce importes desde 0 con dos decimales como máximo.", "Mismo total", "Ahorro de", "Ofertas tras la aprobación. No se aceptan pedidos ni pagos.", "Compartir → Añadir a pantalla de inicio", "Añadir a pantalla de inicio", "Borrar", "Sin conexión · Reconectar"], ["it", "Italiano", "Prossimamente", "Esplora le categorie.", "Inserisci due prezzi e confronta i totali con spedizione in Germania.", "Confronta i totali", "Installa l’app", "Categorie", "Elettronica", "Casa", "Sport e tempo libero", "Attrezzi", "Scopri AC GlobalShop", "Il progetto in 20 secondi. I video si aprono su un sito esterno.", "Quanto costa con la spedizione?", "Inserisci 0 per la spedizione gratuita. I dati restano sul dispositivo.", "Offerta", "Prezzo", "Spedizione", "Inserisci importi da 0 con al massimo due decimali.", "Stesso totale", "Risparmio di", "Offerte dopo l’approvazione. Nessun ordine o pagamento.", "Condividi → Aggiungi alla schermata Home", "Aggiungi alla schermata Home", "Cancella", "Offline · Riconnetti"], ["pt", "Português", "Em breve", "Explore as categorias.", "Introduza dois preços e compare os totais com envio na Alemanha.", "Comparar totais", "Instalar a aplicação", "Categorias", "Eletrónica", "Casa", "Desporto e lazer", "Ferramentas", "Conheça a AC GlobalShop", "O projeto em 20 segundos. Os vídeos abrem num site externo.", "Quanto custa com envio?", "Indique 0 para envio gratuito. Os dados ficam neste dispositivo.", "Oferta", "Preço", "Envio", "Introduza valores a partir de 0 com até duas casas decimais.", "Mesmo total", "Poupança de", "Ofertas após aprovação. Sem encomendas nem pagamentos.", "Partilhar → Adicionar ao ecrã principal", "Adicionar ao ecrã principal", "Limpar", "Sem ligação · Voltar a ligar"]];
@@ -318,6 +327,53 @@ if(slot)slot.replaceWith(picker);else ui.prepend(picker);
 const reset=document.createElement('button');reset.type='button';reset.style.marginInlineEnd='8px';reset.style.marginBottom='8px';btn.before(reset);
 reset.onclick=()=>{ui.querySelector('form').reset();ui.oninput()};
 let tr=rows[0];
+const historyLabels=[
+ ['Vergleich merken','Meine Vergleiche','Laden','Löschen','Bis zu 10 Vergleiche bleiben bis zum Neuladen dieser Seite erhalten.'],
+ ['Save comparison','My comparisons','Restore','Delete','Keep up to 10 comparisons until you reload this page.'],
+ ['حفظ المقارنة','مقارناتي','استرجاع','حذف','يمكن حفظ 10 مقارنات حتى إعادة تحميل الصفحة.'],
+ ['Enregistrer','Mes comparaisons','Restaurer','Supprimer','Jusqu’à 10 comparaisons conservées jusqu’au rechargement de la page.'],
+ ['Guardar comparación','Mis comparaciones','Restaurar','Eliminar','Guarda hasta 10 comparaciones hasta que recargues la página.'],
+ ['Salva confronto','I miei confronti','Ripristina','Elimina','Puoi salvare fino a 10 confronti fino a quando ricarichi la pagina.'],
+ ['Guardar comparação','As minhas comparações','Restaurar','Eliminar','Guarde até 10 comparações até recarregar a página.']
+];
+const saved=[], inputs=[...ui.querySelectorAll('input')];
+let candidate=null;
+const create=(tag,parent,label)=>{const el=document.createElement(tag);el.textContent=label||'';parent.append(el);return el};
+const tray=create('div',ui);
+tray.id='ac-saved';
+const save=create('button',tray), hint=create('small',tray), list=create('div',tray);
+save.type='button';
+list.setAttribute('aria-live','polite');
+function renderSaved(){
+ const [action,title,restore,remove,info]=historyLabels[rows.indexOf(tr)];
+ save.textContent=action;
+ save.disabled=!candidate||saved.length>=10||saved.some(item=>item.join()===candidate.join());
+ hint.textContent=info;
+ list.replaceChildren();
+ if(saved.length)create('h3',list,title+' ('+saved.length+'/10)');
+ saved.forEach(([p,s,q,t],i)=>{
+  const row=create('div',list);
+  const values=create('span',row,'A: '+money(p)+' + '+money(s)+' = '+money(p+s)+'\nB: '+money(q)+' + '+money(t)+' = '+money(q+t));
+  values.dir='ltr';
+  const load=create('button',row,restore), del=create('button',row,remove);
+  for(const button of [load,del]){
+   button.type='button';
+   button.setAttribute('aria-label',button.textContent+' '+(i+1));
+  }
+  load.onclick=()=>{
+   inputs.forEach((input,j)=>input.value=(saved[i][j]/100).toFixed(2));
+   ui.oninput();
+   inputs[0].focus();
+  };
+  del.onclick=()=>{saved.splice(i,1);renderSaved()};
+ });
+}
+save.onclick=()=>{
+ if(save.disabled)return;
+ saved.unshift(candidate);
+ renderSaved();
+};
+ui.oninput=()=>{calculate();renderSaved()};
 function translate(){
  tr=rows.find(r=>r[0]===picker.value)||rows[0];
  document.documentElement.lang=tr[0];document.documentElement.dir=tr[0]==='ar'?'rtl':'ltr';
