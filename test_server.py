@@ -12,6 +12,35 @@ def env(rows=None,**kw):
 class Tests(unittest.TestCase):
     def setUp(self):
         for k in s._sync_rows: s._sync_rows[k]=[]
+    def test_public_feed_pages(self):
+        import http.client, threading
+        from xml.etree import ElementTree
+        with patch.dict(os.environ, env([offer(title="Private")]), clear=True), s.ThreadingHTTPServer(("127.0.0.1",0), s.Handler) as httpd:
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            self.addCleanup(httpd.shutdown)
+            def get(path, status):
+                client = http.client.HTTPConnection(*httpd.server_address)
+                client.request("GET", path)
+                response = client.getresponse()
+                data = response.read().decode()
+                client.close()
+                self.assertEqual(response.status, status)
+                return data
+            path = "/produkt/" + G
+            s._sync_rows["awin"] = [offer(title="A </script>"), offer(currency="USD")]
+            get(path, 404)
+            os.environ["AC_PUBLIC_PRODUCTS"] = "yes"
+            xml = ElementTree.fromstring(get("/sitemap.xml", 200))
+            self.assertEqual([x.text for x in xml.iterfind(".//{*}loc")], [s.PUBLIC_URL, s.PUBLIC_URL+"produkt/"+G])
+            page = get(path, 200)
+            self.assertNotIn("Private", page)
+            self.assertEqual(page.count("</script>"), 1)
+            self.assertIn("Gesamt 12,00 €", page)
+            self.assertIn("sponsored nofollow", page)
+            s._sync_rows["awin"] = [offer(checked_at="2020-01-01T00:00:00Z")]
+            get(path, 404)
+            self.assertNotIn(G, get("/sitemap.xml", 200))
+
     def test_owner_dashboard_counts_and_local_time(self):
         from owner_dashboard import render
         data={"networks":{"awin":{"state":"error","http_status":403}},"last_cycle":"2026-12-11T12:30:00+00:00"}
