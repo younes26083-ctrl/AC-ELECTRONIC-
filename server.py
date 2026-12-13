@@ -26,7 +26,8 @@ class NoRedirect(HTTPRedirectHandler):
 _opener=build_opener(NoRedirect())
 def download(url,headers=None,data=None,limit=2_000_000):
     u=urlsplit(url)
-    if u.scheme!="https" or u.hostname not in {"productdata.awin.com"} or u.username or u.password or u.port not in (443,None):
+    directory=u.netloc=="ui.awin.com" and re.fullmatch(r"/productdata-darwin-download/publisher/3184717/[A-Za-z0-9._~-]+/1/feedList",u.path) and not u.query and not u.fragment
+    if u.scheme!="https" or (u.hostname!="productdata.awin.com" and not directory) or u.username or u.password or u.port not in (443,None):
         raise ValueError("unapproved API host")
     with _opener.open(Request(url,data=data,headers=headers or {}),timeout=15) as response:
         payload=response.read(limit+1)
@@ -46,7 +47,7 @@ def targets():
     if not isinstance(raw,dict): return {}
     return {g:c for g,c in list(raw.items())[:8] if gtin_ok(g) and c in ("electronics","home","sports","tools","beauty")}
 def awin_configured():
-    return os.getenv("AC_AWIN_ENABLED")=="yes" and bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("Awin Product Feed")) and bool(targets())
+    return os.getenv("AC_AWIN_ENABLED")=="yes" and bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("AC_AWIN_DIRECTORY") or os.getenv("Awin Product Feed")) and (bool(targets()) or awin_merchant()=="17430")
 class NoApprovedFeed(ValueError):
     pass
 
@@ -81,16 +82,19 @@ def awin_feed_config():
             raise ValueError("unexpected advertiser configuration")
         supplied=feeds[0].get("download_url","")
     else:
-        supplied=os.getenv("Awin Product Feed","").strip()
+        supplied=(os.getenv("AC_AWIN_DIRECTORY") or os.getenv("Awin Product Feed","")).strip()
     # The owner's pasted feed stays in Railway. Confirm German market and active membership
     # using the authenticated Awin feed directory before processing any product data.
     from urllib.parse import unquote
     u=urlsplit(supplied)
+    official=re.fullmatch(r"https://ui\.awin\.com/productdata-darwin-download/publisher/3184717/([A-Za-z0-9._~-]+)/1/feedList",supplied)
+    if official:
+        u=urlsplit("https://productdata.awin.com/datafeed/list/apikey/"+official.group(1))
     if u.scheme!="https" or u.hostname!="productdata.awin.com" or u.username or u.password or u.port not in (443,None):
         raise ValueError("invalid Awin feed host")
     m=re.match(r"^/datafeed/(download|list)/apikey/([A-Za-z0-9._~-]+)(?:/|$)",u.path)
     if not m: raise ValueError("invalid Awin feed path")
-    directory="https://productdata.awin.com/datafeed/list/apikey/"+m.group(2)
+    directory="https://ui.awin.com/productdata-darwin-download/publisher/3184717/"+m.group(2)+"/1/feedList"
     raw=download(directory,limit=4_000_000)
     reader=csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
     selected=[]
@@ -102,6 +106,7 @@ def awin_feed_config():
         if v.get("primary region","").upper()!="DE" or v.get("membership status","").lower()!="active" or v.get("datafeed format","").lower() not in ("awin","legacy"): continue
         merchant=v.get("advertiser id","")
         if merchant!=awin_merchant(): continue
+        if merchant=="17430" and v.get("language","").lower() not in ("de","deutsch","german","de_de","de-de"): continue
         if fid and v.get("feed id")!=fid.group(1): continue
         if mid and merchant!=mid.group(1): continue
         url=supplied if m.group(1)=="download" else v.get("url","")
@@ -155,7 +160,9 @@ def awin_refresh():
             if str(row.get("merchant_id",""))!=merchant or row.get("currency")!="EUR" or row.get("in_stock")!="1": continue
             if row.get("is_for_sale")=="0" or row.get("product_condition","").lower() not in ("new","neu"): continue
             g=row.get("product_GTIN") or row.get("product_gtin") or row.get("ean") or ""
-            if g not in wanted: continue
+            if g not in wanted:
+                if merchant!="17430" or not gtin_ok(g) or not re.search(r"\b(kopfhörer|maus|tastatur|headset|monitor|lautsprecher|usb-hub|webcam|ssd)\b",row.get("product_name") or "",re.I): continue
+            if merchant=="17430" and (not (row.get("product_name") or "").strip() or not (row.get("merchant_name") or "").strip() or len(row["product_name"])>200): continue
             p=cents(row.get("search_price")); link=row.get("aw_deep_link","")
             if p in (None,0) or not valid_product_link(link): continue
             stamp=row.get("last_updated","")
@@ -165,7 +172,11 @@ def awin_refresh():
                 if dt.tzinfo is None: dt=dt.replace(tzinfo=ZoneInfo("Europe/Berlin"))
                 dt=dt.astimezone(timezone.utc)
             except ValueError: continue
-            rows.append({"network":"awin","market":"DE","gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":wanted[g],"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"checked_at":dt.isoformat()})
+            if merchant=="17430":
+                now=datetime.now(timezone.utc)
+                if not now-timedelta(hours=24)<=dt<=now+timedelta(minutes=5) or any(x["gtin"]==g for x in rows): continue
+            rows.append({"network":"awin","market":"DE","gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":wanted.get(g,"electronics"),"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"checked_at":dt.isoformat()})
+            if merchant=="17430" and len(rows)>=100: break
             if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
     return rows
 _sync_lock=threading.Lock()
@@ -196,7 +207,7 @@ def refresh_cycle():
                     _sync_rows[name]=[]
                 _sync_state[name]={"state":"error","error_type":type(e).__name__,"last_attempt":_sync_started,"count":len(_sync_rows[name])}
                 if isinstance(e,HTTPError): _sync_state[name]["http_status"]=e.code
-    print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("Awin Product Feed")),"target_count":len(targets())}),flush=True)
+    print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("AC_AWIN_DIRECTORY") or os.getenv("Awin Product Feed")),"target_count":len(targets())}),flush=True)
     print("affiliate_refresh "+json.dumps(sync_status()),flush=True)
 def sync_worker():
     while True:
