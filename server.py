@@ -391,7 +391,7 @@ def notify_indexnow():
     data={"host":urlsplit(PUBLIC_URL).hostname,"key":INDEXNOW_KEY,"keyLocation":PUBLIC_URL+INDEXNOW_KEY+".txt","urlList":urls}
     _indexnow_attempted=True
     try:
-        req=Request("https://api.indexnow.org/indexnow",data=json.dumps(data).encode("utf-8"),headers={"Content-Type":"application/json; charset=utf-8","User-Agent":"ACGlobalShop/1.0"},method="POST")
+        req=Request("https://www.bing.com/indexnow",data=json.dumps(data).encode("utf-8"),headers={"Content-Type":"application/json; charset=utf-8","User-Agent":"ACGlobalShop/1.0"},method="POST")
         with _opener.open(req,timeout=15) as response:
             code=response.status
         print("indexnow_submission "+json.dumps({"urls":len(urls),"http_status":code}),flush=True)
