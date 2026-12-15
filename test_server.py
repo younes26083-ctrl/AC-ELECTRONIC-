@@ -392,4 +392,34 @@ class Tests(unittest.TestCase):
             body=json.loads(request.call_args.args[0].data)
             self.assertEqual(body["urlList"],[s.PUBLIC_URL,s.PUBLIC_URL.rstrip("/")+s.product_path(sample)])
             self.assertEqual(body["keyLocation"],s.PUBLIC_URL+s.INDEXNOW_KEY+".txt")
+    def test_noncommercial_study(self):
+        import http.client, threading
+        settings={"AC_STUDY_MODE":"yes","AC_STUDY_CODE":"fixture-study","AC_STUDY_END":(datetime.now(timezone.utc)+s.timedelta(days=30)).isoformat(),"AC_PUBLIC_COMMERCIAL_APPROVED":"yes","AC_IMPRINT_TEXT":"fixture","AC_PRIVACY_TEXT":"fixture","AC_CATALOG_APPROVED":"yes"}
+        with patch.dict(os.environ,settings,clear=True),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            self.assertFalse(s.commercial_ready())
+            self.assertEqual(s.marketing_drafts()["offer_drafts"],[])
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            conn=http.client.HTTPConnection(*httpd.server_address,timeout=3)
+            try:
+                conn.request("GET","/")
+                response=conn.getresponse()
+                self.assertEqual(response.status,200)
+                body=response.read()
+                self.assertIn(b"Konzeptstudie",body)
+                self.assertNotIn(b"fixture-study",body)
+                conn.request("GET","/product/"+"0"*24)
+                response=conn.getresponse()
+                self.assertEqual(response.status,503)
+                response.read()
+                conn.request("POST","/study","code=invalid&category=home&intent=yes&budget=25to99",{"Content-Type":"application/x-www-form-urlencoded"})
+                response=conn.getresponse()
+                self.assertEqual(response.status,400)
+                response.read()
+                conn.request("POST","/study","code=fixture-study&category=home&intent=yes&budget=25to99",{"Content-Type":"application/x-www-form-urlencoded"})
+                response=conn.getresponse()
+                self.assertEqual(response.status,200)
+                self.assertIn(b"Vielen Dank",response.read())
+            finally:
+                conn.close()
+                httpd.shutdown()
 if __name__=="__main__": unittest.main()
