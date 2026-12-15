@@ -252,4 +252,19 @@ class Tests(unittest.TestCase):
             self.assertIn('referrerpolicy="no-referrer"',page)
         with patch.object(s,"approved_offers",return_value=[offer()]),patch.dict(os.environ,{},clear=True):
             self.assertIn("Produktbild nicht verfügbar",s.public_catalog())
+    def test_public_page_waits_for_first_refresh(self):
+        import http.client, threading
+        settings={"AC_CATALOG_APPROVED":"yes","AC_AWIN_ENABLED":"yes","AC_AWIN_MERCHANT_ID":"auto","AC_AWIN_FEED_URL":"fixture"}
+        with patch.dict(os.environ,settings,clear=True),patch.object(s._first_sync_complete,"wait",return_value=False) as wait,patch.object(s,"public_landing",return_value=b"<html><head></head><body>Catalog</body></html>"),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            worker=threading.Thread(target=httpd.serve_forever,daemon=True); worker.start()
+            conn=http.client.HTTPConnection(*httpd.server_address,timeout=3)
+            try:
+                conn.request("GET","/")
+                resp=conn.getresponse()
+                self.assertEqual(resp.status,200)
+                self.assertIn(b'http-equiv="refresh"',resp.read())
+                wait.assert_called_once_with(timeout=8)
+            finally:
+                conn.close()
+                httpd.shutdown()
 if __name__=="__main__": unittest.main()
