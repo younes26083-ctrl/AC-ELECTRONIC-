@@ -154,7 +154,8 @@ def valid_product_link(link,merchant=None):
 def awin_refresh():
     feeds=awin_feed_config()
     if not isinstance(feeds,list) or not 1<=len(feeds)<=2: raise ValueError("expected one or two approved feeds")
-    rows=[]; wanted=targets()
+    rows=[]; wanted=targets(); counts={}
+    def bump(k): counts[k]=counts.get(k,0)+1
     for feed in feeds:
         if not isinstance(feed,dict) or feed.get("approved") is not True: continue
         merchant=str(feed.get("merchant_id",""))
@@ -175,24 +176,28 @@ def awin_refresh():
         reader=csv.DictReader(io.StringIO(payload.decode("utf-8-sig")),delimiter=feed.get("delimiter",","))
         for i,row in enumerate(reader):
             if i>=50000: raise ValueError("feed exceeds pilot row limit")
-            if str(row.get("merchant_id",""))!=merchant or row.get("currency")!="EUR" or row.get("in_stock")!="1": continue
-            if row.get("is_for_sale")=="0" or row.get("product_condition","").lower() not in ("new","neu"): continue
+            bump("rows")
+            if str(row.get("merchant_id",""))!=merchant: bump("merchant"); continue
+            if row.get("currency")!="EUR": bump("currency"); continue
+            if row.get("in_stock")!="1": bump("stock"); continue
+            if row.get("is_for_sale")=="0" or row.get("product_condition","").lower() not in ("new","neu"): bump("condition"); continue
             g=row.get("product_GTIN") or row.get("product_gtin") or row.get("ean") or ""
-            if (not auto and g not in wanted) or (auto and not gtin_ok(g)): continue
+            if (not auto and g not in wanted) or (auto and not gtin_ok(g)): bump("gtin"); continue
             p=cents(row.get("search_price")); link=row.get("aw_deep_link","")
-            if p in (None,0) or not valid_product_link(link,merchant): continue
+            if p in (None,0) or not valid_product_link(link,merchant): bump("price_or_link"); continue
             stamp=row.get("last_updated","")
-            if len(stamp)<16: continue
+            if len(stamp)<16: bump("timestamp"); continue
             try:
                 dt=datetime.fromisoformat(stamp.replace("Z","+00:00"))
                 if dt.tzinfo is None: dt=dt.replace(tzinfo=ZoneInfo("Europe/Berlin"))
                 dt=dt.astimezone(timezone.utc)
             except ValueError: continue
-            if auto and not (datetime.now(timezone.utc)-timedelta(hours=24)<=dt<=datetime.now(timezone.utc)+timedelta(minutes=5)): continue
+            if auto and not (datetime.now(timezone.utc)-timedelta(hours=24)<=dt<=datetime.now(timezone.utc)+timedelta(minutes=5)): bump("freshness"); continue
             category=wanted.get(g,"electronics" if feed.get("vertical")=="electronics" else "sports" if feed.get("vertical")=="sports" else "home")
             rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"checked_at":dt.isoformat()})
             if auto and len(rows)>=20: return rows
             if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
+    print("affiliate_import_counts "+json.dumps({"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active")} for f in feeds],"counts":counts,"accepted":len(rows)}),flush=True)
     return rows
 _sync_lock=threading.Lock()
 _sync_rows={"awin":[]}
