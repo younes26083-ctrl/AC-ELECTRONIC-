@@ -267,4 +267,21 @@ class Tests(unittest.TestCase):
             finally:
                 conn.close()
                 httpd.shutdown()
+    def test_multicategory_public_catalog(self):
+        self.assertEqual(s.classify_category("Fashion & Clothing"),"fashion")
+        self.assertEqual(s.classify_category("Garden"),"garden")
+        self.assertEqual(s.classify_category("Pet Supplies"),"pets")
+        self.assertEqual(s.classify_category("Unmapped category"),"other")
+        photo="https://cdn.example.com/full.jpg"
+        self.assertEqual(s.feed_product_image({"large_image":photo,"merchant_thumb_url":"https://cdn.example.com/thumb.jpg"}),photo)
+        sample=offer(title="Real product",category="fashion",image_url=photo)
+        with patch.object(s,"approved_offers",return_value=[sample]),patch.dict(os.environ,{},clear=True):
+            page=s.public_landing().decode()
+            self.assertIn('id="product-search"',page)
+            self.assertIn('id="product-category"',page)
+            self.assertIn('id="product-sort"',page)
+            self.assertIn('data-category="fashion"',page)
+            self.assertIn("Mode &amp; Accessoires",page)
+            self.assertLess(page.index('id="produkte"'),page.index('id="kategorien"'))
+            self.assertIn('src="'+photo+'"',page)
 if __name__=="__main__": unittest.main()
