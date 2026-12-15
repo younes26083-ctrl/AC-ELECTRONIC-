@@ -162,6 +162,7 @@ def awin_refresh():
     rows=[]; wanted=targets(); counts={}
     def bump(k): counts[k]=counts.get(k,0)+1
     for feed in feeds:
+        if len(rows)>=20 and awin_merchant()=="auto": break
         if not isinstance(feed,dict) or feed.get("approved") is not True: continue
         merchant=str(feed.get("merchant_id",""))
         auto=awin_merchant()=="auto"
@@ -172,25 +173,32 @@ def awin_refresh():
         except (ValueError,HTTPError) as e:
             if not auto: raise
             bump("feed_download_rejected"); continue
-        if payload.startswith(b"\x1f\x8b"):
-            with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz: payload=gz.read(12_000_001)
-        elif payload.startswith(b"PK\x03\x04"):
-            import zipfile
-            with zipfile.ZipFile(io.BytesIO(payload)) as z:
-                files=[x for x in z.infolist() if not x.is_dir()]
-                if len(files)!=1 or files[0].file_size>12_000_000: raise ValueError("unsupported feed archive")
-                with z.open(files[0]) as member: payload=member.read(12_000_001)
-        if len(payload)>12_000_000: raise ValueError("feed exceeds pilot size cap")
-        reader=csv.DictReader(io.StringIO(payload.decode("utf-8-sig")),delimiter=feed.get("delimiter",","))
+        try:
+            if payload.startswith(b"\x1f\x8b"):
+                with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz: payload=gz.read(12_000_001)
+            elif payload.startswith(b"PK\x03\x04"):
+                import zipfile
+                with zipfile.ZipFile(io.BytesIO(payload)) as z:
+                    files=[x for x in z.infolist() if not x.is_dir()]
+                    if len(files)!=1 or files[0].file_size>12_000_000: raise ValueError("unsupported feed archive")
+                    with z.open(files[0]) as member: payload=member.read(12_000_001)
+            if len(payload)>12_000_000: raise ValueError("feed exceeds pilot size cap")
+            reader=csv.DictReader(io.StringIO(payload.decode("utf-8-sig")),delimiter=feed.get("delimiter",","))
+            if not reader.fieldnames: raise ValueError("empty feed")
+        except (ValueError,OSError,EOFError,UnicodeError,csv.Error) as e:
+            if not auto: raise
+            bump("feed_decode_or_size_rejected"); continue
         for i,row in enumerate(reader):
-            if i>=50000: raise ValueError("feed exceeds pilot row limit")
+            if i>=50000:
+                if auto: bump("feed_row_limit"); break
+                raise ValueError("feed exceeds pilot row limit")
             bump("rows")
             if str(row.get("merchant_id",""))!=merchant: bump("merchant"); continue
             currency=str(row.get("currency","")).strip().upper()
             if currency!="EUR":
                 bump("currency_"+(currency if re.fullmatch(r"[A-Z]{3}",currency) else "missing_or_invalid")); continue
             if row.get("in_stock")!="1": bump("stock"); continue
-            if row.get("is_for_sale")=="0" or row.get("product_condition","").lower() not in ("new","neu"): bump("condition"); continue
+            if row.get("is_for_sale")=="0" or (row.get("product_condition") or row.get("condition") or "").strip().lower() not in ("new","neu"): bump("condition"); continue
             g=row.get("product_GTIN") or row.get("product_gtin") or row.get("ean") or ""
             if (not auto and g not in wanted) or (auto and not gtin_ok(g)): bump("gtin"); continue
             p=cents(row.get("search_price")); link=row.get("aw_deep_link","")
@@ -205,7 +213,7 @@ def awin_refresh():
             if auto and not (datetime.now(timezone.utc)-timedelta(hours=24)<=dt<=datetime.now(timezone.utc)+timedelta(minutes=5)): bump("freshness"); continue
             category=wanted.get(g,"electronics" if feed.get("vertical")=="electronics" else "sports" if feed.get("vertical")=="sports" else "home")
             rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"checked_at":dt.isoformat()})
-            if auto and len(rows)>=20: return rows
+            if auto and len(rows)>=20: break
             if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
     print("affiliate_import_counts "+json.dumps({"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active")} for f in feeds],"counts":counts,"accepted":len(rows)}),flush=True)
     return rows
