@@ -18,6 +18,20 @@ cases = [
 ("Sicily by Mancera","","beauty","beauty")]
 
 class CatalogTests(unittest.TestCase):
+    def test_commercial_metadata(self):
+        import json
+        product = dict(title="Test", shop="Example", category="fashion", gtin="",
+                       currency="EUR", price_cents=531, url="https://example.org/item")
+        with patch.object(server, "commercial_ready", return_value=True):
+            markup = server.product_search_metadata(product)
+            data = json.loads(markup.split('application/ld+json">')[1].split("</script>")[0])
+            self.assertEqual(data["offers"]["price"], "5.31")
+            self.assertEqual(data["offers"]["seller"]["name"], "Example")
+            self.assertNotIn("availability", data["offers"])
+            self.assertNotIn(product["url"], markup)
+        with patch.object(server, "commercial_ready", return_value=False):
+            self.assertNotIn('"offers"', server.product_search_metadata(product))
+
     def test_categories(self):
         for title, shop, old, expected in cases:
             with self.subTest(title=title):
