@@ -349,4 +349,17 @@ class Tests(unittest.TestCase):
             self.assertIn("catalog-category-heading",page)
             self.assertIn("naturalWidth",page)
             self.assertLess(page.index('data-category="electronics"'),page.index('data-category="fashion"'))
+    def test_large_catalog_offer_identity_without_gtin(self):
+        self.assertGreater(s.CATALOG_LIMIT,1000)
+        sample=offer(gtin="",merchant_id="131974",offer_id="131974:123")
+        self.assertEqual(s.awin_offer_id(sample["url"],"131974"),"131974:123")
+        self.assertEqual(s.awin_offer_id(sample["url"],"999"),"")
+        self.assertEqual(s.compare_offers([sample]),[])
+        with patch.dict(os.environ,env(AC_AWIN_MERCHANT_ID="auto"),clear=True):
+            s._sync_rows["awin"]=[sample]
+            self.assertEqual(len(s.approved_offers()),1)
+            self.assertEqual(s.approved_offers()[0]["gtin"],"")
+            self.assertNotEqual(s.product_path(sample),s.product_path(dict(sample,offer_id="131974:124")))
+            s._sync_rows["awin"]=[dict(sample,offer_id="131974:999")]
+            self.assertEqual(s.approved_offers(),[])
 if __name__=="__main__": unittest.main()
