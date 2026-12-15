@@ -378,11 +378,33 @@ def refresh_cycle():
                 if isinstance(e,HTTPError): _sync_state[name]["http_status"]=e.code
     print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or awin_feed_url()),"target_count":len(targets())}),flush=True)
     print("affiliate_refresh "+json.dumps(sync_status()),flush=True)
+# IndexNow ownership file is public, not an account credential.
+INDEXNOW_KEY="8bd923fac1d045739e7b5a27c61d349f"
+_indexnow_attempted=False
+def notify_indexnow():
+    global _indexnow_attempted
+    if _indexnow_attempted or os.getenv("AC_INDEXNOW_ONCE")!="yes": return
+    if sync_status().get("networks",{}).get("awin",{}).get("state")!="ok": return
+    paths={PUBLIC_URL.rstrip("/")+product_path(o) for o in approved_offers()}
+    if not paths: return
+    urls=[PUBLIC_URL]+sorted(paths)
+    data={"host":urlsplit(PUBLIC_URL).hostname,"key":INDEXNOW_KEY,"keyLocation":PUBLIC_URL+INDEXNOW_KEY+".txt","urlList":urls}
+    _indexnow_attempted=True
+    try:
+        req=Request("https://api.indexnow.org/indexnow",data=json.dumps(data).encode("utf-8"),headers={"Content-Type":"application/json; charset=utf-8","User-Agent":"ACGlobalShop/1.0"},method="POST")
+        with _opener.open(req,timeout=15) as response:
+            code=response.status
+        print("indexnow_submission "+json.dumps({"urls":len(urls),"http_status":code}),flush=True)
+    except HTTPError as e:
+        print("indexnow_submission "+json.dumps({"urls":len(urls),"http_status":e.code}),flush=True)
+    except (OSError,ValueError) as e:
+        print("indexnow_submission "+json.dumps({"urls":len(urls),"error_type":type(e).__name__}),flush=True)
 def sync_worker():
     while True:
         try: refresh_cycle()
         except Exception as e: print("affiliate_refresh_error "+type(e).__name__,flush=True)
         finally: _first_sync_complete.set()
+        notify_indexnow()
         time.sleep(3600)
 
 def approved_offers(query=""):
@@ -907,6 +929,7 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if path in APP_ASSETS: return self.send_body(200,*APP_ASSETS[path])
         if path=="/health": return self.send_body(200,b"ok")
+        if path=="/"+INDEXNOW_KEY+".txt": return self.send_body(200,INDEXNOW_KEY.encode(),"text/plain; charset=utf-8")
         media_files={"/media/launch-de.mp4":"launch-video.b64","/media/ad-de.mp4":"ad-de.b64","/media/ad-en.mp4":"ad-en.b64"}
         if path in media_files:
             try: video=base64.b64decode(Path(__file__).with_name(media_files[path]).read_bytes(),validate=True)
