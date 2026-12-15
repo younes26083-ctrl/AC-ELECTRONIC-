@@ -199,4 +199,18 @@ class Tests(unittest.TestCase):
                  "17430,DE,inactive,Awin,42,"+u+"\n").encode()
         with patch.dict(os.environ,env(AC_AWIN_MERCHANT_ID="17430",AC_AWIN_FEED_URL=u),clear=True),patch.object(s,"download",return_value=payload):
             with self.assertRaises(s.NoApprovedFeed): s.awin_feed_config()
+    def test_official_awin_directory_url(self):
+        listing="https://ui.awin.com/productdata-darwin-download/publisher/3184717/fake/1/feedList"
+        u="https://productdata.awin.com/datafeed/download/apikey/fake/fid/42/"
+        payload=("Advertiser ID,Primary Region,Membership Status,Datafeed Format,Feed ID,URL\n"
+                 "17430,DE,active,Awin,42,"+u+"\n").encode()
+        with patch.dict(os.environ,env(AC_AWIN_MERCHANT_ID="17430",AC_AWIN_FEED_URL=listing),clear=True),patch.object(s,"download",return_value=payload) as fetch:
+            self.assertEqual(s.awin_feed_config()[0]["download_url"],u)
+            fetch.assert_called_once_with(listing,limit=4000000)
+        with patch.dict(os.environ,env(AC_AWIN_MERCHANT_ID="17430",AC_AWIN_FEED_URL=listing.replace("3184717","999")),clear=True),patch.object(s,"download") as fetch:
+            with self.assertRaises(ValueError): s.awin_feed_config()
+            fetch.assert_not_called()
+        with patch.dict(os.environ,env(AC_AWIN_FEED_URL="https://ui.awin.com/"),clear=True),patch.object(s,"download") as fetch:
+            with self.assertRaises(ValueError): s.awin_feed_config()
+            fetch.assert_not_called()
 if __name__=="__main__": unittest.main()
