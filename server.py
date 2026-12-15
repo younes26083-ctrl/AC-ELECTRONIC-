@@ -186,8 +186,16 @@ def product_image_url(value):
         return value
     except ValueError: return ""
 
+CATEGORY_NAMES={"electronics":"Elektronik / Electronics","fashion":"Mode & Accessoires / Fashion","home":"Wohnen & Haushalt / Home","garden":"Garten / Garden","sports":"Sport & Freizeit / Sports","tools":"Werkzeug & DIY / Tools","beauty":"Beauty & Pflege / Beauty","books":"Bücher & Medien / Books","office":"Büro & Schule / Office","kids":"Spielzeug & Familie / Family","pets":"Haustierbedarf / Pets","auto":"Auto & Zubehör / Automotive","food":"Lebensmittel / Food","other":"Weitere Produkte / More"}
+def classify_category(value):
+    v=str(value or "").casefold()
+    groups=(("electronics",("electronic","computer","audio","telefon","elektronik")),("fashion",("fashion","clothing","apparel","mode","schuh","jewellery","jewelry","accessor")),("garden",("garden","garten")),("sports",("sport","fitness","outdoor")),("tools",("tool","diy","werkzeug","hardware")),("beauty",("beauty","cosmetic","pflege","kosmetik")),("books",("book","media","bücher")),("office",("office","stationery","büro","school")),("kids",("toy","baby","children","spielzeug")),("pets",("pet","tierbedarf")),("auto",("automotive","auto","car parts")),("food",("food","lebensmittel")),("home",("home","household","furniture","kitchen","wohnen","haushalt")))
+    for key,words in groups:
+        if any(w in v for w in words): return key
+    return "other"
+
 def feed_product_image(row):
-    for field in ("merchant_image_url","aw_image_url","image_url","image_link","large_image","merchant_thumb_url","aw_thumb_url"):
+    for field in ("large_image","merchant_image_url","aw_image_url","image_url","image_link","merchant_thumb_url","aw_thumb_url"):
         value=product_image_url(row.get(field))
         if value: return value
     return ""
@@ -250,7 +258,7 @@ def awin_refresh():
                 dt=dt.astimezone(timezone.utc)
             except ValueError: bump("invalid_timestamp"); continue
             if auto and not (datetime.now(timezone.utc)-timedelta(hours=24)<=dt<=datetime.now(timezone.utc)+timedelta(minutes=5)): bump("freshness"); continue
-            category=wanted.get(g,"electronics" if feed.get("vertical")=="electronics" else "sports" if feed.get("vertical")=="sports" else "home")
+            category=wanted.get(g,classify_category(" ".join(str(row.get(k) or "") for k in ("merchant_category","category_name","category"))+" "+str(feed.get("vertical",""))))
             rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"image_url":feed_product_image(row),"checked_at":dt.isoformat()})
             if auto and len(rows)>=20: break
             if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
@@ -584,7 +592,7 @@ def public_catalog():
     from html import escape
     offers=approved_offers()
     live=commercial_ready()
-    parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><h2 id="products-title">Aktuelle Produkte / Latest products</h2>']
+    parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><div class="catalog-head"><div><p class="catalog-kicker">AC GLOBALSHOP · MARKTPLATZ</p><h2 id="products-title">Entdecke aktuelle Produkte</h2><p>Explore products from international retailers.</p></div><strong class="catalog-count">'+str(len(offers))+' Produkte</strong></div>']
     parts.append('<p lang="ar" dir="rtl">المنتجات المستوردة من المتاجر عبر AWIN. الأسعار والتوفر قابلان للتغيير.</p>')
     if live:
         parts.append('<p>Werbung · Affiliate-Links. Bei einem qualifizierten Kauf können wir eine Provision erhalten. Kauf, Versand und Rückgabe erfolgen beim jeweiligen Händler.</p>')
@@ -593,7 +601,11 @@ def public_catalog():
     if not offers:
         parts.append('<p>Derzeit werden aktuelle Angebote synchronisiert. Bitte laden Sie die Seite erneut, sobald aktuelle Angebote vorliegen.</p>')
     else:
-        parts.append('<div class="live-product-grid">')
+        categories={str(o.get("category","other")) for o in offers[:20]}
+        options=['<option value="all">Alle Kategorien / All categories</option>']
+        for key in sorted(categories):
+            options.append('<option value="'+escape(key,quote=True)+'">'+escape(CATEGORY_NAMES.get(key,key))+'</option>')
+        parts.append('<div class="catalog-controls"><label>Produktsuche / Search<input id="product-search" type="search" placeholder="Produkt oder Händler suchen…" autocomplete="off"></label><label>Kategorie / Category<select id="product-category">'+''.join(options)+'</select></label><label>Sortieren / Sort<select id="product-sort"><option value="default">Empfohlen</option><option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option><option value="name">Name A–Z</option></select></label></div><p id="catalog-status" role="status" aria-live="polite"></p><div class="live-product-grid" id="product-grid">')
         for o in offers[:20]:
             price=o["price_cents"]
             shipping=o["shipping_cents"]
@@ -602,18 +614,20 @@ def public_catalog():
             shop=escape(o["shop"])
             stamp=escape(o["checked_at"])
             image=product_image_url(o.get("image_url"))
-            parts.append('<article class="live-product">')
+            category=str(o.get("category","other"))
+            parts.append('<article class="live-product" data-category="'+escape(category,quote=True)+'" data-price="'+str(price)+'" data-name="'+escape(o["title"],quote=True)+'">')
             if image:
-                parts.append('<div class="live-image"><img src="'+escape(image,quote=True)+'" alt="'+escape(o["title"],quote=True)+'" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="320" height="240"></div>')
+                parts.append('<div class="live-image"><img src="'+escape(image,quote=True)+'" alt="'+escape(o["title"],quote=True)+'" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="640" height="640"></div>')
             else:
                 parts.append('<div class="live-image no-photo">Produktbild nicht verfügbar</div>')
-            parts.append('<span class="market">'+region+' · '+shop+'</span><h3>'+title+'</h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
+            parts.append('<span class="product-category">'+escape(CATEGORY_NAMES.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3>'+title+'</h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
             if live:
                 parts.append('<a class="live-buy" href="'+escape(o["url"],quote=True)+'" target="_blank" rel="sponsored noopener noreferrer">Zum Händler · Werbung</a>')
             else:
                 parts.append('<small>Produktvorschau · Kauf noch nicht freigeschaltet</small>')
             parts.append('</article>')
         parts.append('</div>')
+        parts.append("""<script>(function(){const g=document.getElementById('product-grid'),q=document.getElementById('product-search'),c=document.getElementById('product-category'),s=document.getElementById('product-sort'),status=document.getElementById('catalog-status');if(!g||!q||!c||!s||!status)return;const cards=Array.from(g.children);function update(){const term=q.value.trim().toLocaleLowerCase();let n=0;let sorted=cards.slice();if(s.value==='price-asc')sorted.sort((a,b)=>Number(a.dataset.price)-Number(b.dataset.price));if(s.value==='price-desc')sorted.sort((a,b)=>Number(b.dataset.price)-Number(a.dataset.price));if(s.value==='name')sorted.sort((a,b)=>a.dataset.name.localeCompare(b.dataset.name));sorted.forEach(a=>{const show=(c.value==='all'||a.dataset.category===c.value)&&a.textContent.toLocaleLowerCase().includes(term);a.hidden=!show;if(show)n++;g.appendChild(a)});status.textContent=n+' Produkte / products';}q.addEventListener('input',update);c.addEventListener('change',update);s.addEventListener('change',update);update();})();</script>""")
     if live:
         parts.append('<details><summary>Impressum</summary><p>'+escape(os.getenv("AC_IMPRINT_TEXT",""))+'</p></details><details><summary>Datenschutz</summary><p>'+escape(os.getenv("AC_PRIVACY_TEXT",""))+'</p></details>')
     parts.append('</section>')
@@ -623,8 +637,9 @@ def public_catalog():
 PUBLIC_CATALOG_STYLE="""<style>
 .live-products{margin:2rem 0;padding:1.25rem 0}.live-product-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px}
 .live-product{display:flex;flex-direction:column;gap:10px;background:#fff;border:1px solid #dce5df;border-radius:14px;padding:18px;box-shadow:0 3px 12px #173d2610;min-width:0}
-.live-image{height:240px;background:#fff;border:1px solid #edf1ee;border-radius:9px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.live-image{aspect-ratio:1/1;height:auto;background:#fff;border:1px solid #edf1ee;border-radius:9px;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .live-image img{width:100%;height:100%;object-fit:contain;padding:8px;box-sizing:border-box}.live-image.no-photo{background:#f4f7f5;color:#60756a;font-size:.8rem;text-align:center}
+.catalog-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:1rem}.catalog-head h2{margin:.25rem 0;letter-spacing:-.04em;font-size:clamp(1.8rem,3.5vw,2.8rem)}.catalog-head p{margin:.1rem 0}.catalog-kicker{font-size:.75rem;font-weight:800;letter-spacing:.14em;color:#126044}.catalog-count{border:1px solid #cbded3;padding:.6rem .9rem;border-radius:2rem;font-size:.9rem}.catalog-controls{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;padding:14px;background:#edf4ee;border-radius:14px}.catalog-controls label{font-size:.78rem;font-weight:650;min-width:0}.catalog-controls input,.catalog-controls select{width:100%;font:inherit;font-size:1rem;padding:12px;border:1px solid #becfc3;border-radius:9px;background:white;color:#16382d;margin-top:4px}.live-product[hidden]{display:none!important}.product-category{font-size:.72rem;color:#126044;font-weight:750}.live-product{transition:box-shadow .15s}.live-product:hover{box-shadow:0 8px 24px #173d2620}.live-product:focus-within{outline:2px solid #126044}#catalog-status{font-size:.86rem;color:#435d50}.catalog-nav{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:.9rem;font-weight:650}.catalog-nav a{text-decoration:none}.catalog-nav a:hover{text-decoration:underline}.live-products{scroll-margin-top:1rem}@media(max-width:650px){.catalog-controls{grid-template-columns:1fr 1fr}.catalog-controls label:first-child{grid-column:1/-1}.live-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.live-product{padding:10px;gap:7px}.live-product h3{font-size:.88rem!important}.live-price{font-size:1.2rem!important}.live-image img{padding:4px}.catalog-nav{font-size:.78rem}}
 .live-product h3{font-size:1.03rem;line-height:1.4;margin:0;overflow-wrap:anywhere;color:#173827}
 .live-product .market,.live-product small{font-size:.78rem;line-height:1.4;color:#435d50;overflow-wrap:anywhere}
 .live-product p{font-size:.88rem;margin:0}.live-price{font-size:1.5rem;color:#125b40;font-variant-numeric:tabular-nums}
@@ -638,7 +653,11 @@ def public_landing():
         page = page.replace("</head>", f'<meta name="google-site-verification" content="{verification}"></head>')
     page=page.replace("</head>",APP_HEAD+"</head>").replace('<section class="notice">',APP_PANEL+'<section class="notice">',1)
     page=page.replace("</head>",PUBLIC_CATALOG_STYLE+"</head>",1)
-    page=page.replace('<section class="films"',public_catalog()+'<section class="films"',1)
+    page=page.replace('<section id="kategorien">',public_catalog()+'<section id="kategorien">',1)
+    page=page.replace('<span>Deutschland · DE</span></header>','<nav class="catalog-nav" aria-label="Shop navigation"><a href="#produkte">Produkte</a><a href="#kategorien">Kategorien</a><a href="#ac-app">Preisrechner</a><a href="#ac-install">App</a></nav></header>',1)
+    page=page.replace('<h1>Einkaufswelten entdecken.</h1>','<h1>Eine Welt voller Produkte.</h1>',1)
+    page=page.replace('Von Kopfhörern bis Werkstattbedarf. Entdecke die Kategorien für unseren Preisvergleich in Deutschland.','Entdecke aktuelle Produkte internationaler Händler – von Mode und Technik bis Wohnen, Freizeit und mehr.',1)
+    page=page.replace('<a href="#ac-app">Versand vergleichen</a>','<a href="#produkte">Produkte entdecken / Explore products</a>',1)
     page=page.replace("Händlerangebote und Preisvergleich folgen nach der Freischaltung.","Aktuelle Produktdaten erscheinen in der Produktvorschau; Kaufvermittlung nach kommerzieller Freischaltung.")
     page=page.replace("تظهر عروض المتاجر والأسعار بعد تفعيل الشراكات.","تظهر بيانات المنتجات المتاحة في قسم المنتجات، والشراء بعد التفعيل التجاري.")
     return add_guides(page).replace("__SITE__", PUBLIC_URL).encode()
