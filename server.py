@@ -194,19 +194,43 @@ def classify_category(value):
         if any(w in v for w in words): return key
     return "other"
 
-def feed_product_image(row):
-    for field in ("large_image","merchant_image_url","aw_image_url","image_url","image_link","merchant_thumb_url","aw_thumb_url"):
+CATALOG_LIMIT=60
+def feed_product_images(row):
+    images=[]
+    for field in ("large_image","merchant_image_url","aw_image_url","image_url","image_link","alternate_image","alternate_image_2","alternate_image_3","alternate_image_4","merchant_thumb_url","aw_thumb_url"):
         value=product_image_url(row.get(field))
-        if value: return value
-    return ""
+        if value and value not in images: images.append(value)
+    return images[:5]
+
+def feed_product_image(row):
+    images=feed_product_images(row)
+    return images[0] if images else ""
+
+def verified_text(value,limit=200):
+    return " ".join(value.split())[:limit] if isinstance(value,str) else ""
+
+def image_list(o):
+    values=o.get("image_urls",[])
+    if not isinstance(values,list): values=[]
+    result=[]
+    for value in [o.get("image_url")]+values[:5]:
+        v=product_image_url(value)
+        if v and v not in result: result.append(v)
+    return result[:5]
+
+def product_path(o):
+    # Market and seller are part of the identity; title changes do not change the URL.
+    raw=str(o.get("market","DE"))+"|"+str(o.get("gtin",""))+"|"+str(o.get("shop","")).casefold()
+    return "/product/"+hashlib.sha256(raw.encode()).hexdigest()[:24]
+
 
 def awin_refresh():
     feeds=awin_feed_config()
     if not isinstance(feeds,list) or not 1<=len(feeds)<=(8 if awin_merchant()=="auto" else 2): raise ValueError("unexpected number of approved feeds")
-    rows=[]; wanted=targets(); counts={}
+    rows=[]; wanted=targets(); counts={}; seen=set()
     def bump(k): counts[k]=counts.get(k,0)+1
     for feed in feeds:
-        if len(rows)>=20 and awin_merchant()=="auto": break
+        if len(rows)>=CATALOG_LIMIT and awin_merchant()=="auto": break
         if not isinstance(feed,dict) or feed.get("approved") is not True: continue
         merchant=str(feed.get("merchant_id",""))
         auto=awin_merchant()=="auto"
@@ -259,8 +283,14 @@ def awin_refresh():
             except ValueError: bump("invalid_timestamp"); continue
             if auto and not (datetime.now(timezone.utc)-timedelta(hours=24)<=dt<=datetime.now(timezone.utc)+timedelta(minutes=5)): bump("freshness"); continue
             category=wanted.get(g,classify_category(" ".join(str(row.get(k) or "") for k in ("merchant_category","category_name","category"))+" "+str(feed.get("vertical",""))))
-            rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"image_url":feed_product_image(row),"checked_at":dt.isoformat()})
-            if auto and len(rows)>=20: break
+            identity=(merchant,feed.get("region","DE"),g)
+            if auto and identity in seen: continue
+            title=verified_text(row.get("product_name")); shop=verified_text(row.get("merchant_name"))
+            if not title or not shop: bump("missing_name"); continue
+            seen.add(identity)
+            images=feed_product_images(row)
+            rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":title,"shop":shop,"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"image_url":images[0] if images else "","image_urls":images,"brand":verified_text(row.get("brand_name") or row.get("brand"),100),"checked_at":dt.isoformat()})
+            if auto and len(rows)>=CATALOG_LIMIT: break
             if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
     print("affiliate_import_counts "+json.dumps({"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows),"with_images":sum(bool(o.get("image_url")) for o in rows)}),flush=True)
     return rows
@@ -342,7 +372,7 @@ def approved_offers(query=""):
             if u.scheme!="https" or u.hostname not in hosts or u.username or u.password or u.port not in (443,None): continue
         except (ValueError,TypeError,AttributeError): continue
         if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
-        found.append({"gtin":g,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":"EUR","url":url,"image_url":product_image_url(o.get("image_url")),"market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
+        found.append({"gtin":g,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":"EUR","url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
     return sorted(found,key=lambda o:(o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
 CATALOG_LABELS={"de":"Echte Angebote · Nur freigegebene, aktuelle Händlerdaten. Keine Demopreise.","en":"Live catalog · Approved, current merchant data only. No demo prices.","ar":"الكتالوج الحقيقي · بيانات متاجر معتمدة وحديثة فقط. لا أسعار افتراضية.","fr":"Catalogue réel · Données marchands approuvées et actuelles uniquement.","es":"Catálogo real · Solo datos actuales y autorizados.","it":"Catalogo reale · Solo dati attuali e autorizzati.","pt":"Catálogo real · Apenas dados atuais e aprovados."}
 def compare_offers(offers):
@@ -590,7 +620,7 @@ def add_guides(page):
 
 def public_catalog():
     from html import escape
-    offers=approved_offers()
+    offers=approved_offers()[:CATALOG_LIMIT]
     live=commercial_ready()
     parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><div class="catalog-head"><div><p class="catalog-kicker">AC GLOBALSHOP · MARKTPLATZ</p><h2 id="products-title">Entdecke aktuelle Produkte</h2><p>Explore products from international retailers.</p></div><strong class="catalog-count">'+str(len(offers))+' Produkte</strong></div>']
     parts.append('<p lang="ar" dir="rtl">المنتجات المستوردة من المتاجر عبر AWIN. الأسعار والتوفر قابلان للتغيير.</p>')
@@ -601,12 +631,12 @@ def public_catalog():
     if not offers:
         parts.append('<p>Derzeit werden aktuelle Angebote synchronisiert. Bitte laden Sie die Seite erneut, sobald aktuelle Angebote vorliegen.</p>')
     else:
-        categories={str(o.get("category","other")) for o in offers[:20]}
+        categories={str(o.get("category","other")) for o in offers[:CATALOG_LIMIT]}
         options=['<option value="all">Alle Kategorien / All categories</option>']
         for key in sorted(categories):
             options.append('<option value="'+escape(key,quote=True)+'">'+escape(CATEGORY_NAMES.get(key,key))+'</option>')
         parts.append('<div class="catalog-controls"><label>Produktsuche / Search<input id="product-search" type="search" placeholder="Produkt oder Händler suchen…" autocomplete="off"></label><label>Kategorie / Category<select id="product-category">'+''.join(options)+'</select></label><label>Sortieren / Sort<select id="product-sort"><option value="default">Empfohlen</option><option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option><option value="name">Name A–Z</option></select></label></div><p id="catalog-status" role="status" aria-live="polite"></p><div class="live-product-grid" id="product-grid">')
-        for o in offers[:20]:
+        for o in offers[:CATALOG_LIMIT]:
             price=o["price_cents"]
             shipping=o["shipping_cents"]
             region=escape(str(o.get("market","")))
@@ -615,23 +645,24 @@ def public_catalog():
             stamp=escape(o["checked_at"])
             image=product_image_url(o.get("image_url"))
             category=str(o.get("category","other"))
-            parts.append('<article class="live-product" data-category="'+escape(category,quote=True)+'" data-price="'+str(price)+'" data-name="'+escape(o["title"],quote=True)+'">')
+            parts.append('<article class="live-product" data-category="'+escape(category,quote=True)+'" data-price="'+str(price)+'" data-name="'+escape(o["title"],quote=True)+'" data-id="'+product_path(o)+'">')
             if image:
                 parts.append('<div class="live-image"><img src="'+escape(image,quote=True)+'" alt="'+escape(o["title"],quote=True)+'" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="640" height="640"></div>')
             else:
                 parts.append('<div class="live-image no-photo">Produktbild nicht verfügbar</div>')
             parts.append('<span class="product-category">'+escape(CATEGORY_NAMES.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3>'+title+'</h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
+            parts.append('<a class="detail-link" href="'+product_path(o)+'">Produktdetails / Details</a><div class="card-actions"><button type="button" class="save-product" aria-pressed="false">♡ Merken</button><label><input type="checkbox" class="compare-check"> Vergleichen</label></div>')
             if live:
                 parts.append('<a class="live-buy" href="'+escape(o["url"],quote=True)+'" target="_blank" rel="sponsored noopener noreferrer">Zum Händler · Werbung</a>')
             else:
                 parts.append('<small>Produktvorschau · Kauf noch nicht freigeschaltet</small>')
             parts.append('</article>')
-        parts.append('</div>')
-        parts.append("""<script>(function(){const g=document.getElementById('product-grid'),q=document.getElementById('product-search'),c=document.getElementById('product-category'),s=document.getElementById('product-sort'),status=document.getElementById('catalog-status');if(!g||!q||!c||!s||!status)return;const cards=Array.from(g.children);function update(){const term=q.value.trim().toLocaleLowerCase();let n=0;let sorted=cards.slice();if(s.value==='price-asc')sorted.sort((a,b)=>Number(a.dataset.price)-Number(b.dataset.price));if(s.value==='price-desc')sorted.sort((a,b)=>Number(b.dataset.price)-Number(a.dataset.price));if(s.value==='name')sorted.sort((a,b)=>a.dataset.name.localeCompare(b.dataset.name));sorted.forEach(a=>{const show=(c.value==='all'||a.dataset.category===c.value)&&a.textContent.toLocaleLowerCase().includes(term);a.hidden=!show;if(show)n++;g.appendChild(a)});status.textContent=n+' Produkte / products';}q.addEventListener('input',update);c.addEventListener('change',update);s.addEventListener('change',update);update();})();</script>""")
+        parts.append('</div><div id="compare-result" role="region" aria-label="Produktvergleich"></div>')
+        parts.append("""<script>(function(){const g=document.getElementById('product-grid'),q=document.getElementById('product-search'),c=document.getElementById('product-category'),s=document.getElementById('product-sort'),status=document.getElementById('catalog-status');if(!g||!q||!c||!s||!status)return;const cards=Array.from(g.children),favorites=new Set();const bar=document.createElement('div');bar.className='catalog-tools';const saved=document.createElement('button');saved.type='button';saved.textContent='♡ Merkliste';saved.setAttribute('aria-pressed','false');bar.appendChild(saved);status.before(bar);let onlySaved=false;saved.addEventListener('click',()=>{onlySaved=!onlySaved;saved.setAttribute('aria-pressed',String(onlySaved));update()});function compare(){const out=document.getElementById('compare-result');out.replaceChildren();const chosen=cards.filter(a=>a.querySelector('.compare-check').checked);if(!chosen.length)return;const h=document.createElement('h3');h.textContent='Ausgewählte Produkte vergleichen';out.append(h);const note=document.createElement('p');note.textContent='Preisvergleich der Auswahl; Versand und Zielland beim Händler prüfen.';out.append(note);const list=document.createElement('div');list.className='compare-list';chosen.forEach(a=>{const item=document.createElement('div');item.textContent=a.dataset.name+' · '+a.querySelector('.live-price').textContent+' · '+a.querySelector('.market').textContent;list.append(item)});out.append(list)}cards.forEach(a=>{const b=a.querySelector('.save-product');b.addEventListener('click',()=>{if(favorites.has(a.dataset.id)){favorites.delete(a.dataset.id)}else{favorites.add(a.dataset.id)}const active=favorites.has(a.dataset.id);b.setAttribute('aria-pressed',String(active));b.textContent=active?'♥ Gemerkt':'♡ Merken';update()});a.querySelector('.compare-check').addEventListener('change',compare);const img=a.querySelector('img');if(img)img.addEventListener('error',()=>{img.hidden=true;img.parentElement.classList.add('no-photo');img.parentElement.textContent='Produktbild nicht verfügbar'})});function update(){const term=q.value.trim().toLocaleLowerCase();let n=0;let sorted=cards.slice();if(s.value==='price-asc')sorted.sort((a,b)=>Number(a.dataset.price)-Number(b.dataset.price));if(s.value==='price-desc')sorted.sort((a,b)=>Number(b.dataset.price)-Number(a.dataset.price));if(s.value==='name')sorted.sort((a,b)=>a.dataset.name.localeCompare(b.dataset.name));sorted.forEach(a=>{const show=(!onlySaved||favorites.has(a.dataset.id))&&(c.value==='all'||a.dataset.category===c.value)&&a.textContent.toLocaleLowerCase().includes(term);a.hidden=!show;if(show)n++;g.appendChild(a)});status.textContent=n+' Produkte / products';}q.addEventListener('input',update);c.addEventListener('change',update);s.addEventListener('change',update);update();})();</script>""")
     if live:
         parts.append('<details><summary>Impressum</summary><p>'+escape(os.getenv("AC_IMPRINT_TEXT",""))+'</p></details><details><summary>Datenschutz</summary><p>'+escape(os.getenv("AC_PRIVACY_TEXT",""))+'</p></details>')
     parts.append('</section>')
-    print("public_catalog "+json.dumps({"visible_offers":len(offers[:20]),"offers_with_image":sum(bool(product_image_url(o.get("image_url"))) for o in offers[:20]),"purchase_links_enabled":live}),flush=True)
+    print("public_catalog "+json.dumps({"visible_offers":len(offers[:CATALOG_LIMIT]),"offers_with_image":sum(bool(product_image_url(o.get("image_url"))) for o in offers[:CATALOG_LIMIT]),"purchase_links_enabled":live}),flush=True)
     return ''.join(parts)
 
 PUBLIC_CATALOG_STYLE="""<style>
@@ -640,6 +671,7 @@ PUBLIC_CATALOG_STYLE="""<style>
 .live-image{aspect-ratio:1/1;height:auto;background:#fff;border:1px solid #edf1ee;border-radius:9px;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .live-image img{width:100%;height:100%;object-fit:contain;padding:8px;box-sizing:border-box}.live-image.no-photo{background:#f4f7f5;color:#60756a;font-size:.8rem;text-align:center}
 .catalog-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:1rem}.catalog-head h2{margin:.25rem 0;letter-spacing:-.04em;font-size:clamp(1.8rem,3.5vw,2.8rem)}.catalog-head p{margin:.1rem 0}.catalog-kicker{font-size:.75rem;font-weight:800;letter-spacing:.14em;color:#126044}.catalog-count{border:1px solid #cbded3;padding:.6rem .9rem;border-radius:2rem;font-size:.9rem}.catalog-controls{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;padding:14px;background:#edf4ee;border-radius:14px}.catalog-controls label{font-size:.78rem;font-weight:650;min-width:0}.catalog-controls input,.catalog-controls select{width:100%;font:inherit;font-size:1rem;padding:12px;border:1px solid #becfc3;border-radius:9px;background:white;color:#16382d;margin-top:4px}.live-product[hidden]{display:none!important}.product-category{font-size:.72rem;color:#126044;font-weight:750}.live-product{transition:box-shadow .15s}.live-product:hover{box-shadow:0 8px 24px #173d2620}.live-product:focus-within{outline:2px solid #126044}#catalog-status{font-size:.86rem;color:#435d50}.catalog-nav{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:.9rem;font-weight:650}.catalog-nav a{text-decoration:none}.catalog-nav a:hover{text-decoration:underline}.live-products{scroll-margin-top:1rem}@media(max-width:650px){.catalog-controls{grid-template-columns:1fr 1fr}.catalog-controls label:first-child{grid-column:1/-1}.live-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.live-product{padding:10px;gap:7px}.live-product h3{font-size:.88rem!important}.live-price{font-size:1.2rem!important}.live-image img{padding:4px}.catalog-nav{font-size:.78rem}}
+.catalog-tools{display:flex;gap:8px;margin:.8rem 0}.catalog-tools button,.card-actions button,.detail-link{border:1px solid #c9d8cc;background:#fff;color:#16382d;padding:9px 12px;border-radius:8px;font:inherit;font-weight:650;cursor:pointer}.detail-link{text-align:center;text-decoration:none;display:block;margin-top:auto}.card-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:.8rem}.card-actions button[aria-pressed=true],.catalog-tools button[aria-pressed=true]{background:#dcefc6}.compare-list{display:grid;gap:8px}.compare-list>div{border:1px solid #cedbce;background:white;padding:12px;border-radius:10px}#compare-result:not(:empty){margin:1rem 0;padding:1rem;background:#edf4ee;border-radius:14px}
 .live-product h3{font-size:1.03rem;line-height:1.4;margin:0;overflow-wrap:anywhere;color:#173827}
 .live-product .market,.live-product small{font-size:.78rem;line-height:1.4;color:#435d50;overflow-wrap:anywhere}
 .live-product p{font-size:.88rem;margin:0}.live-price{font-size:1.5rem;color:#125b40;font-variant-numeric:tabular-nums}
@@ -660,7 +692,36 @@ def public_landing():
     page=page.replace('<a href="#ac-app">Versand vergleichen</a>','<a href="#produkte">Produkte entdecken / Explore products</a>',1)
     page=page.replace("Händlerangebote und Preisvergleich folgen nach der Freischaltung.","Aktuelle Produktdaten erscheinen in der Produktvorschau; Kaufvermittlung nach kommerzieller Freischaltung.")
     page=page.replace("تظهر عروض المتاجر والأسعار بعد تفعيل الشراكات.","تظهر بيانات المنتجات المتاحة في قسم المنتجات، والشراء بعد التفعيل التجاري.")
+    page=page.replace("<title>AC GlobalShop – Einkaufstipps und Preisvergleich für Deutschland</title>","<title>AC GlobalShop – Produkte entdecken & Preise vergleichen</title>")
     return add_guides(page).replace("__SITE__", PUBLIC_URL).encode()
+
+def public_product_page(o):
+    from html import escape
+    title=escape(o["title"])
+    price=o["price_cents"]
+    region=escape(str(o.get("market","DE")))
+    canonical=PUBLIC_URL.rstrip("/")+product_path(o)
+    images=image_list(o)
+    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="noindex,follow"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(o["title"]+" – Produktinformationen und Preis bei "+o["shop"],quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><a href="/#produkte">← AC GlobalShop · Alle Produkte</a><article class="product-detail"><div class="gallery">']
+    if images:
+        parts.append('<button id="zoom" type="button" style="width:100%;border:0;background:white;cursor:zoom-in" aria-label="Produktbild vergrößern"><img id="main-image" src="'+escape(images[0],quote=True)+'" alt="'+title+'" referrerpolicy="no-referrer"></button><div class="thumbs">')
+        for image in images:
+            parts.append('<button type="button" data-photo="'+escape(image,quote=True)+'" aria-label="Produktbild auswählen"><img loading="lazy" src="'+escape(image,quote=True)+'" alt="'+title+'" referrerpolicy="no-referrer"></button>')
+        parts.append('</div><dialog id="photo-dialog"><form method="dialog"><button>Schließen</button></form><img id="zoom-image" alt="'+title+'" referrerpolicy="no-referrer"></dialog>')
+    else: parts.append('<p>Produktbild nicht verfügbar</p>')
+    parts.append('</div><div><p>'+escape(CATEGORY_NAMES.get(o["category"],o["category"]))+'</p><h1>'+title+'</h1>')
+    if o.get("brand"): parts.append('<p>Marke: '+escape(o["brand"])+'</p>')
+    parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+f'{price//100},{price%100:02d} €'+'</p><p>Versand und Verfügbarkeit beim Händler prüfen. Datenstand: '+escape(o["checked_at"])+'</p><p>GTIN: '+escape(o["gtin"])+'</p>')
+    if commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
+    else: parts.append('<p>Produktvorschau · Kaufvermittlung noch nicht freigeschaltet.</p>')
+    related=[p for p in approved_offers() if p["category"]==o["category"] and product_path(p)!=product_path(o)][:4]
+    parts.append('</div></article>')
+    if related:
+        parts.append('<h2>Ähnliche Produkte</h2><ul>')
+        for p in related: parts.append('<li><a href="'+product_path(p)+'">'+escape(p["title"])+'</a></li>')
+        parts.append('</ul>')
+    parts.append("""<script>(function(){const main=document.getElementById('main-image'),d=document.getElementById('photo-dialog'),z=document.getElementById('zoom-image');if(!main)return;document.querySelectorAll('[data-photo]').forEach(b=>b.addEventListener('click',()=>{main.src=b.dataset.photo}));document.getElementById('zoom').addEventListener('click',()=>{z.src=main.src;if(d.showModal)d.showModal()});})();</script></main></body></html>""")
+    return ''.join(parts).encode()
 
 def marketing_drafts():
     # Drafts only, no posting and no fabricated price or savings claims.
@@ -729,6 +790,11 @@ class Handler(BaseHTTPRequestHandler):
                 page=page.replace(b"</head>",b'<meta http-equiv="refresh" content="4"></head>',1)
             return self.send_body(200, page, "text/html; charset=utf-8",
                                   {"X-Robots-Tag": "index, follow"})
+        if re.fullmatch(r"/product/[a-f0-9]{24}",path):
+            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured(): _first_sync_complete.wait(timeout=8)
+            offer=next((o for o in approved_offers() if product_path(o)==path),None)
+            if offer is None: return self.send_body(404,b"Product unavailable")
+            return self.send_body(200,public_product_page(offer),"text/html; charset=utf-8")
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
         if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing","/owner"): return self.send_body(404,b"Not found")
