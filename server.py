@@ -131,7 +131,7 @@ def awin_feed_config():
         if auto:
             try: size=int(v.get("no of products","0").replace(",",""))
             except ValueError: continue
-            if not 1<=size<=10000: continue
+            if not 1<=size<=50000: continue
             candidate.update({"region":region,"vertical":vertical,"size":size,"membership":status,"last_imported":v.get("last imported","")})
             selected.append(candidate)
         else:
@@ -142,7 +142,7 @@ def awin_feed_config():
         def feed_priority(f):
             dt=catalog_timestamp(f.get("last_imported"))
             fresh=bool(dt and now-timedelta(hours=24)<=dt<=now+timedelta(minutes=5))
-            return (not fresh,f["membership"] not in ("active","joined"),f["region"] not in ("DE","AT","FR","NL","BE","ES","IT","IE","PT","FI"),f["size"])
+            return (not fresh,f["membership"] not in ("active","joined"),f["region"] not in ("DE","AT","FR","NL","BE","ES","IT","IE","PT","FI"),not 150<=f["size"]<=8000,abs(f["size"]-1500))
         selected.sort(key=feed_priority)
         # Round-robin across verticals so a single retailer or product type cannot fill the catalog.
         unique=[]; seen=set(); groups={}
@@ -156,6 +156,7 @@ def awin_feed_config():
                 if not groups[category]: del groups[category]
                 if len(unique)>=FEED_LIMIT: break
         selected=unique
+        selected.sort(key=lambda f: (not bool(catalog_timestamp(f.get("last_imported")) and now-timedelta(hours=24)<=catalog_timestamp(f.get("last_imported"))<=now+timedelta(minutes=5)), f["region"] not in ("DE","AT","FR","NL","BE","ES","IT","IE","PT","FI")))
     if not selected:
         print("affiliate_directory "+json.dumps({"rows":directory_rows,"recognized_columns":sum(1 for x in ("advertiser id","primary region","membership status","datafeed format","url") if x in [str(k).strip().lower() for k in (reader.fieldnames or [])]),"selected_merchant_rows":selected_merchant_rows,"active_de_ids":sorted(active_de)[:30],"active_legacy_de_ids":sorted(active_legacy_de)[:30],"statuses":statuses,"regions":regions}),flush=True)
         raise NoApprovedFeed("no verified active German legacy feed")
@@ -216,9 +217,9 @@ def classify_category(value):
         if any(w in v for w in words): return key
     return "other"
 
-CATALOG_LIMIT=480
-FEED_LIMIT=36
-PER_FEED_LIMIT=60
+CATALOG_LIMIT=1500
+FEED_LIMIT=100
+PER_FEED_LIMIT=250
 def feed_product_images(row):
     images=[]
     for field in ("large_image","merchant_image_url","aw_image_url","image_url","image_link","alternate_image","alternate_image_2","alternate_image_3","alternate_image_4","merchant_thumb_url","aw_thumb_url"):
@@ -242,9 +243,17 @@ def image_list(o):
         if v and v not in result: result.append(v)
     return result[:5]
 
+def awin_offer_id(link,merchant):
+    if not valid_product_link(link,merchant): return ""
+    try:
+        q=parse_qs(urlsplit(link).query)
+        if urlsplit(link).path=="/pclick.php" and len(q.get("p",[]))==1 and re.fullmatch(r"[0-9]{1,32}",q["p"][0]): return merchant+":"+q["p"][0]
+    except (TypeError,ValueError): pass
+    return ""
+
 def product_path(o):
     # Market and seller are part of the identity; title changes do not change the URL.
-    raw=str(o.get("market","DE"))+"|"+str(o.get("gtin",""))+"|"+str(o.get("shop","")).casefold()
+    raw=str(o.get("market","DE"))+"|"+str(o.get("gtin") or o.get("offer_id",""))+"|"+str(o.get("shop","")).casefold()
     return "/product/"+hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
@@ -262,20 +271,21 @@ def awin_refresh():
         if not merchant.isdigit() or (not auto and merchant!=awin_merchant()): continue
         url=feed.get("download_url","")
         if urlsplit(url).hostname!="productdata.awin.com" or not urlsplit(url).path.startswith("/datafeed/download/"): continue
-        try: payload=download(url,limit=4_000_000)
-        except (ValueError,HTTPError) as e:
+        try: payload=download(url,limit=8_000_000 if auto else 4_000_000)
+        except (ValueError,HTTPError,OSError) as e:
             if not auto: raise
             bump("feed_download_rejected"); continue
         try:
+            unpack_limit=32_000_000 if auto else 12_000_000
             if payload.startswith(b"\x1f\x8b"):
-                with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz: payload=gz.read(12_000_001)
+                with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz: payload=gz.read(unpack_limit+1)
             elif payload.startswith(b"PK\x03\x04"):
                 import zipfile
                 with zipfile.ZipFile(io.BytesIO(payload)) as z:
                     files=[x for x in z.infolist() if not x.is_dir()]
-                    if len(files)!=1 or files[0].file_size>12_000_000: raise ValueError("unsupported feed archive")
-                    with z.open(files[0]) as member: payload=member.read(12_000_001)
-            if len(payload)>12_000_000: raise ValueError("feed exceeds pilot size cap")
+                    if len(files)!=1 or files[0].file_size>unpack_limit: raise ValueError("unsupported feed archive")
+                    with z.open(files[0]) as member: payload=member.read(unpack_limit+1)
+            if len(payload)>unpack_limit: raise ValueError("feed exceeds pilot size cap")
             reader=csv.DictReader(io.StringIO(payload.decode("utf-8-sig")),delimiter=feed.get("delimiter",","))
             if not reader.fieldnames: raise ValueError("empty feed")
         except (ValueError,OSError,EOFError,UnicodeError,csv.Error) as e:
@@ -293,9 +303,13 @@ def awin_refresh():
             if row.get("in_stock")!="1": bump("stock"); continue
             if row.get("is_for_sale")=="0" or (row.get("product_condition") or row.get("condition") or "").strip().lower() not in ("new","neu"): bump("condition"); continue
             g=row.get("product_GTIN") or row.get("product_gtin") or row.get("ean") or ""
-            if (not auto and g not in wanted) or (auto and not gtin_ok(g)): bump("gtin"); continue
+            if not auto and g not in wanted: bump("gtin"); continue
             p=cents(row.get("search_price")); link=row.get("aw_deep_link","")
             if p in (None,0) or not valid_product_link(link,merchant): bump("price_or_link"); continue
+            offer_id=awin_offer_id(link,merchant)
+            if not gtin_ok(g):
+                if not auto or not offer_id: bump("gtin"); continue
+                g=""
             stamp=(row.get("last_updated") or "").strip()
             # Awin directory Last Imported identifies the catalog snapshot age.
             # Use that timestamp for auto mode only when no product timestamp is supplied.
@@ -312,19 +326,20 @@ def awin_refresh():
             if category=="other": category=classify_category(row.get("product_name",""))
             if category=="other": category=classify_category(feed.get("vertical",""))
             category=wanted.get(g,category)
-            identity=(merchant,feed.get("region","DE"),g)
+            identity=(merchant,feed.get("region","DE"),g or offer_id)
             if auto and identity in seen: continue
             title=verified_text(row.get("product_name")); shop=verified_text(row.get("merchant_name"))
             if not title or not shop: bump("missing_name"); continue
-            seen.add(identity)
             images=feed_product_images(row)
-            rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":title,"shop":shop,"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"image_url":images[0] if images else "","image_urls":images,"brand":verified_text(row.get("brand_name") or row.get("brand"),100),"checked_at":dt.isoformat()})
+            if auto and not images: bump("image_missing"); continue
+            seen.add(identity)
+            rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"offer_id":offer_id,"title":title,"shop":shop,"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"image_url":images[0] if images else "","image_urls":images,"brand":verified_text(row.get("brand_name") or row.get("brand"),100),"checked_at":dt.isoformat()})
             feed_accepted+=1
             if auto and (len(rows)>=CATALOG_LIMIT or feed_accepted>=PER_FEED_LIMIT): break
-            if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
+            if not auto and len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
     distribution={}
     for o in rows: distribution[o["category"]]=distribution.get(o["category"],0)+1
-    print("affiliate_import_counts "+json.dumps({"categories":distribution,"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows),"with_images":sum(bool(o.get("image_url")) for o in rows)}),flush=True)
+    print("affiliate_import_counts "+json.dumps({"categories":distribution,"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows),"without_gtin":sum(not o["gtin"] for o in rows),"with_images":sum(bool(o.get("image_url")) for o in rows)}),flush=True)
     return rows
 _sync_lock=threading.Lock()
 _sync_rows={"awin":[]}
@@ -377,20 +392,22 @@ def approved_offers(query=""):
         rows=json.loads(os.getenv("AC_APPROVED_OFFERS_JSON","[]"))
         if not isinstance(rows,list): return []
     except ValueError: return []
+    auto=awin_merchant()=="auto"
     with _sync_lock:
-        rows=rows+list(_sync_rows['awin'])
+        live_rows=list(_sync_rows["awin"])
+    rows=live_rows if auto else rows+live_rows
     now=datetime.now(timezone.utc)
     found=[]
     for o in rows[:5000]:
         if not isinstance(o,dict): continue
-        auto=awin_merchant()=="auto"
         # Automatic mode uses only live rows returned by the authenticated directory, never manual snapshots.
-        if auto and (o not in _sync_rows["awin"] or not re.fullmatch(r"[A-Z]{2}",str(o.get("market","")))): continue
+        if auto and not re.fullmatch(r"[A-Z]{2}",str(o.get("market",""))): continue
         if o.get("network")!="awin" or not valid_product_link(o.get("url",""),str(o.get("merchant_id","")) if auto else None) or o.get("currency")!="EUR" or (not auto and o.get("market")!="DE"): continue
         g=str(o.get("gtin",""))
-        if not re.fullmatch(r"[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14}",g): continue
-        if sum(int(c)*(3 if i%2 else 1) for i,c in enumerate(reversed(g)))%10: continue
-        if not any(c!="0" for c in g): continue
+        offer_id=awin_offer_id(o.get("url",""),str(o.get("merchant_id",""))) if auto else ""
+        if not gtin_ok(g):
+            if not auto or not offer_id or o.get("offer_id")!=offer_id: continue
+            g=""
         p,s=o.get("price_cents"),o.get("shipping_cents")
         if type(p) is not int or not 0<p<=100000000: continue
         if s is not None and (type(s) is not int or not 0<=s<=100000000): continue
@@ -404,13 +421,14 @@ def approved_offers(query=""):
             if u.scheme!="https" or u.hostname not in hosts or u.username or u.password or u.port not in (443,None): continue
         except (ValueError,TypeError,AttributeError): continue
         if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
-        found.append({"gtin":g,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":"EUR","url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
+        found.append({"gtin":g,"offer_id":offer_id,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":"EUR","url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
     return sorted(found,key=lambda o:(o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
 CATALOG_LABELS={"de":"Echte Angebote · Nur freigegebene, aktuelle Händlerdaten. Keine Demopreise.","en":"Live catalog · Approved, current merchant data only. No demo prices.","ar":"الكتالوج الحقيقي · بيانات متاجر معتمدة وحديثة فقط. لا أسعار افتراضية.","fr":"Catalogue réel · Données marchands approuvées et actuelles uniquement.","es":"Catálogo real · Solo datos actuales y autorizados.","it":"Catalogo reale · Solo dati attuali e autorizzati.","pt":"Catálogo real · Apenas dados atuais e aprovados."}
 def compare_offers(offers):
     groups={}
     for o in offers:
         # approved_offers has already checked the market, GTIN, currency and timestamp.
+        if not gtin_ok(o.get("gtin","")): continue
         key=o["gtin"].zfill(14)
         shop=" ".join(o["shop"].casefold().split())
         seller=groups.setdefault(key,{})
@@ -797,7 +815,8 @@ def public_product_page(o):
     else: parts.append('<p>Produktbild nicht verfügbar</p>')
     parts.append('</div><div><p>'+escape(CATEGORY_NAMES.get(o["category"],o["category"]))+'</p><h1>'+title+'</h1>')
     if o.get("brand"): parts.append('<p>Marke: '+escape(o["brand"])+'</p>')
-    parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+f'{price//100},{price%100:02d} €'+'</p><p>Versand und Verfügbarkeit beim Händler prüfen. Datenstand: '+escape(o["checked_at"])+'</p><p>GTIN: '+escape(o["gtin"])+'</p>')
+    parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+f'{price//100},{price%100:02d} €'+'</p><p>Versand und Verfügbarkeit beim Händler prüfen. Datenstand: '+escape(o["checked_at"])+'</p>')
+    if o.get("gtin"): parts.append('<p>GTIN: '+escape(o["gtin"])+'</p>')
     if commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
     else: parts.append('<p>Produktvorschau · Kaufvermittlung noch nicht freigeschaltet.</p>')
     related=[p for p in approved_offers() if p["category"]==o["category"] and product_path(p)!=product_path(o)][:4]
