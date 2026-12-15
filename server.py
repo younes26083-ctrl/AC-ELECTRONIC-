@@ -168,6 +168,30 @@ def valid_product_link(link,merchant=None):
     except (ValueError,TypeError):
         return False
 
+def product_image_url(value):
+    # Only public HTTPS image locations from the authenticated feed.
+    import ipaddress
+    if not isinstance(value,str): return ""
+    value=value.strip()
+    if not 0<len(value)<=2048 or any(c.isspace() or ord(c)<32 for c in value): return ""
+    try:
+        u=urlsplit(value)
+        host=u.hostname or ""
+        if u.scheme!="https" or u.username or u.password or u.port not in (443,None) or not u.path or u.fragment: return ""
+        if not re.fullmatch(r"[a-z0-9.-]+",host) or "." not in host or host.endswith((".local",".localhost",".internal",".test")): return ""
+        try: ipaddress.ip_address(host); return ""
+        except ValueError: pass
+        if re.search(r"(?:apikey|access_token|secret|password)",value,re.I): return ""
+        if host in ("ui.awin.com","productdata.awin.com","awin1.com","www.awin1.com"): return ""
+        return value
+    except ValueError: return ""
+
+def feed_product_image(row):
+    for field in ("merchant_image_url","aw_image_url","image_url","image_link","large_image","merchant_thumb_url","aw_thumb_url"):
+        value=product_image_url(row.get(field))
+        if value: return value
+    return ""
+
 def awin_refresh():
     feeds=awin_feed_config()
     if not isinstance(feeds,list) or not 1<=len(feeds)<=(8 if awin_merchant()=="auto" else 2): raise ValueError("unexpected number of approved feeds")
@@ -227,10 +251,10 @@ def awin_refresh():
             except ValueError: bump("invalid_timestamp"); continue
             if auto and not (datetime.now(timezone.utc)-timedelta(hours=24)<=dt<=datetime.now(timezone.utc)+timedelta(minutes=5)): bump("freshness"); continue
             category=wanted.get(g,"electronics" if feed.get("vertical")=="electronics" else "sports" if feed.get("vertical")=="sports" else "home")
-            rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"checked_at":dt.isoformat()})
+            rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"image_url":feed_product_image(row),"checked_at":dt.isoformat()})
             if auto and len(rows)>=20: break
             if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
-    print("affiliate_import_counts "+json.dumps({"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows)}),flush=True)
+    print("affiliate_import_counts "+json.dumps({"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows),"with_images":sum(bool(o.get("image_url")) for o in rows)}),flush=True)
     return rows
 _sync_lock=threading.Lock()
 _sync_rows={"awin":[]}
@@ -308,7 +332,7 @@ def approved_offers(query=""):
             if u.scheme!="https" or u.hostname not in hosts or u.username or u.password or u.port not in (443,None): continue
         except (ValueError,TypeError,AttributeError): continue
         if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
-        found.append({"gtin":g,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":"EUR","url":url,"market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
+        found.append({"gtin":g,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":"EUR","url":url,"image_url":product_image_url(o.get("image_url")),"market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
     return sorted(found,key=lambda o:(o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
 CATALOG_LABELS={"de":"Echte Angebote · Nur freigegebene, aktuelle Händlerdaten. Keine Demopreise.","en":"Live catalog · Approved, current merchant data only. No demo prices.","ar":"الكتالوج الحقيقي · بيانات متاجر معتمدة وحديثة فقط. لا أسعار افتراضية.","fr":"Catalogue réel · Données marchands approuvées et actuelles uniquement.","es":"Catálogo real · Solo datos actuales y autorizados.","it":"Catalogo reale · Solo dati attuali e autorizzati.","pt":"Catálogo real · Apenas dados atuais e aprovados."}
 def compare_offers(offers):
@@ -575,7 +599,13 @@ def public_catalog():
             title=escape(o["title"])
             shop=escape(o["shop"])
             stamp=escape(o["checked_at"])
-            parts.append('<article class="live-product"><span class="market">'+region+' · '+shop+'</span><h3>'+title+'</h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
+            image=product_image_url(o.get("image_url"))
+            parts.append('<article class="live-product">')
+            if image:
+                parts.append('<div class="live-image"><img src="'+escape(image,quote=True)+'" alt="'+escape(o["title"],quote=True)+'" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="320" height="240"></div>')
+            else:
+                parts.append('<div class="live-image no-photo">Produktbild nicht verfügbar</div>')
+            parts.append('<span class="market">'+region+' · '+shop+'</span><h3>'+title+'</h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
             if live:
                 parts.append('<a class="live-buy" href="'+escape(o["url"],quote=True)+'" target="_blank" rel="sponsored noopener noreferrer">Zum Händler · Werbung</a>')
             else:
@@ -585,12 +615,14 @@ def public_catalog():
     if live:
         parts.append('<details><summary>Impressum</summary><p>'+escape(os.getenv("AC_IMPRINT_TEXT",""))+'</p></details><details><summary>Datenschutz</summary><p>'+escape(os.getenv("AC_PRIVACY_TEXT",""))+'</p></details>')
     parts.append('</section>')
-    print("public_catalog "+json.dumps({"visible_offers":len(offers[:20]),"purchase_links_enabled":live}),flush=True)
+    print("public_catalog "+json.dumps({"visible_offers":len(offers[:20]),"offers_with_image":sum(bool(product_image_url(o.get("image_url"))) for o in offers[:20]),"purchase_links_enabled":live}),flush=True)
     return ''.join(parts)
 
 PUBLIC_CATALOG_STYLE="""<style>
 .live-products{margin:2rem 0;padding:1.25rem 0}.live-product-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px}
 .live-product{display:flex;flex-direction:column;gap:10px;background:#fff;border:1px solid #dce5df;border-radius:14px;padding:18px;box-shadow:0 3px 12px #173d2610;min-width:0}
+.live-image{height:240px;background:#fff;border:1px solid #edf1ee;border-radius:9px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.live-image img{width:100%;height:100%;object-fit:contain;padding:8px;box-sizing:border-box}.live-image.no-photo{background:#f4f7f5;color:#60756a;font-size:.8rem;text-align:center}
 .live-product h3{font-size:1.03rem;line-height:1.4;margin:0;overflow-wrap:anywhere;color:#173827}
 .live-product .market,.live-product small{font-size:.78rem;line-height:1.4;color:#435d50;overflow-wrap:anywhere}
 .live-product p{font-size:.88rem;margin:0}.live-price{font-size:1.5rem;color:#125b40;font-variant-numeric:tabular-nums}
