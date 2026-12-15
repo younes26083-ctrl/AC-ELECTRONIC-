@@ -112,10 +112,10 @@ def awin_feed_config():
         # The authenticated feed list contains joined and pre-join promotable feeds.
         # Only explicitly active or documented pre-join statuses are eligible; blocked/unknown statuses never qualify.
         if auto:
-            if status not in ("active","notjoined","not joined","soft","soft membership","auto-join","autojoin"): continue
+            if status not in ("active","joined","notjoined","not joined","soft","soft membership","auto-join","autojoin"): continue
             if region_label=="other": continue
             vertical=v.get("vertical","").lower()
-            if vertical not in ("fashion","home & garden","home and garden","electronics","home","sports","office supplies","books","stationery","tools",""): continue
+            if vertical and classify_category(vertical)=="other" and vertical not in ("retail","shopping","department stores","general merchandise","consumer goods","marketplace","multi category","other","various"): continue
             if not mid_value.isdigit(): continue
         elif region!="DE" or status!="active" or mid_value!=awin_merchant(): continue
         merchant=mid_value
@@ -142,13 +142,19 @@ def awin_feed_config():
         def feed_priority(f):
             dt=catalog_timestamp(f.get("last_imported"))
             fresh=bool(dt and now-timedelta(hours=24)<=dt<=now+timedelta(minutes=5))
-            return (not fresh,f["membership"]!="active",f["region"] not in ("DE","AT","FR","NL","BE","ES","IT","IE","PT","FI"),f["size"])
+            return (not fresh,f["membership"] not in ("active","joined"),f["region"] not in ("DE","AT","FR","NL","BE","ES","IT","IE","PT","FI"),f["size"])
         selected.sort(key=feed_priority)
-        unique=[]; seen=set()
+        # Round-robin across verticals so a single retailer or product type cannot fill the catalog.
+        unique=[]; seen=set(); groups={}
         for f in selected:
             if f["merchant_id"] in seen: continue
-            seen.add(f["merchant_id"]); unique.append(f)
-            if len(unique)>=8: break
+            seen.add(f["merchant_id"])
+            groups.setdefault(classify_category(f.get("vertical","")),[]).append(f)
+        while groups and len(unique)<FEED_LIMIT:
+            for category in list(groups):
+                unique.append(groups[category].pop(0))
+                if not groups[category]: del groups[category]
+                if len(unique)>=FEED_LIMIT: break
         selected=unique
     if not selected:
         print("affiliate_directory "+json.dumps({"rows":directory_rows,"recognized_columns":sum(1 for x in ("advertiser id","primary region","membership status","datafeed format","url") if x in [str(k).strip().lower() for k in (reader.fieldnames or [])]),"selected_merchant_rows":selected_merchant_rows,"active_de_ids":sorted(active_de)[:30],"active_legacy_de_ids":sorted(active_legacy_de)[:30],"statuses":statuses,"regions":regions}),flush=True)
@@ -189,12 +195,14 @@ def product_image_url(value):
 CATEGORY_NAMES={"electronics":"Elektronik / Electronics","fashion":"Mode & Accessoires / Fashion","home":"Wohnen & Haushalt / Home","garden":"Garten / Garden","sports":"Sport & Freizeit / Sports","tools":"Werkzeug & DIY / Tools","beauty":"Beauty & Pflege / Beauty","books":"Bücher & Medien / Books","office":"Büro & Schule / Office","kids":"Spielzeug & Familie / Family","pets":"Haustierbedarf / Pets","auto":"Auto & Zubehör / Automotive","food":"Lebensmittel / Food","other":"Weitere Produkte / More"}
 def classify_category(value):
     v=str(value or "").casefold()
-    groups=(("electronics",("electronic","computer","audio","telefon","elektronik")),("fashion",("fashion","clothing","apparel","mode","schuh","jewellery","jewelry","accessor")),("garden",("garden","garten")),("sports",("sport","fitness","outdoor")),("tools",("tool","diy","werkzeug","hardware")),("beauty",("beauty","cosmetic","pflege","kosmetik")),("books",("book","media","bücher")),("office",("office","stationery","büro","school")),("kids",("toy","baby","children","spielzeug")),("pets",("pet","tierbedarf")),("auto",("automotive","auto","car parts")),("food",("food","lebensmittel")),("home",("home","household","furniture","kitchen","wohnen","haushalt")))
+    groups=(("electronics",("electronic","computer","audio","telefon","elektronik")),("fashion",("fashion","clothing","apparel","mode","schuh","jewellery","jewelry","bekleidung")),("garden",("garden","garten")),("sports",("sport","fitness","outdoor")),("tools",("tool","diy","werkzeug","hardware")),("beauty",("beauty","cosmetic","pflege","kosmetik","health","gesundheit")),("books",("book","media","bücher")),("office",("office","stationery","büro","school")),("kids",("toy","baby","children","spielzeug","kind")),("pets",("pet","tierbedarf")),("auto",("automotive","auto","car parts")),("food",("food","lebensmittel","grocery","groceries")),("home",("home","household","furniture","kitchen","wohnen","haushalt","möbel","m bel","k che")))
     for key,words in groups:
         if any(w in v for w in words): return key
     return "other"
 
-CATALOG_LIMIT=60
+CATALOG_LIMIT=480
+FEED_LIMIT=24
+PER_FEED_LIMIT=40
 def feed_product_images(row):
     images=[]
     for field in ("large_image","merchant_image_url","aw_image_url","image_url","image_link","alternate_image","alternate_image_2","alternate_image_3","alternate_image_4","merchant_thumb_url","aw_thumb_url"):
@@ -226,7 +234,7 @@ def product_path(o):
 
 def awin_refresh():
     feeds=awin_feed_config()
-    if not isinstance(feeds,list) or not 1<=len(feeds)<=(8 if awin_merchant()=="auto" else 2): raise ValueError("unexpected number of approved feeds")
+    if not isinstance(feeds,list) or not 1<=len(feeds)<=(FEED_LIMIT if awin_merchant()=="auto" else 2): raise ValueError("unexpected number of approved feeds")
     rows=[]; wanted=targets(); counts={}; seen=set()
     def bump(k): counts[k]=counts.get(k,0)+1
     for feed in feeds:
@@ -234,6 +242,7 @@ def awin_refresh():
         if not isinstance(feed,dict) or feed.get("approved") is not True: continue
         merchant=str(feed.get("merchant_id",""))
         auto=awin_merchant()=="auto"
+        feed_accepted=0
         if not merchant.isdigit() or (not auto and merchant!=awin_merchant()): continue
         url=feed.get("download_url","")
         if urlsplit(url).hostname!="productdata.awin.com" or not urlsplit(url).path.startswith("/datafeed/download/"): continue
@@ -282,7 +291,10 @@ def awin_refresh():
                 dt=dt.astimezone(timezone.utc)
             except ValueError: bump("invalid_timestamp"); continue
             if auto and not (datetime.now(timezone.utc)-timedelta(hours=24)<=dt<=datetime.now(timezone.utc)+timedelta(minutes=5)): bump("freshness"); continue
-            category=wanted.get(g,classify_category(" ".join(str(row.get(k) or "") for k in ("merchant_category","category_name","category"))+" "+str(feed.get("vertical",""))))
+            # Prefer the actual product category over the merchant-wide category.
+            category=classify_category(" ".join(str(row.get(k) or "") for k in ("merchant_category","category_name","category")))
+            if category=="other": category=classify_category(feed.get("vertical",""))
+            category=wanted.get(g,category)
             identity=(merchant,feed.get("region","DE"),g)
             if auto and identity in seen: continue
             title=verified_text(row.get("product_name")); shop=verified_text(row.get("merchant_name"))
@@ -290,9 +302,12 @@ def awin_refresh():
             seen.add(identity)
             images=feed_product_images(row)
             rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":title,"shop":shop,"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"image_url":images[0] if images else "","image_urls":images,"brand":verified_text(row.get("brand_name") or row.get("brand"),100),"checked_at":dt.isoformat()})
-            if auto and len(rows)>=CATALOG_LIMIT: break
+            feed_accepted+=1
+            if auto and (len(rows)>=CATALOG_LIMIT or feed_accepted>=PER_FEED_LIMIT): break
             if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
-    print("affiliate_import_counts "+json.dumps({"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows),"with_images":sum(bool(o.get("image_url")) for o in rows)}),flush=True)
+    distribution={}
+    for o in rows: distribution[o["category"]]=distribution.get(o["category"],0)+1
+    print("affiliate_import_counts "+json.dumps({"categories":distribution,"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows),"with_images":sum(bool(o.get("image_url")) for o in rows)}),flush=True)
     return rows
 _sync_lock=threading.Lock()
 _sync_rows={"awin":[]}
@@ -620,10 +635,9 @@ def add_guides(page):
 
 def public_catalog():
     from html import escape
-    offers=approved_offers()[:CATALOG_LIMIT]
+    offers=sorted(approved_offers()[:CATALOG_LIMIT],key=lambda o:(CATEGORY_NAMES.get(o.get("category","other"),"Weitere Produkte"),o["price_cents"]))
     live=commercial_ready()
     parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><div class="catalog-head"><div><p class="catalog-kicker">AC GLOBALSHOP · MARKTPLATZ</p><h2 id="products-title">Entdecke aktuelle Produkte</h2><p>Aktuelle Preise und Originalbilder aus Händlerdaten.</p></div><strong class="catalog-count">'+str(len(offers))+' Produkte</strong></div>']
-    parts.append('<p lang="ar" dir="rtl">المنتجات المستوردة من المتاجر عبر AWIN. الأسعار والتوفر قابلان للتغيير.</p>')
     if live:
         parts.append('<p>Werbung · Affiliate-Links. Bei einem qualifizierten Kauf können wir eine Provision erhalten. Kauf, Versand und Rückgabe erfolgen beim jeweiligen Händler.</p>')
     else:
@@ -657,8 +671,8 @@ def public_catalog():
             else:
                 parts.append('<small>Produktvorschau · Kauf noch nicht freigeschaltet</small>')
             parts.append('</article>')
-        parts.append('</div><div id="compare-result" role="region" aria-label="Produktvergleich"></div>')
-        parts.append("""<script>(function(){const g=document.getElementById('product-grid'),q=document.getElementById('product-search'),c=document.getElementById('product-category'),s=document.getElementById('product-sort'),status=document.getElementById('catalog-status');if(!g||!q||!c||!s||!status)return;const cards=Array.from(g.children),favorites=new Set();const bar=document.createElement('div');bar.className='catalog-tools';const saved=document.createElement('button');saved.type='button';saved.textContent='♡ Merkliste';saved.setAttribute('aria-pressed','false');bar.appendChild(saved);status.before(bar);let onlySaved=false;saved.addEventListener('click',()=>{onlySaved=!onlySaved;saved.setAttribute('aria-pressed',String(onlySaved));update()});function compare(){const out=document.getElementById('compare-result');out.replaceChildren();const chosen=cards.filter(a=>a.querySelector('.compare-check').checked);if(!chosen.length)return;const h=document.createElement('h3');h.textContent='Ausgewählte Produkte vergleichen';out.append(h);const note=document.createElement('p');note.textContent='Preisvergleich der Auswahl; Versand und Zielland beim Händler prüfen.';out.append(note);const list=document.createElement('div');list.className='compare-list';chosen.forEach(a=>{const item=document.createElement('div');item.textContent=a.dataset.name+' · '+a.querySelector('.live-price').textContent+' · '+a.querySelector('.market').textContent;list.append(item)});out.append(list)}cards.forEach(a=>{const b=a.querySelector('.save-product');b.addEventListener('click',()=>{if(favorites.has(a.dataset.id)){favorites.delete(a.dataset.id)}else{favorites.add(a.dataset.id)}const active=favorites.has(a.dataset.id);b.setAttribute('aria-pressed',String(active));b.textContent=active?'♥ Gemerkt':'♡ Merken';update()});a.querySelector('.compare-check').addEventListener('change',compare);const img=a.querySelector('img');if(img&&!img.hasAttribute('data-fallbacks'))img.addEventListener('error',()=>{img.hidden=true;img.parentElement.classList.add('no-photo');img.parentElement.textContent='Produktbild nicht verfügbar'})});function update(){const term=q.value.trim().toLocaleLowerCase();let n=0;let sorted=cards.slice();if(s.value==='price-asc')sorted.sort((a,b)=>Number(a.dataset.price)-Number(b.dataset.price));if(s.value==='price-desc')sorted.sort((a,b)=>Number(b.dataset.price)-Number(a.dataset.price));if(s.value==='name')sorted.sort((a,b)=>a.dataset.name.localeCompare(b.dataset.name));sorted.forEach(a=>{const show=(!onlySaved||favorites.has(a.dataset.id))&&(c.value==='all'||a.dataset.category===c.value)&&a.textContent.toLocaleLowerCase().includes(term);a.hidden=!show;if(show)n++;g.appendChild(a)});status.textContent=n+' Produkte / products';}q.addEventListener('input',update);c.addEventListener('change',update);s.addEventListener('change',update);update();})();</script>""")
+        parts.append('</div><button type="button" id="more-products" class="catalog-more">Weitere Produkte anzeigen</button><div id="compare-result" role="region" aria-label="Produktvergleich"></div>')
+        parts.append("""<script>(function(){const g=document.getElementById('product-grid'),q=document.getElementById('product-search'),c=document.getElementById('product-category'),s=document.getElementById('product-sort'),status=document.getElementById('catalog-status');if(!g||!q||!c||!s||!status)return;const cards=Array.from(g.children),favorites=new Set();const bar=document.createElement('div');bar.className='catalog-tools';const saved=document.createElement('button');saved.type='button';saved.textContent='♡ Merkliste';saved.setAttribute('aria-pressed','false');bar.appendChild(saved);status.before(bar);let onlySaved=false,perCategory=12;const more=document.getElementById("more-products");more.addEventListener("click",()=>{perCategory+=12;update()});saved.addEventListener('click',()=>{onlySaved=!onlySaved;saved.setAttribute('aria-pressed',String(onlySaved));update()});function compare(){const out=document.getElementById('compare-result');out.replaceChildren();const chosen=cards.filter(a=>a.querySelector('.compare-check').checked);if(!chosen.length)return;const h=document.createElement('h3');h.textContent='Ausgewählte Produkte vergleichen';out.append(h);const note=document.createElement('p');note.textContent='Preisvergleich der Auswahl; Versand und Zielland beim Händler prüfen.';out.append(note);const list=document.createElement('div');list.className='compare-list';chosen.forEach(a=>{const item=document.createElement('div');item.textContent=a.dataset.name+' · '+a.querySelector('.live-price').textContent+' · '+a.querySelector('.market').textContent;list.append(item)});out.append(list)}cards.forEach(a=>{const b=a.querySelector('.save-product');b.addEventListener('click',()=>{if(favorites.has(a.dataset.id)){favorites.delete(a.dataset.id)}else{favorites.add(a.dataset.id)}const active=favorites.has(a.dataset.id);b.setAttribute('aria-pressed',String(active));b.textContent=active?'♥ Gemerkt':'♡ Merken';update()});a.querySelector('.compare-check').addEventListener('change',compare);const img=a.querySelector('img');if(img&&!img.hasAttribute('data-fallbacks'))img.addEventListener('error',()=>{img.hidden=true;img.parentElement.classList.add('no-photo');img.parentElement.textContent='Produktbild nicht verfügbar'})});function update(){const term=q.value.trim().toLocaleLowerCase();let n=0,visible=0;let sorted=cards.slice();const groups=new Map();g.querySelectorAll('.catalog-category-heading').forEach(x=>x.remove());if(s.value==='price-asc')sorted.sort((a,b)=>Number(a.dataset.price)-Number(b.dataset.price));if(s.value==='price-desc')sorted.sort((a,b)=>Number(b.dataset.price)-Number(a.dataset.price));if(s.value==='name')sorted.sort((a,b)=>a.dataset.name.localeCompare(b.dataset.name));sorted.forEach(a=>{const show=(!onlySaved||favorites.has(a.dataset.id))&&(c.value==='all'||a.dataset.category===c.value)&&a.textContent.toLocaleLowerCase().includes(term);a.hidden=true;if(show){const cat=a.dataset.category;if(!groups.has(cat))groups.set(cat,[]);groups.get(cat).push(a);n++}});Array.from(groups.entries()).sort((a,b)=>a[1][0].querySelector('.product-category').textContent.localeCompare(b[1][0].querySelector('.product-category').textContent,'de')).forEach(([cat,items])=>{const heading=document.createElement('h3');heading.className='catalog-category-heading';heading.textContent=items[0].querySelector('.product-category').textContent.split(' / ')[0]+' · '+items.length;g.appendChild(heading);items.forEach((a,i)=>{a.hidden=i>=perCategory;if(!a.hidden)visible++;g.appendChild(a)})});more.hidden=visible>=n;status.textContent=visible+' von '+n+' Produkten';}q.addEventListener('input',update);c.addEventListener('change',update);s.addEventListener('change',update);update();})();</script>""")
     if live:
         parts.append('<details><summary>Impressum</summary><p>'+escape(os.getenv("AC_IMPRINT_TEXT",""))+'</p></details><details><summary>Datenschutz</summary><p>'+escape(os.getenv("AC_PRIVACY_TEXT",""))+'</p></details>')
     parts.append('</section>')
@@ -703,6 +717,7 @@ EDITORIAL_STYLE="""<style>
 .department-nav{border-block:1px solid var(--line);display:flex;gap:23px;overflow:auto;scrollbar-width:thin;white-space:nowrap;padding:12px 0;align-items:center}.department-nav a{text-decoration:none;font-size:.86rem;font-weight:650}.department-nav a:first-child{color:#ba451e}.department-nav a:hover{color:#ba451e}
 .hero-market{margin:22px 0 18px;border-radius:22px;background:linear-gradient(122deg,#172d46 0%,#203f59 60%,#304e61 100%);display:grid;grid-template-columns:1.05fr 1.15fr;gap:24px;overflow:hidden;padding:clamp(24px,4vw,56px);color:#fff;align-items:center;min-height:350px}.hero-eyebrow{font-size:.75rem;letter-spacing:.17em;font-weight:750;color:#ffcc9c}.hero-market h1{font-size:clamp(2.25rem,4.8vw,4.8rem);line-height:1.02;letter-spacing:-.065em;margin:14px 0}.hero-market p{max-width:40ch;color:#dce7f0;font-size:1rem}.hero-cta{display:inline-flex;background:#f8f3e8;color:#142439;border-radius:8px;padding:13px 20px;font-weight:750;text-decoration:none;margin-top:10px;gap:12px;align-items:center}.hero-visual{display:grid;grid-template-columns:1.15fr 1fr;grid-template-rows:repeat(2,minmax(100px,1fr));gap:13px;min-height:285px}.hero-tile{position:relative;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:15px;overflow:hidden;min-width:0;text-decoration:none;color:var(--ink)}.hero-tile:first-child{grid-row:span 2}.hero-tile img{width:100%;height:100%;max-height:230px;object-fit:contain;padding:18px}.hero-tile:first-child img{max-height:280px}.hero-tile .hero-tag{position:absolute;bottom:10px;left:10px;right:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f8fafbdf;border-radius:7px;padding:8px;font-size:.7rem}.hero-tag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hero-tag strong{white-space:nowrap;font-size:.83rem}.hero-visual:empty{display:none}.trustline{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:12px;padding:14px 18px;gap:15px;font-size:.83rem}.trustline strong{display:block;font-size:.94rem}.trustline span{color:var(--muted)}
 .department-section{margin:32px 0}.section-title{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:16px}.section-title h2{font-size:clamp(1.35rem,2.6vw,2rem);letter-spacing:-.04em;margin:0}.section-title p{margin:0;color:var(--muted);font-size:.87rem}.department-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.department-card{display:flex;flex-direction:column;align-items:center;background:var(--cream);border-radius:13px;text-align:center;text-decoration:none;padding:12px;gap:8px;font-weight:700;min-width:0}.department-card img{aspect-ratio:4/3;width:100%;object-fit:contain;mix-blend-mode:multiply}.department-card small{font-weight:400;color:var(--muted)}.editorial-note{margin:22px 0 0;border-left:3px solid var(--orange);background:#fff7ee;padding:10px 14px;color:#5a4333;font-size:.83rem}
+.catalog-category-heading{grid-column:1/-1;font-size:1.3rem!important;font-weight:750;margin:22px 0 2px;padding:14px 0 8px;border-bottom:2px solid #e1e6ec;color:#142439;letter-spacing:-.025em}.catalog-more{display:block;margin:22px auto 0;padding:12px 25px;border:1px solid #b4c0ce;border-radius:10px;background:#13253c;color:#fff;font-weight:700;cursor:pointer}.catalog-more[hidden]{display:none}.live-image img{image-rendering:auto}
 .live-products{margin:32px 0!important;padding:0!important}.catalog-head h2{font-size:clamp(1.5rem,3vw,2.4rem)!important;color:var(--ink)!important}.catalog-kicker,.product-category{color:#9e3e20!important}.catalog-head p{color:var(--muted)}.catalog-controls{background:#f2f5f8!important;border:1px solid var(--line)}.catalog-controls input,.catalog-controls select{border-color:#cdd6df!important;color:var(--ink)!important}.catalog-count{border-color:var(--line)!important}.live-product-grid{grid-template-columns:repeat(auto-fill,minmax(235px,1fr))!important;gap:18px!important}.live-product{padding:14px!important;border:1px solid var(--line)!important;box-shadow:none!important;border-radius:13px!important;gap:8px!important;position:relative;min-width:0}.live-image{background:#fff!important;border:0!important;aspect-ratio:1/1!important;border-radius:9px!important}.live-image img{padding:9px!important;object-fit:contain!important}.live-image.no-photo,.photo-empty{background:#f2f4f6!important;color:var(--muted);padding:12px;font-size:.8rem}.live-product h3{color:var(--ink)!important;font-size:1rem!important;font-weight:650;line-height:1.4!important;min-height:2.8em}.live-product .market{color:var(--muted)!important}.live-price{color:var(--ink)!important;font-size:1.65rem!important;letter-spacing:-.045em}.live-product p{color:var(--muted)}.detail-link{background:var(--navy)!important;color:white!important;border:none!important;border-radius:8px!important;font-size:.85rem;padding:12px 6px!important}.live-buy{background:#d74e22!important}.catalog-tools button,.card-actions button{border-color:var(--line)!important;color:var(--ink)!important}.card-actions{font-size:.75rem!important}.catalog-tools button[aria-pressed=true],.card-actions button[aria-pressed=true]{background:#ffe8d6!important}.catalog-status{color:var(--muted)}
 .utility-zone{margin:36px 0;padding:24px;background:#f3f6f9;border-radius:16px}.utility-zone h2{margin-top:0}.notice{padding:14px 0;margin:12px 0}.films{margin:36px 0}.films .film-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.film-card{padding:16px;border:1px solid var(--line);border-radius:12px;background:#fff}.film-card h3{margin:0 0 4px}.film-link{font-weight:650;color:var(--ink)}footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:.85rem;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 @media(max-width:820px){.header-main{grid-template-columns:1fr auto;gap:12px;padding:14px 0}.mast-search{grid-column:1/-1;grid-row:2}.mast-actions{gap:12px}.hero-market{grid-template-columns:1fr;gap:18px;padding:24px;min-height:auto}.hero-market h1{font-size:clamp(2.3rem,7vw,3.4rem)}.hero-visual{min-height:180px;grid-template-rows:repeat(2,90px)}.hero-tile img{padding:10px;max-height:80px}.hero-tile:first-child img{max-height:180px}.hero-tag{font-size:.62rem!important;padding:5px!important;bottom:5px!important;left:5px!important;right:5px!important}.hero-tag span{display:none}.trustline{grid-template-columns:1fr;gap:7px}.trustline div{display:flex;justify-content:space-between;gap:6px}.trustline strong{font-size:.8rem}.trustline span{font-size:.75rem}.department-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.department-card{font-size:.78rem;padding:8px}.department-card small{font-size:.68rem}.department-nav{gap:17px}.live-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}.live-product{padding:10px!important}.live-product h3{font-size:.87rem!important}.live-price{font-size:1.32rem!important}.live-image img{padding:3px!important}.card-actions button{padding:7px!important}.card-actions{gap:4px!important}.films .film-grid{grid-template-columns:1fr}.utility-zone{padding:15px}.mast-search button{padding-inline:16px}}
