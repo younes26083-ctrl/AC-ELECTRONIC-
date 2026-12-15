@@ -125,7 +125,7 @@ def awin_feed_config():
             try: size=int(v.get("no of products","0").replace(",",""))
             except ValueError: continue
             if not 1<=size<=10000: continue
-            candidate.update({"region":region,"vertical":vertical,"size":size,"membership":status})
+            candidate.update({"region":region,"vertical":vertical,"size":size,"membership":status,"last_imported":v.get("last imported","")})
             selected.append(candidate)
         else:
             selected.append(candidate)
@@ -203,13 +203,16 @@ def awin_refresh():
             if (not auto and g not in wanted) or (auto and not gtin_ok(g)): bump("gtin"); continue
             p=cents(row.get("search_price")); link=row.get("aw_deep_link","")
             if p in (None,0) or not valid_product_link(link,merchant): bump("price_or_link"); continue
-            stamp=row.get("last_updated","")
-            if len(stamp)<16: bump("timestamp"); continue
+            stamp=(row.get("last_updated") or "").strip()
+            # Awin directory Last Imported identifies the catalog snapshot age.
+            # Use that timestamp for auto mode only when no product timestamp is supplied.
+            if auto and not stamp: stamp=feed.get("last_imported","")
+            if len(stamp)<10 or (not auto and len(stamp)<16): bump("timestamp"); continue
             try:
                 dt=datetime.fromisoformat(stamp.replace("Z","+00:00"))
                 if dt.tzinfo is None: dt=dt.replace(tzinfo=ZoneInfo("Europe/Berlin"))
                 dt=dt.astimezone(timezone.utc)
-            except ValueError: continue
+            except ValueError: bump("invalid_timestamp"); continue
             if auto and not (datetime.now(timezone.utc)-timedelta(hours=24)<=dt<=datetime.now(timezone.utc)+timedelta(minutes=5)): bump("freshness"); continue
             category=wanted.get(g,"electronics" if feed.get("vertical")=="electronics" else "sports" if feed.get("vertical")=="sports" else "home")
             rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"checked_at":dt.isoformat()})
