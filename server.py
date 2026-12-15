@@ -176,6 +176,10 @@ def refresh_cycle():
                 if isinstance(e,NoApprovedFeed) or isinstance(e,HTTPError) and e.code in (401,403):
                     _sync_rows[name]=[]
                 _sync_state[name]={"state":"error","error_type":type(e).__name__,"last_attempt":_sync_started,"count":len(_sync_rows[name])}
+                # Log fixed diagnostic codes only; never log exception text or URLs.
+                if isinstance(e,ValueError):
+                    known={"invalid Awin feed host":"invalid_feed_host","invalid Awin feed path":"invalid_feed_path","feed identifier required":"missing_feed_identifier","feed exceeds pilot size cap":"feed_size_limit","feed exceeds pilot row limit":"feed_row_limit","unsupported feed archive":"unsupported_archive","offer snapshot exceeds pilot limit":"offer_limit","no verified active German legacy feed":"no_active_german_feed","unexpected advertiser configuration":"advertiser_config","unapproved API host":"unapproved_host"}
+                    _sync_state[name]["error_code"]=known.get(str(e),"invalid_data")
                 if isinstance(e,HTTPError): _sync_state[name]["http_status"]=e.code
     print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or awin_feed_url()),"target_count":len(targets())}),flush=True)
     print("affiliate_refresh "+json.dumps(sync_status()),flush=True)
