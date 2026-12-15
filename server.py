@@ -86,8 +86,15 @@ def awin_feed_config():
     fid=re.search(r"/fid/([0-9]+)(?:/|$)",u.path)
     mid=re.search(r"/mid/([0-9]+)(?:/|$)",u.path)
     if mode=="download" and not (fid or mid): raise ValueError("feed identifier required")
+    directory_rows=0; active_de=set(); selected_merchant_rows=0; active_legacy_de=set()
     for row in reader:
         v={str(k).strip().lower():str(val or "").strip() for k,val in row.items()}
+        directory_rows+=1
+        mid_value=v.get("advertiser id","")
+        if mid_value==awin_merchant(): selected_merchant_rows+=1
+        if mid_value.isdigit() and v.get("primary region","").upper()=="DE" and v.get("membership status","").lower()=="active":
+            active_de.add(mid_value)
+            if v.get("datafeed format","").lower() in ("awin","legacy"): active_legacy_de.add(mid_value)
         if v.get("primary region","").upper()!="DE" or v.get("membership status","").lower()!="active" or v.get("datafeed format","").lower() not in ("awin","legacy"): continue
         merchant=v.get("advertiser id","")
         if not awin_merchant() or merchant!=awin_merchant(): continue
@@ -101,7 +108,9 @@ def awin_feed_config():
         if delim not in (",",";","|","\\t"): continue
         selected.append({"approved":True,"merchant_id":merchant,"download_url":url,"delimiter":delim})
         if len(selected)>=1: break
-    if not selected: raise NoApprovedFeed("no verified active German legacy feed")
+    if not selected:
+        print("affiliate_directory "+json.dumps({"rows":directory_rows,"recognized_columns":sum(1 for x in ("advertiser id","primary region","membership status","datafeed format","url") if x in [str(k).strip().lower() for k in (reader.fieldnames or [])]),"selected_merchant_rows":selected_merchant_rows,"active_de_ids":sorted(active_de)[:30],"active_legacy_de_ids":sorted(active_legacy_de)[:30]}),flush=True)
+        raise NoApprovedFeed("no verified active German legacy feed")
     return selected
 def valid_product_link(link):
     merchant=awin_merchant()
