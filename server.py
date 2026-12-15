@@ -399,7 +399,7 @@ INDEXNOW_KEY="8bd923fac1d045739e7b5a27c61d349f"
 _indexnow_attempted=False
 def notify_indexnow():
     global _indexnow_attempted
-    if _indexnow_attempted or os.getenv("AC_INDEXNOW_ONCE")!="yes": return
+    if study_mode() or _indexnow_attempted or os.getenv("AC_INDEXNOW_ONCE")!="yes": return
     if sync_status().get("networks",{}).get("awin",{}).get("state")!="ok": return
     paths={PUBLIC_URL.rstrip("/")+product_path(o) for o in approved_offers()}
     if not paths: return
@@ -520,8 +520,44 @@ def storefront(live):
 
 import html as html_lib
 PUBLIC_URL="https://globalshop.acelectronic-shop.de/"
+def study_mode():
+    return os.getenv("AC_STUDY_MODE")=="yes"
+
+def study_open():
+    try:
+        return study_mode() and datetime.now(timezone.utc)<datetime.fromisoformat(os.getenv("AC_STUDY_END",""))
+    except (ValueError,TypeError): return False
+
+STUDY_CATEGORIES={"electronics":"Elektronik","fashion":"Mode","home":"Wohnen und Haushalt","garden":"Garten","sports":"Sport und Freizeit","tools":"Werkzeug und DIY","beauty":"Beauty und Pflege","books":"Bücher und Medien","office":"Büro und Schule","kids":"Familie und Spielzeug","pets":"Tierbedarf","auto":"Auto und Zubehör","food":"Lebensmittel","other":"Sonstiges"}
+STUDY_INTENT={"yes":"Ja","maybe":"Vielleicht","no":"Nein"}
+STUDY_BUDGET={"under25":"Unter 25 €","25to99":"25–99 €","100to249":"100–249 €","250plus":"250 € oder mehr","unsure":"Noch offen"}
+def study_page(result=""):
+    from html import escape
+    def options(values):
+        return ''.join('<option value="'+escape(k,quote=True)+'">'+escape(v)+'</option>' for k,v in values.items())
+    body='''<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>AC GlobalShop – Konzeptstudie</title><style>body{font:16px/1.6 system-ui,sans-serif;background:#f5f7fb;color:#142439;margin:0}main{max-width:680px;margin:32px auto;padding:24px}section{background:#fff;border:1px solid #e1e6ec;border-radius:18px;padding:24px}h1{font-size:2rem;line-height:1.15}label{display:block;font-weight:650;margin-top:18px}input,select,button{width:100%;padding:12px;font:inherit;box-sizing:border-box;border:1px solid #aab8c8;border-radius:9px;background:#fff;color:#142439}button{background:#142439;color:#fff;margin-top:22px;font-weight:700}.muted{color:#58687a;font-size:.9rem}.notice{background:#f3f6f9;padding:12px;border-radius:8px}a{color:inherit}</style></head><body><main><section><p>AC GLOBALSHOP · KONZEPTSTUDIE</p><h1>Wie würdest du online Preise vergleichen?</h1><p>Freiwilliger Konzepttest. Dies ist kein Shop und kein Kaufangebot. Es werden keine Bestellungen, Affiliate-Links oder Zahlungen angeboten.</p>'''
+    if result=="thanks":
+        body+='<p class="notice">Vielen Dank für deine Rückmeldung.</p>'
+    elif not study_open():
+        body+='<p class="notice">Die Befragung ist derzeit geschlossen.</p>'
+    else:
+        if result=="invalid": body+='<p class="notice">Bitte prüfe den Einladungscode und die Auswahl.</p>'
+        body+='<form method="post" action="/study"><label>Einladungscode<input name="code" type="password" required maxlength="80" autocomplete="off"></label><label>Welche Produktkategorie interessiert dich am meisten?<select required name="category"><option value="">Bitte auswählen</option>'+options(STUDY_CATEGORIES)+'</select></label><label>Würdest du ein unabhängiges Preisvergleichsportal ausprobieren?<select required name="intent"><option value="">Bitte auswählen</option>'+options(STUDY_INTENT)+'</select></label><label>Typisches Budget für einen Einkauf<select required name="budget"><option value="">Bitte auswählen</option>'+options(STUDY_BUDGET)+'</select></label><p class="muted">Bitte nur einmal teilnehmen. Wir fragen weder Namen noch E-Mail-Adressen ab. Die Auswertung zählt lediglich die ausgewählten Antworten; technische Zugriffsprotokolle des Hostings können unabhängig davon entstehen. Keine zusätzlichen Analyse-Cookies oder Werbepixel.</p><button type="submit">Rückmeldung abgeben</button></form>'
+    return (body+'</section></main></body></html>').encode()
+
+def study_response(form):
+    if not study_open(): return False
+    expected=os.getenv("AC_STUDY_CODE","")
+    code=form.get("code",[""])[0]
+    if not expected or not hmac.compare_digest(code.encode(),expected.encode()): return False
+    category=form.get("category",[""])[0]; intent=form.get("intent",[""])[0]; budget=form.get("budget",[""])[0]
+    if category not in STUDY_CATEGORIES or intent not in STUDY_INTENT or budget not in STUDY_BUDGET: return False
+    # Only fixed, validated answer categories. Never log invitation code or personal identifiers here.
+    print("study_response "+json.dumps({"category":category,"intent":intent,"budget":budget}),flush=True)
+    return True
+
 def commercial_ready():
-    return os.getenv("AC_PUBLIC_COMMERCIAL_APPROVED")=="yes" and bool(os.getenv("AC_IMPRINT_TEXT")) and bool(os.getenv("AC_PRIVACY_TEXT")) and os.getenv("AC_CATALOG_APPROVED")=="yes"
+    return not study_mode() and os.getenv("AC_PUBLIC_COMMERCIAL_APPROVED")=="yes" and bool(os.getenv("AC_IMPRINT_TEXT")) and bool(os.getenv("AC_PRIVACY_TEXT")) and os.getenv("AC_CATALOG_APPROVED")=="yes"
 APP_HEAD = """<meta name="theme-color" content="#183c30"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-192.png">"""
 APP_PANEL = r"""<section id="ac-app" class="notice">
 <style>
@@ -908,6 +944,7 @@ def public_product_page(o):
     return ''.join(parts).replace("</head>",product_search_metadata(o)+"</head>",1).encode()
 
 def marketing_drafts():
+    if study_mode(): return {"state":"study_only","publication":"paused","launch_copy":{},"offer_drafts":[]}
     # Drafts only, no posting and no fabricated price or savings claims.
     messages = {
         "de": "Was kostet dein Einkauf mit Versand? AC GlobalShop bereitet den Preisvergleich für Deutschland vor. Entdecke die ersten Kategorien.",
@@ -962,6 +999,10 @@ class Handler(BaseHTTPRequestHandler):
             try: video=base64.b64decode(Path(__file__).with_name(media_files[path]).read_bytes(),validate=True)
             except (OSError,ValueError): return self.send_body(503,b"Media unavailable")
             return self.send_body(200,video,"video/mp4",{"Cache-Control":"public, max-age=3600"})
+        if study_mode():
+            if path=="/study": return self.send_body(200,study_page(),"text/html; charset=utf-8")
+            if path=="/": return self.send_body(200,study_page(),"text/html; charset=utf-8")
+            if path=="/sitemap.xml" or re.fullmatch(r"/product/[a-f0-9]{24}",path): return self.send_body(503,b"Public catalog temporarily paused for concept research",extra={"Retry-After":"86400"})
         if path == "/robots.txt":
             robots = f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_URL}sitemap.xml\n"
             return self.send_body(200, robots.encode(), "text/plain; charset=utf-8")
@@ -1010,6 +1051,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,json.dumps({"offers":approved_offers(q),"search_mode":"keywords_fallback"}).encode(),"application/json")
         return self.send_body(200,storefront(path=="/catalog"),"text/html; charset=utf-8")
     def do_POST(self):
+        if urlsplit(self.path).path=="/study":
+            if not study_open(): return self.send_body(403,b"Study closed")
+            try:
+                n=int(self.headers.get("Content-Length","0"))
+                if not 0<n<=2048: return self.send_body(400,b"Bad request")
+                form=parse_qs(self.rfile.read(n).decode(),max_num_fields=4)
+                ok=study_response(form)
+            except (ValueError,UnicodeError): return self.send_body(400,b"Bad request")
+            return self.send_body(200 if ok else 400,study_page("thanks" if ok else "invalid"),"text/html; charset=utf-8")
         if urlsplit(self.path).path == "/logout":
             return self.send_body(303, b"", extra={
                 "Location": "/login",
