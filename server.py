@@ -56,6 +56,13 @@ def awin_configured():
 class NoApprovedFeed(ValueError):
     pass
 
+def catalog_timestamp(value):
+    try:
+        dt=datetime.fromisoformat(str(value).strip().replace("Z","+00:00"))
+        if dt.tzinfo is None: dt=dt.replace(tzinfo=ZoneInfo("Europe/Berlin"))
+        return dt.astimezone(timezone.utc)
+    except (ValueError,TypeError): return None
+
 def awin_feed_config():
     explicit=os.getenv("AC_AWIN_FEEDS_JSON")
     if explicit:
@@ -108,7 +115,7 @@ def awin_feed_config():
             if status not in ("active","notjoined","not joined","soft","soft membership","auto-join","autojoin"): continue
             if region_label=="other": continue
             vertical=v.get("vertical","").lower()
-            if vertical not in ("fashion","home & garden","home and garden","electronics","home","sports","office supplies","books","stationery","tools"): continue
+            if vertical not in ("fashion","home & garden","home and garden","electronics","home","sports","office supplies","books","stationery","tools",""): continue
             if not mid_value.isdigit(): continue
         elif region!="DE" or status!="active" or mid_value!=awin_merchant(): continue
         merchant=mid_value
@@ -131,12 +138,17 @@ def awin_feed_config():
             selected.append(candidate)
             break
     if auto:
-        selected.sort(key=lambda f:(f["membership"]!="active",f["region"]!="DE",f["size"]))
+        now=datetime.now(timezone.utc)
+        def feed_priority(f):
+            dt=catalog_timestamp(f.get("last_imported"))
+            fresh=bool(dt and now-timedelta(hours=24)<=dt<=now+timedelta(minutes=5))
+            return (not fresh,f["membership"]!="active",f["region"] not in ("DE","AT","FR","NL","BE","ES","IT","IE","PT","FI"),f["size"])
+        selected.sort(key=feed_priority)
         unique=[]; seen=set()
         for f in selected:
             if f["merchant_id"] in seen: continue
             seen.add(f["merchant_id"]); unique.append(f)
-            if len(unique)>=5: break
+            if len(unique)>=8: break
         selected=unique
     if not selected:
         print("affiliate_directory "+json.dumps({"rows":directory_rows,"recognized_columns":sum(1 for x in ("advertiser id","primary region","membership status","datafeed format","url") if x in [str(k).strip().lower() for k in (reader.fieldnames or [])]),"selected_merchant_rows":selected_merchant_rows,"active_de_ids":sorted(active_de)[:30],"active_legacy_de_ids":sorted(active_legacy_de)[:30],"statuses":statuses,"regions":regions}),flush=True)
@@ -158,7 +170,7 @@ def valid_product_link(link,merchant=None):
 
 def awin_refresh():
     feeds=awin_feed_config()
-    if not isinstance(feeds,list) or not 1<=len(feeds)<=(5 if awin_merchant()=="auto" else 2): raise ValueError("unexpected number of approved feeds")
+    if not isinstance(feeds,list) or not 1<=len(feeds)<=(8 if awin_merchant()=="auto" else 2): raise ValueError("unexpected number of approved feeds")
     rows=[]; wanted=targets(); counts={}
     def bump(k): counts[k]=counts.get(k,0)+1
     for feed in feeds:
@@ -218,7 +230,7 @@ def awin_refresh():
             rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"title":row.get("product_name",""),"shop":row.get("merchant_name",""),"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"checked_at":dt.isoformat()})
             if auto and len(rows)>=20: break
             if len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
-    print("affiliate_import_counts "+json.dumps({"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active")} for f in feeds],"counts":counts,"accepted":len(rows)}),flush=True)
+    print("affiliate_import_counts "+json.dumps({"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows)}),flush=True)
     return rows
 _sync_lock=threading.Lock()
 _sync_rows={"awin":[]}
