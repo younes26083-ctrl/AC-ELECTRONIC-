@@ -224,4 +224,20 @@ class Tests(unittest.TestCase):
             self.assertEqual(selected[0]["region"],"FR")
             self.assertEqual(selected[0]["merchant_id"],"17430")
             self.assertFalse(s.valid_product_link("https://www.awin1.com/pclick.php?a=3184717&m=999&p=123","17430"))
+    def test_public_catalog_preview_no_purchase_link(self):
+        sample=offer(title="<Real product>",market="DE")
+        with patch.object(s,"approved_offers",return_value=[sample]),patch.dict(os.environ,{},clear=True):
+            page=s.public_landing().decode()
+            self.assertIn('id="produkte"',page)
+            self.assertIn("&lt;Real product&gt;",page)
+            self.assertNotIn('href="'+sample["url"],page)
+            self.assertIn("Produktvorschau",page)
+    def test_public_catalog_purchase_links_require_legal_gate(self):
+        sample=offer(market="DE")
+        settings={"AC_PUBLIC_COMMERCIAL_APPROVED":"yes","AC_CATALOG_APPROVED":"yes","AC_IMPRINT_TEXT":"Imprint fixture","AC_PRIVACY_TEXT":"Privacy fixture"}
+        with patch.object(s,"approved_offers",return_value=[sample]),patch.dict(os.environ,settings,clear=True):
+            page=s.public_catalog()
+            self.assertIn('rel="sponsored noopener noreferrer"',page)
+            self.assertIn("Imprint fixture",page)
+            self.assertIn("Privacy fixture",page)
 if __name__=="__main__": unittest.main()
