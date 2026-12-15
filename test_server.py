@@ -284,4 +284,41 @@ class Tests(unittest.TestCase):
             self.assertIn("Mode &amp; Accessoires",page)
             self.assertLess(page.index('id="produkte"'),page.index('id="kategorien"'))
             self.assertIn('src="'+photo+'"',page)
+    def test_premium_product_detail_and_gallery(self):
+        photo="https://cdn.example.com/full.jpg"
+        alt="https://cdn.example.com/side.jpg"
+        sample=offer(title="Real <product>",image_url=photo,image_urls=[photo,alt,"http://invalid.example/x"],brand="Brand")
+        self.assertEqual(s.image_list(sample),[photo,alt])
+        self.assertRegex(s.product_path(sample),r"^/product/[a-f0-9]{24}$")
+        self.assertNotEqual(s.product_path(sample),s.product_path(dict(sample,market="FR")))
+        with patch.dict(os.environ,{},clear=True),patch.object(s,"approved_offers",return_value=[sample]):
+            page=s.public_product_page(sample).decode()
+            self.assertIn("Real &lt;product&gt;",page)
+            self.assertIn(alt,page)
+            self.assertIn("photo-dialog",page)
+            self.assertIn("noindex,follow",page)
+            self.assertNotIn(sample["url"],page)
+            catalog=s.public_catalog()
+            self.assertIn(s.product_path(sample),catalog)
+            self.assertIn('class="compare-check"',catalog)
+            self.assertIn('class="save-product"',catalog)
+
+    def test_public_product_route_without_login(self):
+        import http.client, threading
+        sample=offer()
+        with patch.dict(os.environ,{},clear=True),patch.object(s,"approved_offers",return_value=[sample]),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            conn=http.client.HTTPConnection(*httpd.server_address,timeout=3)
+            try:
+                conn.request("GET",s.product_path(sample))
+                response=conn.getresponse()
+                self.assertEqual(response.status,200)
+                self.assertIn(b"Pilot item",response.read())
+                conn.request("GET","/product/"+"0"*24)
+                response=conn.getresponse()
+                self.assertEqual(response.status,404)
+                response.read()
+            finally:
+                conn.close()
+                httpd.shutdown()
 if __name__=="__main__": unittest.main()
