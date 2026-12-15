@@ -132,7 +132,12 @@ def awin_feed_config():
             break
     if auto:
         selected.sort(key=lambda f:(f["membership"]!="active",f["region"]!="DE",f["size"]))
-        selected=selected[:2]
+        unique=[]; seen=set()
+        for f in selected:
+            if f["merchant_id"] in seen: continue
+            seen.add(f["merchant_id"]); unique.append(f)
+            if len(unique)>=5: break
+        selected=unique
     if not selected:
         print("affiliate_directory "+json.dumps({"rows":directory_rows,"recognized_columns":sum(1 for x in ("advertiser id","primary region","membership status","datafeed format","url") if x in [str(k).strip().lower() for k in (reader.fieldnames or [])]),"selected_merchant_rows":selected_merchant_rows,"active_de_ids":sorted(active_de)[:30],"active_legacy_de_ids":sorted(active_legacy_de)[:30],"statuses":statuses,"regions":regions}),flush=True)
         raise NoApprovedFeed("no verified active German legacy feed")
@@ -153,7 +158,7 @@ def valid_product_link(link,merchant=None):
 
 def awin_refresh():
     feeds=awin_feed_config()
-    if not isinstance(feeds,list) or not 1<=len(feeds)<=2: raise ValueError("expected one or two approved feeds")
+    if not isinstance(feeds,list) or not 1<=len(feeds)<=(5 if awin_merchant()=="auto" else 2): raise ValueError("unexpected number of approved feeds")
     rows=[]; wanted=targets(); counts={}
     def bump(k): counts[k]=counts.get(k,0)+1
     for feed in feeds:
@@ -163,7 +168,10 @@ def awin_refresh():
         if not merchant.isdigit() or (not auto and merchant!=awin_merchant()): continue
         url=feed.get("download_url","")
         if urlsplit(url).hostname!="productdata.awin.com" or not urlsplit(url).path.startswith("/datafeed/download/"): continue
-        payload=download(url,limit=4_000_000)
+        try: payload=download(url,limit=4_000_000)
+        except (ValueError,HTTPError) as e:
+            if not auto: raise
+            bump("feed_download_rejected"); continue
         if payload.startswith(b"\x1f\x8b"):
             with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz: payload=gz.read(12_000_001)
         elif payload.startswith(b"PK\x03\x04"):
@@ -178,7 +186,9 @@ def awin_refresh():
             if i>=50000: raise ValueError("feed exceeds pilot row limit")
             bump("rows")
             if str(row.get("merchant_id",""))!=merchant: bump("merchant"); continue
-            if row.get("currency")!="EUR": bump("currency"); continue
+            currency=str(row.get("currency","")).strip().upper()
+            if currency!="EUR":
+                bump("currency_"+(currency if re.fullmatch(r"[A-Z]{3}",currency) else "missing_or_invalid")); continue
             if row.get("in_stock")!="1": bump("stock"); continue
             if row.get("is_for_sale")=="0" or row.get("product_condition","").lower() not in ("new","neu"): bump("condition"); continue
             g=row.get("product_GTIN") or row.get("product_gtin") or row.get("ean") or ""
