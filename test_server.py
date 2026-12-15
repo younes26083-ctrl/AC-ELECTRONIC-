@@ -296,7 +296,9 @@ class Tests(unittest.TestCase):
             self.assertIn("Real &lt;product&gt;",page)
             self.assertIn(alt,page)
             self.assertIn("photo-dialog",page)
-            self.assertIn("noindex,follow",page)
+            self.assertIn("index,follow,max-image-preview:large",page)
+            self.assertIn('"@type": "Product"',page)
+            self.assertNotIn('"@type": "Offer"',page)
             self.assertNotIn(sample["url"],page)
             catalog=s.public_catalog()
             self.assertIn(s.product_path(sample),catalog)
@@ -362,4 +364,19 @@ class Tests(unittest.TestCase):
             self.assertNotEqual(s.product_path(sample),s.product_path(dict(sample,offer_id="131974:124")))
             s._sync_rows["awin"]=[dict(sample,offer_id="131974:999")]
             self.assertEqual(s.approved_offers(),[])
+    def test_public_product_sitemap_and_metadata(self):
+        import xml.etree.ElementTree as ET
+        sample=offer(title="Test </script> item",image_url="https://cdn.example.com/photo.jpg",brand="Real brand")
+        with patch.object(s,"approved_offers",return_value=[sample,sample]),patch.dict(os.environ,{},clear=True):
+            root=ET.fromstring(s.public_sitemap())
+            ns={"s":"http://www.sitemaps.org/schemas/sitemap/0.9","i":"http://www.google.com/schemas/sitemap-image/1.1"}
+            urls=[n.text for n in root.findall("s:url/s:loc",ns)]
+            self.assertEqual(urls,[s.PUBLIC_URL,s.PUBLIC_URL.rstrip("/")+s.product_path(sample)])
+            self.assertEqual(root.find("s:url/i:image/i:loc",ns).text,sample["image_url"])
+            page=s.public_product_page(sample).decode()
+            self.assertIn("index,follow,max-image-preview:large",page)
+            self.assertIn('"brand"',page)
+            self.assertIn('application/ld+json',page)
+            self.assertNotIn('Test </script> item',page)
+            self.assertNotIn(sample["url"],page)
 if __name__=="__main__": unittest.main()
