@@ -271,12 +271,12 @@ def awin_refresh():
         if not merchant.isdigit() or (not auto and merchant!=awin_merchant()): continue
         url=feed.get("download_url","")
         if urlsplit(url).hostname!="productdata.awin.com" or not urlsplit(url).path.startswith("/datafeed/download/"): continue
-        try: payload=download(url,limit=8_000_000 if auto else 4_000_000)
+        try: payload=download(url,limit=4_000_000)
         except (ValueError,HTTPError,OSError) as e:
             if not auto: raise
             bump("feed_download_rejected"); continue
         try:
-            unpack_limit=32_000_000 if auto else 12_000_000
+            unpack_limit=12_000_000
             if payload.startswith(b"\x1f\x8b"):
                 with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz: payload=gz.read(unpack_limit+1)
             elif payload.startswith(b"PK\x03\x04"):
@@ -286,7 +286,8 @@ def awin_refresh():
                     if len(files)!=1 or files[0].file_size>unpack_limit: raise ValueError("unsupported feed archive")
                     with z.open(files[0]) as member: payload=member.read(unpack_limit+1)
             if len(payload)>unpack_limit: raise ValueError("feed exceeds pilot size cap")
-            reader=csv.DictReader(io.StringIO(payload.decode("utf-8-sig")),delimiter=feed.get("delimiter",","))
+            reader=csv.DictReader(io.TextIOWrapper(io.BytesIO(payload),encoding="utf-8-sig",newline="",errors="replace"),delimiter=feed.get("delimiter",","))
+            del payload
             if not reader.fieldnames: raise ValueError("empty feed")
         except (ValueError,OSError,EOFError,UnicodeError,csv.Error) as e:
             if not auto: raise
@@ -337,6 +338,7 @@ def awin_refresh():
             feed_accepted+=1
             if auto and (len(rows)>=CATALOG_LIMIT or feed_accepted>=PER_FEED_LIMIT): break
             if not auto and len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
+        del reader
     distribution={}
     for o in rows: distribution[o["category"]]=distribution.get(o["category"],0)+1
     print("affiliate_import_counts "+json.dumps({"categories":distribution,"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows),"without_gtin":sum(not o["gtin"] for o in rows),"with_images":sum(bool(o.get("image_url")) for o in rows)}),flush=True)
