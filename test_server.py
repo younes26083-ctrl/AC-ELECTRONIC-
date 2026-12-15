@@ -213,4 +213,15 @@ class Tests(unittest.TestCase):
         with patch.dict(os.environ,env(AC_AWIN_FEED_URL="https://ui.awin.com/"),clear=True),patch.object(s,"download") as fetch:
             with self.assertRaises(ValueError): s.awin_feed_config()
             fetch.assert_not_called()
+    def test_auto_international_authorized_feed(self):
+        u="https://productdata.awin.com/datafeed/download/apikey/fake/fid/42/"
+        payload=("Advertiser ID,Primary Region,Membership Status,Datafeed Format,Feed ID,URL,Vertical,No of products\n"
+                 "17430,FR,active,Awin,42,"+u+",Electronics,100\n"
+                 "999,FR,suspended,Awin,42,"+u+",Electronics,10\n").encode()
+        with patch.dict(os.environ,env(AC_AWIN_MERCHANT_ID="auto",AC_AWIN_FEED_URL=u.replace("/download/","/list/").split("/fid/")[0]),clear=True),patch.object(s,"download",return_value=payload):
+            selected=s.awin_feed_config()
+            self.assertEqual(len(selected),1)
+            self.assertEqual(selected[0]["region"],"FR")
+            self.assertEqual(selected[0]["merchant_id"],"17430")
+            self.assertFalse(s.valid_product_link("https://www.awin1.com/pclick.php?a=3184717&m=999&p=123","17430"))
 if __name__=="__main__": unittest.main()
