@@ -336,4 +336,17 @@ class Tests(unittest.TestCase):
             self.assertIn('src="'+image+'"',page)
             self.assertNotIn('data:image/webp;base64,',page)
             self.assertNotIn(sample["url"],page)
+    def test_expanded_catalog_category_order_and_language(self):
+        self.assertGreaterEqual(s.CATALOG_LIMIT,400)
+        self.assertEqual(s.classify_category("Automotive accessories"),"auto")
+        self.assertEqual(s.classify_category("Beauty and health"),"beauty")
+        photo="https://cdn.example.com/full.jpg"
+        samples=[offer(title="Fashion example",category="fashion",image_url=photo),offer(title="Electronics example",category="electronics",image_url=photo)]
+        with patch.object(s,"approved_offers",return_value=samples),patch.dict(os.environ,{},clear=True):
+            page=s.public_landing().decode()
+            self.assertNotIn("المنتجات المستوردة من المتاجر عبر AWIN",page)
+            self.assertIn('id="more-products"',page)
+            self.assertIn("catalog-category-heading",page)
+            self.assertIn("naturalWidth",page)
+            self.assertLess(page.index('data-category="electronics"'),page.index('data-category="fashion"'))
 if __name__=="__main__": unittest.main()
