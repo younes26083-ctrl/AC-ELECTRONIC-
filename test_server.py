@@ -240,4 +240,16 @@ class Tests(unittest.TestCase):
             self.assertIn('rel="sponsored noopener noreferrer"',page)
             self.assertIn("Imprint fixture",page)
             self.assertIn("Privacy fixture",page)
+    def test_feed_photo_display(self):
+        image="https://cdn.example.com/product.jpg"
+        self.assertEqual(s.feed_product_image({"merchant_image_url":image}),image)
+        for bad in ("javascript:alert(1)","http://cdn.example.com/x.jpg","https://127.0.0.1/img","https://productdata.awin.com/apikey/private","https://user:password@cdn.example.com/a.jpg"):
+            self.assertEqual(s.product_image_url(bad),"")
+        sample=offer(title="Real photo",image_url=image)
+        with patch.object(s,"approved_offers",return_value=[sample]),patch.dict(os.environ,{},clear=True):
+            page=s.public_catalog()
+            self.assertIn('src="'+image+'"',page)
+            self.assertIn('referrerpolicy="no-referrer"',page)
+        with patch.object(s,"approved_offers",return_value=[offer()]),patch.dict(os.environ,{},clear=True):
+            self.assertIn("Produktbild nicht verfügbar",s.public_catalog())
 if __name__=="__main__": unittest.main()
