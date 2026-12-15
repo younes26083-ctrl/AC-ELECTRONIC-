@@ -260,6 +260,7 @@ _sync_lock=threading.Lock()
 _sync_rows={"awin":[]}
 _sync_state={"awin":{"state":"not_configured"}}
 _sync_started=None
+_first_sync_complete=threading.Event()
 def sync_status():
     with _sync_lock:
         return {"mode":"private_preview","interval_minutes":60,"last_cycle":_sync_started,"networks":{k:dict(v) for k,v in _sync_state.items()}}
@@ -294,6 +295,7 @@ def sync_worker():
     while True:
         try: refresh_cycle()
         except Exception as e: print("affiliate_refresh_error "+type(e).__name__,flush=True)
+        finally: _first_sync_complete.set()
         time.sleep(3600)
 
 def approved_offers(query=""):
@@ -699,7 +701,14 @@ class Handler(BaseHTTPRequestHandler):
                        f'<url><loc>{PUBLIC_URL}</loc></url></urlset>')
             return self.send_body(200, sitemap.encode(), "application/xml; charset=utf-8")
         if path == "/":
-            return self.send_body(200, public_landing(), "text/html; charset=utf-8",
+            # Wait briefly for the shared startup refresh, without another download.
+            pending=False
+            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured():
+                pending=not _first_sync_complete.wait(timeout=8)
+            page=public_landing()
+            if pending:
+                page=page.replace(b"</head>",b'<meta http-equiv="refresh" content="4"></head>',1)
+            return self.send_body(200, page, "text/html; charset=utf-8",
                                   {"X-Robots-Tag": "index, follow"})
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
