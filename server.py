@@ -194,6 +194,19 @@ def product_image_url(value):
     except ValueError: return ""
 
 CATEGORY_NAMES={"electronics":"Elektronik / Electronics","fashion":"Mode & Accessoires / Fashion","home":"Wohnen & Haushalt / Home","garden":"Garten / Garden","sports":"Sport & Freizeit / Sports","tools":"Werkzeug & DIY / Tools","beauty":"Beauty & Pflege / Beauty","books":"Bücher & Medien / Books","office":"Büro & Schule / Office","kids":"Spielzeug & Familie / Family","pets":"Haustierbedarf / Pets","auto":"Auto & Zubehör / Automotive","food":"Lebensmittel / Food","other":"Weitere Produkte / More"}
+def catalog_category(title, shop, fallback):
+    import re, unicodedata
+    name = " ".join(unicodedata.normalize("NFKC", title).casefold().split())
+    if name in {"shipping protection", "versandschutz", "shipping insurance"}:
+        return None
+    if re.search(r"\b(abito donna|costume triangolo|décolleté|decolletè|pantalone donna)\b", name):
+        return "fashion"
+    if "wellshave" in (shop + " " + name).casefold() and "tondeuse" in name:
+        return "beauty"
+    if re.search(r"\b(schlangenbohrer|bandsägeblatt|tauchsägeblatt)\b", name):
+        return "tools"
+    return fallback
+
 def classify_category(value):
     import unicodedata
     v=unicodedata.normalize("NFKD",str(value or "").casefold())
@@ -217,9 +230,9 @@ def classify_category(value):
         if any(w in v for w in words): return key
     return "other"
 
-CATALOG_LIMIT=1500
+CATALOG_LIMIT=5000
 FEED_LIMIT=100
-PER_FEED_LIMIT=250
+PER_FEED_LIMIT=1000
 def feed_product_images(row):
     images=[]
     for field in ("large_image","merchant_image_url","aw_image_url","image_url","image_link","alternate_image","alternate_image_2","alternate_image_3","alternate_image_4","merchant_thumb_url","aw_thumb_url"):
@@ -331,6 +344,9 @@ def awin_refresh():
             if auto and identity in seen: continue
             title=verified_text(row.get("product_name")); shop=verified_text(row.get("merchant_name"))
             if not title or not shop: bump("missing_name"); continue
+            corrected = catalog_category(title, shop, category)
+            if corrected is None: bump("shipping_service"); continue
+            if g not in wanted: category = corrected
             images=feed_product_images(row)
             if auto and not images: bump("image_missing"); continue
             seen.add(identity)
@@ -422,7 +438,7 @@ def approved_offers(query=""):
     rows=live_rows if auto else rows+live_rows
     now=datetime.now(timezone.utc)
     found=[]
-    for o in rows[:5000]:
+    for o in rows[:CATALOG_LIMIT]:
         if not isinstance(o,dict): continue
         # Automatic mode uses only live rows returned by the authenticated directory, never manual snapshots.
         if auto and not re.fullmatch(r"[A-Z]{2}",str(o.get("market",""))): continue
@@ -848,6 +864,12 @@ def product_search_metadata(o):
     # Non-transactional catalog: describe the product accurately without claiming
     # merchant-listing eligibility, stock, ratings, discounts or purchasing rights.
     data={"@context":"https://schema.org","@type":"Product","name":o["title"],"url":canonical,"image":images,"category":CATEGORY_NAMES.get(o["category"],o["category"]),"description":o["title"]+" – Produktinformationen und Preis bei "+o["shop"]}
+    if commercial_ready() and o.get("currency") == "EUR" and o["price_cents"] > 0:
+        data["offers"] = {
+            "@type": "Offer", "url": canonical, "priceCurrency": "EUR",
+            "price": format(Decimal(o["price_cents"]) / 100, ".2f"),
+            "seller": {"@type": "Organization", "name": o["shop"]},
+        }
     if o.get("brand"): data["brand"]={"@type":"Brand","name":o["brand"]}
     if gtin_ok(o.get("gtin","")): data["gtin"]=o["gtin"]
     # Escape HTML-significant characters within JSON-LD, including script terminators.
@@ -909,6 +931,11 @@ def marketing_drafts():
 class Handler(BaseHTTPRequestHandler):
     def send_body(self,status,body,typ="text/plain; charset=utf-8",extra=None):
         self.send_response(status)
+        if status == 200 and len(body) >= 65536 and self.path in ("/", "/sitemap.xml"):
+            self.send_header("Vary", "Accept-Encoding")
+            if "gzip" in [v.strip().lower() for v in self.headers.get("Accept-Encoding", "").split(",")]:
+                body = gzip.compress(body, compresslevel=2)
+                self.send_header("Content-Encoding", "gzip")
         headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY"}
         for k,v in {**headers,**(extra or {})}.items(): self.send_header(k,v)
         self.send_header("Content-Type",typ)
@@ -939,7 +966,7 @@ class Handler(BaseHTTPRequestHandler):
             robots = f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_URL}sitemap.xml\n"
             return self.send_body(200, robots.encode(), "text/plain; charset=utf-8")
         if path == "/sitemap.xml":
-            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8):
+            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=50):
                 return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
             return self.send_body(200,public_sitemap(),"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow"})
         if path == "/":
@@ -953,7 +980,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200, page, "text/html; charset=utf-8",
                                   {"X-Robots-Tag": "index, follow"})
         if re.fullmatch(r"/product/[a-f0-9]{24}",path):
-            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8):
+            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=50):
                 return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
             offer=next((o for o in approved_offers() if product_path(o)==path),None)
             if offer is None:
