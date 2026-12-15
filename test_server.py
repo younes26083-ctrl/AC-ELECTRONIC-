@@ -282,7 +282,7 @@ class Tests(unittest.TestCase):
             self.assertIn('id="product-sort"',page)
             self.assertIn('data-category="fashion"',page)
             self.assertIn("Mode &amp; Accessoires",page)
-            self.assertLess(page.index('id="produkte"'),page.index('id="kategorien"'))
+            self.assertLess(page.index('id="kategorien"'),page.index('id="produkte"'))
             self.assertIn('src="'+photo+'"',page)
     def test_premium_product_detail_and_gallery(self):
         photo="https://cdn.example.com/full.jpg"
@@ -321,4 +321,19 @@ class Tests(unittest.TestCase):
             finally:
                 conn.close()
                 httpd.shutdown()
+    def test_editorial_home_uses_real_merchant_images(self):
+        image="https://cdn.example.com/full.jpg"
+        alternate="https://cdn.example.com/alternate.jpg"
+        sample=offer(title="Editorial item",category="fashion",image_url=image,image_urls=[image,alternate])
+        with patch.object(s,"approved_offers",return_value=[sample]),patch.dict(os.environ,{},clear=True):
+            page=s.public_landing().decode()
+            self.assertIn('class="hero-market"',page)
+            self.assertIn('id="mast-search"',page)
+            self.assertIn('class="department-card"',page)
+            self.assertIn('class="hero-tile" href="'+s.product_path(sample),page)
+            self.assertIn('data-fallbacks=',page)
+            self.assertIn(alternate,page)
+            self.assertIn('src="'+image+'"',page)
+            self.assertNotIn('data:image/webp;base64,',page)
+            self.assertNotIn(sample["url"],page)
 if __name__=="__main__": unittest.main()
