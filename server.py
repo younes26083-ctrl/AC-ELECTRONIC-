@@ -801,6 +801,39 @@ def public_landing():
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification): page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
     return add_guides(page).replace("__SITE__",PUBLIC_URL).encode()
 
+def public_sitemap():
+    from xml.etree.ElementTree import Element, SubElement, tostring
+    root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9","xmlns:image":"http://www.google.com/schemas/sitemap-image/1.1"})
+    SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL
+    paths=set()
+    for o in approved_offers():
+        path=product_path(o)
+        if path in paths: continue
+        paths.add(path)
+        node=SubElement(root,"url")
+        SubElement(node,"loc").text=PUBLIC_URL.rstrip("/")+path
+        # Feed timestamps reflect the supplier's data, not arbitrary page edits.
+        # Do not publish an invented lastmod.
+        for picture in image_list(o):
+            SubElement(SubElement(node,"image:image"),"image:loc").text=picture
+    print("public_sitemap "+json.dumps({"product_urls":len(paths),"total_urls":len(paths)+1}),flush=True)
+    return tostring(root,encoding="utf-8",xml_declaration=True)
+
+def product_search_metadata(o):
+    from html import escape
+    canonical=PUBLIC_URL.rstrip("/")+product_path(o)
+    images=image_list(o)
+    # Non-transactional catalog: describe the product accurately without claiming
+    # merchant-listing eligibility, stock, ratings, discounts or purchasing rights.
+    data={"@context":"https://schema.org","@type":"Product","name":o["title"],"url":canonical,"image":images,"category":CATEGORY_NAMES.get(o["category"],o["category"]),"description":o["title"]+" – Produktinformationen und Preis bei "+o["shop"]}
+    if o.get("brand"): data["brand"]={"@type":"Brand","name":o["brand"]}
+    if gtin_ok(o.get("gtin","")): data["gtin"]=o["gtin"]
+    # Escape HTML-significant characters within JSON-LD, including script terminators.
+    serialized=json.dumps(data,ensure_ascii=True).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    og='<meta property="og:type" content="website"><meta property="og:title" content="'+escape(o["title"]+" | AC GlobalShop",quote=True)+'"><meta property="og:url" content="'+escape(canonical,quote=True)+'">'
+    if images: og+='<meta property="og:image" content="'+escape(images[0],quote=True)+'">'
+    return og+'<script type="application/ld+json">'+serialized+'</script>'
+
 def public_product_page(o):
     from html import escape
     title=escape(o["title"])
@@ -808,7 +841,7 @@ def public_product_page(o):
     region=escape(str(o.get("market","DE")))
     canonical=PUBLIC_URL.rstrip("/")+product_path(o)
     images=image_list(o)
-    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="noindex,follow"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(o["title"]+" – Produktinformationen und Preis bei "+o["shop"],quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><a href="/#produkte">← AC GlobalShop · Alle Produkte</a><article class="product-detail"><div class="gallery">']
+    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(o["title"]+" – Produktinformationen und Preis bei "+o["shop"],quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><a href="/#produkte">← AC GlobalShop · Alle Produkte</a><article class="product-detail"><div class="gallery">']
     if images:
         parts.append('<button id="zoom" type="button" style="width:100%;border:0;background:white;cursor:zoom-in" aria-label="Produktbild vergrößern"><img id="main-image" src="'+escape(images[0],quote=True)+'" alt="'+title+'" referrerpolicy="no-referrer"></button><div class="thumbs">')
         for image in images:
@@ -828,7 +861,7 @@ def public_product_page(o):
         for p in related: parts.append('<li><a href="'+product_path(p)+'">'+escape(p["title"])+'</a></li>')
         parts.append('</ul>')
     parts.append("""<script>(function(){const main=document.getElementById('main-image'),d=document.getElementById('photo-dialog'),z=document.getElementById('zoom-image');if(!main)return;document.querySelectorAll('[data-photo]').forEach(b=>b.addEventListener('click',()=>{main.src=b.dataset.photo}));document.getElementById('zoom').addEventListener('click',()=>{z.src=main.src;if(d.showModal)d.showModal()});})();</script></main></body></html>""")
-    return ''.join(parts).encode()
+    return ''.join(parts).replace("</head>",product_search_metadata(o)+"</head>",1).encode()
 
 def marketing_drafts():
     # Drafts only, no posting and no fabricated price or savings claims.
@@ -883,10 +916,9 @@ class Handler(BaseHTTPRequestHandler):
             robots = f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_URL}sitemap.xml\n"
             return self.send_body(200, robots.encode(), "text/plain; charset=utf-8")
         if path == "/sitemap.xml":
-            sitemap = ('<?xml version="1.0" encoding="UTF-8"?>'
-                       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-                       f'<url><loc>{PUBLIC_URL}</loc></url></urlset>')
-            return self.send_body(200, sitemap.encode(), "application/xml; charset=utf-8")
+            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8):
+                return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
+            return self.send_body(200,public_sitemap(),"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow"})
         if path == "/":
             # Wait briefly for the shared startup refresh, without another download.
             pending=False
@@ -898,10 +930,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200, page, "text/html; charset=utf-8",
                                   {"X-Robots-Tag": "index, follow"})
         if re.fullmatch(r"/product/[a-f0-9]{24}",path):
-            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured(): _first_sync_complete.wait(timeout=8)
+            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8):
+                return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
             offer=next((o for o in approved_offers() if product_path(o)==path),None)
-            if offer is None: return self.send_body(404,b"Product unavailable")
-            return self.send_body(200,public_product_page(offer),"text/html; charset=utf-8")
+            if offer is None:
+                if sync_status().get("networks",{}).get("awin",{}).get("state")=="error":
+                    return self.send_body(503,b"Catalog temporarily unavailable",extra={"Retry-After":"300"})
+                return self.send_body(404,b"Product unavailable")
+            return self.send_body(200,public_product_page(offer),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
         if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing","/owner"): return self.send_body(404,b"Not found")
