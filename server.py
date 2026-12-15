@@ -45,8 +45,13 @@ def targets():
     except ValueError: return {}
     if not isinstance(raw,dict): return {}
     return {g:c for g,c in list(raw.items())[:8] if gtin_ok(g) and c in ("electronics","home","sports","tools","beauty")}
+def awin_merchant():
+    merchant=os.getenv("AC_AWIN_MERCHANT_ID","131974")
+    return merchant if merchant in ("131974","17430") else ""
+def awin_feed_url():
+    return os.getenv("AC_AWIN_FEED_URL","").strip() or os.getenv("Awin Product Feed","").strip()
 def awin_configured():
-    return os.getenv("AC_AWIN_ENABLED")=="yes" and bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("Awin Product Feed")) and bool(targets())
+    return os.getenv("AC_AWIN_ENABLED")=="yes" and bool(awin_merchant()) and bool(os.getenv("AC_AWIN_FEEDS_JSON") or awin_feed_url()) and bool(targets())
 class NoApprovedFeed(ValueError):
     pass
 
@@ -54,11 +59,11 @@ def awin_feed_config():
     explicit=os.getenv("AC_AWIN_FEEDS_JSON")
     if explicit:
         feeds=json.loads(explicit)
-        if not isinstance(feeds,list) or len(feeds)!=1 or not isinstance(feeds[0],dict) or feeds[0].get("approved") is not True or str(feeds[0].get("merchant_id"))!="131974":
+        if not isinstance(feeds,list) or len(feeds)!=1 or not isinstance(feeds[0],dict) or feeds[0].get("approved") is not True or str(feeds[0].get("merchant_id"))!=awin_merchant():
             raise ValueError("unexpected advertiser configuration")
         supplied=feeds[0].get("download_url","")
     else:
-        supplied=os.getenv("Awin Product Feed","").strip()
+        supplied=awin_feed_url()
     # The owner's pasted feed stays in Railway. Confirm German market and active membership
     # using the authenticated Awin feed directory before processing any product data.
     from urllib.parse import unquote
@@ -78,7 +83,7 @@ def awin_feed_config():
         v={str(k).strip().lower():str(val or "").strip() for k,val in row.items()}
         if v.get("primary region","").upper()!="DE" or v.get("membership status","").lower()!="active" or v.get("datafeed format","").lower() not in ("awin","legacy"): continue
         merchant=v.get("advertiser id","")
-        if merchant!="131974": continue
+        if not awin_merchant() or merchant!=awin_merchant(): continue
         if fid and v.get("feed id")!=fid.group(1): continue
         if mid and merchant!=mid.group(1): continue
         url=supplied if m.group(1)=="download" else v.get("url","")
@@ -92,14 +97,16 @@ def awin_feed_config():
     if not selected: raise NoApprovedFeed("no verified active German legacy feed")
     return selected
 def valid_product_link(link):
+    merchant=awin_merchant()
+    if not merchant: return False
     try:
         u=urlsplit(link)
         if u.scheme!="https" or u.hostname not in ("www.awin1.com","awin1.com") or u.username or u.password or u.port not in (443,None):
             return False
         q=parse_qs(u.query)
         if u.path=="/pclick.php":
-            return q.get("a")==["3184717"] and q.get("m")==["131974"] and len(q.get("p",[]))==1 and q["p"][0].isdigit()
-        return u.path=="/cread.php" and q.get("awinaffid")==["3184717"] and q.get("awinmid")==["131974"] and len(q.get("ued",[]))==1
+            return q.get("a")==["3184717"] and q.get("m")==[merchant] and len(q.get("p",[]))==1 and q["p"][0].isdigit()
+        return u.path=="/cread.php" and q.get("awinaffid")==["3184717"] and q.get("awinmid")==[merchant] and len(q.get("ued",[]))==1
     except (ValueError,TypeError):
         return False
 
@@ -110,7 +117,7 @@ def awin_refresh():
     for feed in feeds:
         if not isinstance(feed,dict) or feed.get("approved") is not True: continue
         merchant=str(feed.get("merchant_id",""))
-        if not merchant.isdigit(): continue
+        if not awin_merchant() or merchant!=awin_merchant(): continue
         url=feed.get("download_url","")
         if urlsplit(url).hostname!="productdata.awin.com" or not urlsplit(url).path.startswith("/datafeed/download/"): continue
         payload=download(url,limit=4_000_000)
@@ -170,7 +177,7 @@ def refresh_cycle():
                     _sync_rows[name]=[]
                 _sync_state[name]={"state":"error","error_type":type(e).__name__,"last_attempt":_sync_started,"count":len(_sync_rows[name])}
                 if isinstance(e,HTTPError): _sync_state[name]["http_status"]=e.code
-    print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or os.getenv("Awin Product Feed")),"target_count":len(targets())}),flush=True)
+    print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or awin_feed_url()),"target_count":len(targets())}),flush=True)
     print("affiliate_refresh "+json.dumps(sync_status()),flush=True)
 def sync_worker():
     while True:
