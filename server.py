@@ -26,7 +26,8 @@ class NoRedirect(HTTPRedirectHandler):
 _opener=build_opener(NoRedirect())
 def download(url,headers=None,data=None,limit=2_000_000):
     u=urlsplit(url)
-    if u.scheme!="https" or u.hostname not in {"productdata.awin.com"} or u.username or u.password or u.port not in (443,None):
+    allowed=(u.hostname=="productdata.awin.com" or (u.hostname=="ui.awin.com" and re.fullmatch(r"/productdata-darwin-download/publisher/3184717/[A-Za-z0-9._~-]+/1/feedList/?",u.path) and not u.query and not u.fragment))
+    if u.scheme!="https" or not allowed or u.username or u.password or u.port not in (443,None):
         raise ValueError("unapproved API host")
     with _opener.open(Request(url,data=data,headers=headers or {}),timeout=15) as response:
         payload=response.read(limit+1)
@@ -68,17 +69,23 @@ def awin_feed_config():
     # using the authenticated Awin feed directory before processing any product data.
     from urllib.parse import unquote
     u=urlsplit(supplied)
-    if u.scheme!="https" or u.hostname!="productdata.awin.com" or u.username or u.password or u.port not in (443,None):
+    if u.scheme!="https" or u.hostname not in ("productdata.awin.com","ui.awin.com") or u.username or u.password or u.port not in (443,None):
         raise ValueError("invalid Awin feed host")
-    m=re.match(r"^/datafeed/(download|list)/apikey/([A-Za-z0-9._~-]+)(?:/|$)",u.path)
-    if not m: raise ValueError("invalid Awin feed path")
-    directory="https://productdata.awin.com/datafeed/list/apikey/"+m.group(2)
+    if u.hostname=="ui.awin.com":
+        listing=re.fullmatch(r"/productdata-darwin-download/publisher/3184717/([A-Za-z0-9._~-]+)/1/feedList/?",u.path)
+        if not listing or u.query or u.fragment: raise ValueError("invalid Awin feed path")
+        mode,key="list",listing.group(1)
+    else:
+        m=re.match(r"^/datafeed/(download|list)/apikey/([A-Za-z0-9._~-]+)(?:/|$)",u.path)
+        if not m: raise ValueError("invalid Awin feed path")
+        mode,key=m.groups()
+    directory="https://ui.awin.com/productdata-darwin-download/publisher/3184717/"+key+"/1/feedList"
     raw=download(directory,limit=4_000_000)
     reader=csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
     selected=[]
     fid=re.search(r"/fid/([0-9]+)(?:/|$)",u.path)
     mid=re.search(r"/mid/([0-9]+)(?:/|$)",u.path)
-    if m.group(1)=="download" and not (fid or mid): raise ValueError("feed identifier required")
+    if mode=="download" and not (fid or mid): raise ValueError("feed identifier required")
     for row in reader:
         v={str(k).strip().lower():str(val or "").strip() for k,val in row.items()}
         if v.get("primary region","").upper()!="DE" or v.get("membership status","").lower()!="active" or v.get("datafeed format","").lower() not in ("awin","legacy"): continue
@@ -86,9 +93,9 @@ def awin_feed_config():
         if not awin_merchant() or merchant!=awin_merchant(): continue
         if fid and v.get("feed id")!=fid.group(1): continue
         if mid and merchant!=mid.group(1): continue
-        url=supplied if m.group(1)=="download" else v.get("url","")
+        url=supplied if mode=="download" else v.get("url","")
         p=urlsplit(url)
-        if p.scheme!="https" or p.hostname!="productdata.awin.com" or p.username or p.password or p.port not in (443,None) or not p.path.startswith("/datafeed/download/apikey/"+m.group(2)+"/"): continue
+        if p.scheme!="https" or p.hostname!="productdata.awin.com" or p.username or p.password or p.port not in (443,None) or not p.path.startswith("/datafeed/download/apikey/"+key+"/"): continue
         d=re.search(r"/delimiter/([^/]+)(?:/|$)",p.path)
         delim=unquote(d.group(1)) if d else ","
         if delim not in (",",";","|","\\t"): continue
