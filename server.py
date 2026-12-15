@@ -864,6 +864,12 @@ def product_search_metadata(o):
     # Non-transactional catalog: describe the product accurately without claiming
     # merchant-listing eligibility, stock, ratings, discounts or purchasing rights.
     data={"@context":"https://schema.org","@type":"Product","name":o["title"],"url":canonical,"image":images,"category":CATEGORY_NAMES.get(o["category"],o["category"]),"description":o["title"]+" – Produktinformationen und Preis bei "+o["shop"]}
+    if commercial_ready() and o.get("currency") == "EUR" and o["price_cents"] > 0:
+        data["offers"] = {
+            "@type": "Offer", "url": canonical, "priceCurrency": "EUR",
+            "price": format(Decimal(o["price_cents"]) / 100, ".2f"),
+            "seller": {"@type": "Organization", "name": o["shop"]},
+        }
     if o.get("brand"): data["brand"]={"@type":"Brand","name":o["brand"]}
     if gtin_ok(o.get("gtin","")): data["gtin"]=o["gtin"]
     # Escape HTML-significant characters within JSON-LD, including script terminators.
@@ -955,7 +961,7 @@ class Handler(BaseHTTPRequestHandler):
             robots = f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_URL}sitemap.xml\n"
             return self.send_body(200, robots.encode(), "text/plain; charset=utf-8")
         if path == "/sitemap.xml":
-            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8):
+            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=50):
                 return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
             return self.send_body(200,public_sitemap(),"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow"})
         if path == "/":
@@ -969,7 +975,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200, page, "text/html; charset=utf-8",
                                   {"X-Robots-Tag": "index, follow"})
         if re.fullmatch(r"/product/[a-f0-9]{24}",path):
-            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8):
+            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=50):
                 return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
             offer=next((o for o in approved_offers() if product_path(o)==path),None)
             if offer is None:
