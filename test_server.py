@@ -379,4 +379,17 @@ class Tests(unittest.TestCase):
             self.assertIn('application/ld+json',page)
             self.assertNotIn('Test </script> item',page)
             self.assertNotIn(sample["url"],page)
+    def test_indexnow_opt_in_and_payload(self):
+        sample=offer()
+        with patch.dict(os.environ,{},clear=True),patch.object(s,"_indexnow_attempted",False),patch.object(s._opener,"open") as request:
+            s.notify_indexnow()
+            request.assert_not_called()
+        with patch.dict(os.environ,{"AC_INDEXNOW_ONCE":"yes"},clear=True),patch.object(s,"_indexnow_attempted",False),patch.object(s,"sync_status",return_value={"networks":{"awin":{"state":"ok"}}}),patch.object(s,"approved_offers",return_value=[sample,sample]),patch.object(s._opener,"open") as request:
+            request.return_value.__enter__.return_value.status=200
+            s.notify_indexnow()
+            s.notify_indexnow()
+            self.assertEqual(request.call_count,1)
+            body=json.loads(request.call_args.args[0].data)
+            self.assertEqual(body["urlList"],[s.PUBLIC_URL,s.PUBLIC_URL.rstrip("/")+s.product_path(sample)])
+            self.assertEqual(body["keyLocation"],s.PUBLIC_URL+s.INDEXNOW_KEY+".txt")
 if __name__=="__main__": unittest.main()
