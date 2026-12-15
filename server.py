@@ -194,15 +194,31 @@ def product_image_url(value):
 
 CATEGORY_NAMES={"electronics":"Elektronik / Electronics","fashion":"Mode & Accessoires / Fashion","home":"Wohnen & Haushalt / Home","garden":"Garten / Garden","sports":"Sport & Freizeit / Sports","tools":"Werkzeug & DIY / Tools","beauty":"Beauty & Pflege / Beauty","books":"Bücher & Medien / Books","office":"Büro & Schule / Office","kids":"Spielzeug & Familie / Family","pets":"Haustierbedarf / Pets","auto":"Auto & Zubehör / Automotive","food":"Lebensmittel / Food","other":"Weitere Produkte / More"}
 def classify_category(value):
-    v=str(value or "").casefold()
-    groups=(("electronics",("electronic","computer","audio","telefon","elektronik")),("fashion",("fashion","clothing","apparel","mode","schuh","jewellery","jewelry","bekleidung")),("garden",("garden","garten")),("sports",("sport","fitness","outdoor")),("tools",("tool","diy","werkzeug","hardware")),("beauty",("beauty","cosmetic","pflege","kosmetik","health","gesundheit")),("books",("book","media","bücher")),("office",("office","stationery","büro","school")),("kids",("toy","baby","children","spielzeug","kind")),("pets",("pet","tierbedarf")),("auto",("automotive","auto","car parts")),("food",("food","lebensmittel","grocery","groceries")),("home",("home","household","furniture","kitchen","wohnen","haushalt","möbel","m bel","k che")))
+    import unicodedata
+    v=unicodedata.normalize("NFKD",str(value or "").casefold())
+    v="".join(c for c in v if not unicodedata.combining(c))
+    groups=(
+      ("electronics",("electronic","computer","audio","telefon","elektronik","smartphone","laptop","tablet","informatique","ordinateur","auricular","headphone","kopfh o rer","kopfh orer","television","televiseur","smartwatch","cuffie","televisore","monitor","kamera","camera")),
+      ("fashion",("fashion","clothing","apparel","mode","schuh","jewellery","jewelry","bekleidung","vetement","chaussure","ropa","calzado","abbigliamento","scarpe","kleding","schoenen","robe","kleid","trouser","pantalon","pantaloni","sneaker","handtasche","handbag","sac a main","t-shirt","pullover","sweater","jeans","blouse","hemd","shirt","jacke","mantel","bijoux","joyeria","gioielli","horloge","armband","schmuck")),
+      ("garden",("garden","garten","jardin","giardino","tuin","pflanz","arrosage","rasenmaher","tondeuse","grasmaaier")),
+      ("sports",("sport","fitness","outdoor","deporte","palestra","velo","bicycle","fahrrad","bicicleta","bici","running","training","yoga","hantel","dumbbell","camping","randonnee")),
+      ("tools",("tool","diy","werkzeug","hardware","outillage","bricolage","herramienta","utensili","gereedschap","bohrmaschine","perceuse","akkuschrauber","industrial","industrie","industria","maschinen")),
+      ("beauty",("beauty","cosmetic","pflege","kosmetik","health","gesundheit","beaute","soin","parfum","perfume","shampoo","maquillage","maquillaje","trucco","cosmetica","skincare","hautpflege","siero","creme","crema","salute","higiene","hygiene","seife","soap","serum","lipstick")),
+      ("books",("book","media","bucher","livre","libro","boeken","novel","romanzo")),
+      ("office",("office","stationery","buro","school","papeterie","papeleria","cartoleria","kantoor","schreibwaren","papier")),
+      ("kids",("toy","baby","children","spielzeug","kinder","jouet","enfant","juguete","bebe","giocattol","speelgoed","puzzle","poussette","kinderwagen")),
+      ("pets",("pet supplies","pet food","tierbedarf","haustier","chien","chat domestique","katze","hund","mascota","animali domestici","huisdier","croquette","hundefutter")),
+      ("auto",("automotive","auto zubehor","car parts","car accessories","autoteile","pneumatique","reifen","tyre","neumatico","ricambi auto","accessoires auto","autobanden")),
+      ("food",("food","lebensmittel","grocery","groceries","aliment","nourriture","epicerie","alimenti","cafe","coffee","kaffee","chocolate","chocolat","tee","pasta","olivenol","huile d olive")),
+      ("home",("home","household","furniture","kitchen","wohnen","haushalt","mobel","kuche","maison","meuble","cuisine","hogar","mueble","cocina","casa","arredamento","cucina","huishoud","meubel","sofa","canape","lampe","lamp","bett","lit double","matratze","mattress","table basse","stuhl","chaise","sedia","decke","kissen","coussin","vaisselle","geschirr","assiette","pfanne","poele","tasse","mug","deco"))
+    )
     for key,words in groups:
         if any(w in v for w in words): return key
     return "other"
 
 CATALOG_LIMIT=480
-FEED_LIMIT=24
-PER_FEED_LIMIT=40
+FEED_LIMIT=36
+PER_FEED_LIMIT=60
 def feed_product_images(row):
     images=[]
     for field in ("large_image","merchant_image_url","aw_image_url","image_url","image_link","alternate_image","alternate_image_2","alternate_image_3","alternate_image_4","merchant_thumb_url","aw_thumb_url"):
@@ -293,6 +309,7 @@ def awin_refresh():
             if auto and not (datetime.now(timezone.utc)-timedelta(hours=24)<=dt<=datetime.now(timezone.utc)+timedelta(minutes=5)): bump("freshness"); continue
             # Prefer the actual product category over the merchant-wide category.
             category=classify_category(" ".join(str(row.get(k) or "") for k in ("merchant_category","category_name","category")))
+            if category=="other": category=classify_category(row.get("product_name",""))
             if category=="other": category=classify_category(feed.get("vertical",""))
             category=wanted.get(g,category)
             identity=(merchant,feed.get("region","DE"),g)
