@@ -194,6 +194,19 @@ def product_image_url(value):
     except ValueError: return ""
 
 CATEGORY_NAMES={"electronics":"Elektronik / Electronics","fashion":"Mode & Accessoires / Fashion","home":"Wohnen & Haushalt / Home","garden":"Garten / Garden","sports":"Sport & Freizeit / Sports","tools":"Werkzeug & DIY / Tools","beauty":"Beauty & Pflege / Beauty","books":"Bücher & Medien / Books","office":"Büro & Schule / Office","kids":"Spielzeug & Familie / Family","pets":"Haustierbedarf / Pets","auto":"Auto & Zubehör / Automotive","food":"Lebensmittel / Food","other":"Weitere Produkte / More"}
+def catalog_category(title, shop, fallback):
+    import re, unicodedata
+    name = " ".join(unicodedata.normalize("NFKC", title).casefold().split())
+    if name in {"shipping protection", "versandschutz", "shipping insurance"}:
+        return None
+    if re.search(r"\b(abito donna|costume triangolo|décolleté|decolletè|pantalone donna)\b", name):
+        return "fashion"
+    if "wellshave" in (shop + " " + name).casefold() and "tondeuse" in name:
+        return "beauty"
+    if re.search(r"\b(schlangenbohrer|bandsägeblatt|tauchsägeblatt)\b", name):
+        return "tools"
+    return fallback
+
 def classify_category(value):
     import unicodedata
     v=unicodedata.normalize("NFKD",str(value or "").casefold())
@@ -331,6 +344,9 @@ def awin_refresh():
             if auto and identity in seen: continue
             title=verified_text(row.get("product_name")); shop=verified_text(row.get("merchant_name"))
             if not title or not shop: bump("missing_name"); continue
+            corrected = catalog_category(title, shop, category)
+            if corrected is None: bump("shipping_service"); continue
+            if g not in wanted: category = corrected
             images=feed_product_images(row)
             if auto and not images: bump("image_missing"); continue
             seen.add(identity)
