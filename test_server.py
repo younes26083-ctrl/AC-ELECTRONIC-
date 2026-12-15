@@ -180,4 +180,23 @@ class Tests(unittest.TestCase):
         self.assertIn("rel=\"noopener noreferrer\"",h)
         self.assertNotIn("<video",h)
         self.assertNotIn("GlobalShop AI",h)
+    def test_getgoods_config_and_links(self):
+        u="https://productdata.awin.com/datafeed/download/apikey/fake/fid/42/"
+        payload=("Advertiser ID,Primary Region,Membership Status,Datafeed Format,Feed ID,URL\n"
+                 "17430,DE,active,Awin,42,"+u+"\n").encode()
+        with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_MERCHANT_ID="17430",AC_AWIN_FEED_URL=u),clear=True),patch.object(s,"download",return_value=payload):
+            self.assertTrue(s.awin_configured())
+            self.assertEqual(s.awin_feed_config()[0]["merchant_id"],"17430")
+            self.assertTrue(s.valid_product_link("https://www.awin1.com/pclick.php?a=3184717&m=17430&p=123"))
+            self.assertFalse(s.valid_product_link("https://www.awin1.com/pclick.php?a=3184717&m=131974&p=123"))
+            self.assertFalse(s.valid_product_link("https://www.awin1.com/pclick.php?a=999&m=17430&p=123"))
+        with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_MERCHANT_ID="999",AC_AWIN_FEED_URL=u),clear=True):
+            self.assertFalse(s.awin_configured())
+            self.assertFalse(s.valid_product_link("https://www.awin1.com/pclick.php?a=3184717&m=999&p=123"))
+    def test_getgoods_inactive_rejected(self):
+        u="https://productdata.awin.com/datafeed/download/apikey/fake/fid/42/"
+        payload=("Advertiser ID,Primary Region,Membership Status,Datafeed Format,Feed ID,URL\n"
+                 "17430,DE,inactive,Awin,42,"+u+"\n").encode()
+        with patch.dict(os.environ,env(AC_AWIN_MERCHANT_ID="17430",AC_AWIN_FEED_URL=u),clear=True),patch.object(s,"download",return_value=payload):
+            with self.assertRaises(s.NoApprovedFeed): s.awin_feed_config()
 if __name__=="__main__": unittest.main()
