@@ -908,6 +908,35 @@ def public_landing():
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification): page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
     return add_guides(page).replace("__SITE__",PUBLIC_URL).encode()
 
+def study_catalog_landing():
+    """Public, read-only preview using approved feed rows; study and payment locks stay active."""
+    from html import escape
+    offers=approved_offers()[:CATALOG_LIMIT]
+    if not offers:
+        return study_info_page()
+    cats={}
+    for o in offers:
+        cats.setdefault(o.get("category","other"),[]).append(o)
+    def label(k): return CATEGORY_NAMES.get(k,k).split(" / ")[0]
+    nav='<a href="#produkte" data-department="all">Alle Produkte</a>'+''.join('<a href="#produkte" data-department="'+escape(k,quote=True)+'">'+escape(label(k))+'</a>' for k in sorted(cats))
+    hero=''.join('<a class="hero-tile" href="'+product_path(o)+'">'+editorial_picture(o,True)+'<span class="hero-tag"><span>'+escape(o["title"])+'</span><strong>'+f'{o["price_cents"]//100},{o["price_cents"]%100:02d} €'+'</strong></span></a>' for o in editorial_selection(offers))
+    tiles=[]
+    for k,items in sorted(cats.items(),key=lambda x:(-len(x[1]),x[0])):
+        sample=next((o for o in items if image_list(o)),None)
+        tiles.append('<a href="#produkte" class="department-card" data-department="'+escape(k,quote=True)+'">'+(editorial_picture(sample) if sample else '')+'<span>'+escape(label(k))+'</span><small>'+str(len(items))+' Produkte</small></a>')
+    page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – Produktvorschau und Preisvergleich</title><meta name="description" content="AC GlobalShop: unverbindliche Produktvorschau mit Informationen aus zugelassenen Händlerdaten. Konzeptstudie ohne Kaufvermittlung, Bestellungen oder Zahlungen."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:title" content="AC GlobalShop – Produktvorschau"><meta property="og:url" content="__SITE__"><meta name="theme-color" content="#13253c">'+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
+    page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>Deutschland · Produktvorschau / Konzeptstudie</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
+    page+='<aside class="editorial-note"><strong>Unverbindliche Produktvorschau · Nichtkommerzielle Konzeptstudie.</strong> Produktinformationen und Preise dienen ausschließlich der Ansicht und dem Vergleich. Keine Kaufangebote, Bestellungen, Händlerweiterleitungen, Affiliate-Links oder Zahlungen.</aside>'
+    page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN · VORSCHAU</div><h1>Entdecken.<br>Vergleichen.<br>Auswählen.</h1><p>Produkte und Preisinformationen aus zugelassenen Händlerdaten erkunden. Keine Kaufvermittlung.</p><a class="hero-cta" href="#produkte">Produkte entdecken <span aria-hidden="true">→</span></a></div><div class="hero-visual">'+hero+'</div></section>'
+    page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Produktvorschau</strong><span>Keine Bestellungen</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Datenstand beachten</span></div></div>'
+    page+='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div><a href="#produkte" data-department="all">Alle ansehen →</a></div><div class="department-grid">'+''.join(tiles)+'</div></section>'
+    page+=public_catalog()
+    page+='<section class="utility-zone"><h2>Freiwillige Konzeptstudie</h2><p>Die Befragung bleibt separat und ist nur mit Einladungscode zugänglich.</p><a class="hero-cta" href="/study" rel="nofollow">Zur Befragung →</a></section>'
+    page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Produktbilder stammen aus zugelassenen Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
+    verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
+    if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification): page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
+    return page.replace("__SITE__",PUBLIC_URL).encode()
+
 def public_sitemap():
     from xml.etree.ElementTree import Element, SubElement, tostring
     root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9","xmlns:image":"http://www.google.com/schemas/sitemap-image/1.1"})
@@ -1034,9 +1063,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,video,"video/mp4",{"Cache-Control":"public, max-age=3600"})
         if study_mode():
             if path=="/study": return self.send_body(200,study_page(),"text/html; charset=utf-8")
-            if path=="/": return self.send_body(200,study_info_page(),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow"})
-            if path=="/sitemap.xml": return self.send_body(200,study_info_sitemap(),"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow"})
-            if re.fullmatch(r"/product/[a-f0-9]{24}",path): return self.send_body(503,b"Public catalog temporarily paused for concept research",extra={"Retry-After":"86400"})
+            # Explicitly authorized public read-only catalogue; commercial_ready() remains false.
+            if path=="/":
+                pending=os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8)
+                page=study_catalog_landing()
+                if pending: page=page.replace(b"</head>",b'<meta http-equiv="refresh" content="5"></head>',1)
+                return self.send_body(200,page,"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow"})
+            if path=="/sitemap.xml":
+                if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=50):
+                    return self.send_body(503,b"Catalog synchronizing",extra={"Retry-After":"60"})
+                return self.send_body(200,public_sitemap(),"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow"})
+            if re.fullmatch(r"/product/[a-f0-9]{24}",path) and not approved_offers():
+                if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured(): _first_sync_complete.wait(timeout=50)
+                if not approved_offers(): return self.send_body(503,b"Product preview temporarily unavailable",extra={"Retry-After":"300"})
         if path == "/robots.txt":
             robots = f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_URL}sitemap.xml\n"
             return self.send_body(200, robots.encode(), "text/plain; charset=utf-8")
