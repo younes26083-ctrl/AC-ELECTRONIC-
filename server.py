@@ -926,7 +926,7 @@ def study_catalog_landing():
         tiles.append('<a href="#produkte" class="department-card" data-department="'+escape(k,quote=True)+'">'+(editorial_picture(sample) if sample else '')+'<span>'+escape(label(k))+'</span><small>'+str(len(items))+' Produkte</small></a>')
     page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – Produktvorschau und Preisvergleich</title><meta name="description" content="AC GlobalShop: unverbindliche Produktvorschau mit Informationen aus zugelassenen Händlerdaten. Konzeptstudie ohne Kaufvermittlung, Bestellungen oder Zahlungen."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:title" content="AC GlobalShop – Produktvorschau"><meta property="og:url" content="__SITE__"><meta name="theme-color" content="#13253c">'+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
     page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>Deutschland · Produktvorschau / Konzeptstudie</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
-    page+='<aside class="editorial-note"><strong>Unverbindliche Produktvorschau · Nichtkommerzielle Konzeptstudie.</strong> Produktinformationen und Preise dienen ausschließlich der Ansicht und dem Vergleich. Keine Kaufangebote, Bestellungen, Händlerweiterleitungen, Affiliate-Links oder Zahlungen.</aside>'
+    page+='<aside class="editorial-note"><strong>Unverbindliche Produktvorschau · Nichtkommerzielle Konzeptstudie.</strong> Produktinformationen und Preise dienen ausschließlich der Ansicht und dem Vergleich. Keine Kaufangebote durch AC GlobalShop, Bestellungen, Händlerweiterleitungen, Affiliate-Links oder Zahlungen.</aside>'
     page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN · VORSCHAU</div><h1>Entdecken.<br>Vergleichen.<br>Auswählen.</h1><p>Produkte und Preisinformationen aus zugelassenen Händlerdaten erkunden. Keine Kaufvermittlung.</p><a class="hero-cta" href="#produkte">Produkte entdecken <span aria-hidden="true">→</span></a></div><div class="hero-visual">'+hero+'</div></section>'
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Produktvorschau</strong><span>Keine Bestellungen</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Datenstand beachten</span></div></div>'
     page+='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div><a href="#produkte" data-department="all">Alle ansehen →</a></div><div class="department-grid">'+''.join(tiles)+'</div></section>'
@@ -959,15 +959,21 @@ def product_search_metadata(o):
     from html import escape
     canonical=PUBLIC_URL.rstrip("/")+product_path(o)
     images=image_list(o)
-    # Non-transactional catalog: describe the product accurately without claiming
-    # merchant-listing eligibility, stock, ratings, discounts or purchasing rights.
+    # Product snippets can describe third-party merchant prices even when
+    # checkout is disabled. Only current, approved catalog rows reach this page.
+    # Do not claim stock, ratings, discounts or that AC GlobalShop is the seller.
     data={"@context":"https://schema.org","@type":"Product","name":o["title"],"url":canonical,"image":images,"category":CATEGORY_NAMES.get(o["category"],o["category"]),"description":o["title"]+" – Produktinformationen und Preis bei "+o["shop"]}
-    if commercial_ready() and o.get("currency") == "EUR" and o["price_cents"] > 0:
+    checked=catalog_timestamp(o.get("checked_at"))
+    now=datetime.now(timezone.utc)
+    price=o.get("price_cents")
+    if checked and now-timedelta(hours=24)<=checked<=now+timedelta(minutes=5) and o.get("currency")=="EUR" and type(price) is int and 0<price<=100000000:
         data["offers"] = {
-            "@type": "Offer", "url": canonical, "priceCurrency": "EUR",
-            "price": format(Decimal(o["price_cents"]) / 100, ".2f"),
+            "@type": "Offer", "priceCurrency": "EUR",
+            "price": format(Decimal(price) / 100, ".2f"),
             "seller": {"@type": "Organization", "name": o["shop"]},
         }
+        # In study mode there is no purchase or merchant forwarding URL.
+        if commercial_ready(): data["offers"]["url"]=canonical
     if o.get("brand"): data["brand"]={"@type":"Brand","name":o["brand"]}
     if gtin_ok(o.get("gtin","")): data["gtin"]=o["gtin"]
     # Escape HTML-significant characters within JSON-LD, including script terminators.
@@ -995,7 +1001,7 @@ def public_product_page(o):
     parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+f'{price//100},{price%100:02d} €'+'</p><p>Versand und Verfügbarkeit beim Händler prüfen. Datenstand: '+escape(o["checked_at"])+'</p>')
     if o.get("gtin"): parts.append('<p>GTIN: '+escape(o["gtin"])+'</p>')
     if commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
-    else: parts.append('<p>Produktvorschau · Kaufvermittlung noch nicht freigeschaltet.</p>')
+    else: parts.append('<p>Unverbindlicher Händlerpreis laut zugelassenem Datenfeed. AC GlobalShop verkauft dieses Produkt nicht; Kaufvermittlung ist nicht freigeschaltet.</p>')
     related=[p for p in approved_offers() if p["category"]==o["category"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
     if related:
