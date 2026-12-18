@@ -545,6 +545,34 @@ def study_page(result=""):
         body+='<form method="post" action="/study"><label>Einladungscode<input name="code" type="password" required maxlength="80" autocomplete="off"></label><label>Welche Produktkategorie interessiert dich am meisten?<select required name="category"><option value="">Bitte auswählen</option>'+options(STUDY_CATEGORIES)+'</select></label><label>Würdest du ein unabhängiges Preisvergleichsportal ausprobieren?<select required name="intent"><option value="">Bitte auswählen</option>'+options(STUDY_INTENT)+'</select></label><label>Typisches Budget für einen Einkauf<select required name="budget"><option value="">Bitte auswählen</option>'+options(STUDY_BUDGET)+'</select></label><p class="muted">Bitte nur einmal teilnehmen. Wir fragen weder Namen noch E-Mail-Adressen ab. Die Auswertung zählt lediglich die ausgewählten Antworten; technische Zugriffsprotokolle des Hostings können unabhängig davon entstehen. Keine zusätzlichen Analyse-Cookies oder Werbepixel.</p><button type="submit">Rückmeldung abgeben</button></form>'
     return (body+'</section></main></body></html>').encode()
 
+def study_info_page():
+    # Public information only; the invite-only survey remains a separate noindex route.
+    page = """<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AC GlobalShop – Konzept für einen Preisvergleich in Deutschland</title>
+<meta name="description" content="AC GlobalShop untersucht, wie Menschen in Deutschland Produkte und Preise online vergleichen. Informationen zur freiwilligen Konzeptstudie – kein Shop, keine Kaufangebote.">
+<meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__">
+<meta property="og:title" content="AC GlobalShop – Konzeptstudie zum Online-Preisvergleich"><meta property="og:description" content="Eine nichtkommerzielle Studie zu den Anforderungen an einen Preisvergleich."><meta property="og:url" content="__SITE__"><meta property="og:type" content="website">
+<meta name="theme-color" content="#183c30">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f1;color:#19382e;font:16px/1.65 system-ui,sans-serif}main,header,footer{max-width:1000px;margin:auto;padding:24px clamp(20px,5vw,56px)}header{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #d6ded4}.brand{font-weight:800;font-size:1.2rem;letter-spacing:-.04em}.status{font-size:.84rem;font-weight:650;color:#406052}h1{font-size:clamp(2.1rem,6vw,4rem);line-height:1.08;letter-spacing:-.045em;margin:0 0 22px;max-width:720px}h2{font-size:1.45rem;line-height:1.25}p{max-width:680px}main{padding-top:clamp(32px,7vw,78px)}.lead{font-size:1.15rem;color:#365648}.notice{background:#e5eddf;border-left:4px solid #437052;padding:14px 18px;margin:26px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:24px 0 42px}.tile{padding:22px;background:white;border:1px solid #dce3d7;border-radius:14px}.tile h2{margin-top:0}.tile p{margin-bottom:0}.study{border-top:1px solid #d6ded4;padding:24px 0}.button{display:inline-block;background:#183c30;color:white;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:650}.button:focus-visible{outline:3px solid #b57923;outline-offset:3px}footer{font-size:.9rem;color:#486355;border-top:1px solid #d6ded4}
+</style></head><body><header><span class="brand">AC GlobalShop</span><span class="status">Konzeptstudie · Deutschland</span></header>
+<main><h1>Wie lässt sich der Online-Preisvergleich verbessern?</h1><p class="lead">AC GlobalShop ist ein Projekt zur Untersuchung eines unabhängigen Preisvergleichsportals. Wir möchten verstehen, welche Informationen Menschen beim Vergleichen von Produkten und Preisen benötigen.</p>
+<p class="notice"><strong>Aktuell reine Konzeptstudie.</strong> Dies ist kein Online-Shop. Es gibt keinen öffentlichen Produktkatalog, keine Kaufangebote, keine Bestellungen, keine Affiliate-Links und keine Zahlungen.</p>
+<div class="grid"><section class="tile"><h2>Produktkategorien</h2><p>Welche Bereiche sind bei der Suche relevant – etwa Elektronik, Haushalt, Werkzeug oder Freizeit?</p></section><section class="tile"><h2>Preisübersicht</h2><p>Welche Angaben helfen bei der Entscheidung, beispielsweise Gesamtpreis, Versandkosten und Verfügbarkeit?</p></section><section class="tile"><h2>Vergleichbarkeit</h2><p>Welche Kriterien sind wichtig, damit Angebote verschiedener Händler verständlich verglichen werden können?</p></section></div>
+<section class="study"><h2>Zur freiwilligen Befragung</h2><p>Die Befragung ist separat und nur mit einem Einladungscode zugänglich. Die Teilnahme ist freiwillig. Es werden keine Namen oder E-Mail-Adressen abgefragt.</p><a class="button" href="/study" rel="nofollow">Zur Befragung mit Einladungscode</a></section></main>
+<footer>AC GlobalShop · Nichtkommerzielle Konzeptstudie. Keine Kaufangebote.</footer></body></html>"""
+    verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
+    if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification):
+        page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
+    return page.replace("__SITE__",PUBLIC_URL).encode()
+
+def study_info_sitemap():
+    from xml.etree.ElementTree import Element, SubElement, tostring
+    root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9"})
+    SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL
+    return tostring(root,encoding="utf-8",xml_declaration=True)
+
 def study_response(form):
     if not study_open(): return False
     expected=os.getenv("AC_STUDY_CODE","")
@@ -1001,8 +1029,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,video,"video/mp4",{"Cache-Control":"public, max-age=3600"})
         if study_mode():
             if path=="/study": return self.send_body(200,study_page(),"text/html; charset=utf-8")
-            if path=="/": return self.send_body(200,study_page(),"text/html; charset=utf-8")
-            if path=="/sitemap.xml" or re.fullmatch(r"/product/[a-f0-9]{24}",path): return self.send_body(503,b"Public catalog temporarily paused for concept research",extra={"Retry-After":"86400"})
+            if path=="/": return self.send_body(200,study_info_page(),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow"})
+            if path=="/sitemap.xml": return self.send_body(200,study_info_sitemap(),"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow"})
+            if re.fullmatch(r"/product/[a-f0-9]{24}",path): return self.send_body(503,b"Public catalog temporarily paused for concept research",extra={"Retry-After":"86400"})
         if path == "/robots.txt":
             robots = f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_URL}sitemap.xml\n"
             return self.send_body(200, robots.encode(), "text/plain; charset=utf-8")
