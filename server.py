@@ -1,4 +1,5 @@
 import os, hmac, hashlib, time, secrets
+import kaufhilfe
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -930,6 +931,7 @@ def study_catalog_landing():
     page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN · VORSCHAU</div><h1>Entdecken.<br>Vergleichen.<br>Auswählen.</h1><p>Produkte und Preisinformationen aus zugelassenen Händlerdaten erkunden. Keine Kaufvermittlung.</p><a class="hero-cta" href="#produkte">Produkte entdecken <span aria-hidden="true">→</span></a></div><div class="hero-visual">'+hero+'</div></section>'
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Produktvorschau</strong><span>Keine Bestellungen</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Datenstand beachten</span></div></div>'
     page+='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div><a href="#produkte" data-department="all">Alle ansehen →</a></div><div class="department-grid">'+''.join(tiles)+'</div></section>'
+    page+=kaufhilfe.nav()
     page+=public_catalog()
     page+='<section class="utility-zone"><h2>Freiwillige Konzeptstudie</h2><p>Die Befragung bleibt separat und ist nur mit Einladungscode zugänglich.</p><a class="hero-cta" href="/study" rel="nofollow">Zur Befragung →</a></section>'
     page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Produktbilder stammen aus zugelassenen Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
@@ -941,6 +943,9 @@ def public_sitemap():
     from xml.etree.ElementTree import Element, SubElement, tostring
     root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9","xmlns:image":"http://www.google.com/schemas/sitemap-image/1.1"})
     SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL
+    guides=list(kaufhilfe.GUIDES) if study_mode() else []
+    for guide in guides:
+        SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL+guide
     paths=set()
     for o in approved_offers():
         path=product_path(o)
@@ -952,7 +957,7 @@ def public_sitemap():
         # Do not publish an invented lastmod.
         for picture in image_list(o):
             SubElement(SubElement(node,"image:image"),"image:loc").text=picture
-    print("public_sitemap "+json.dumps({"product_urls":len(paths),"total_urls":len(paths)+1}),flush=True)
+    print("public_sitemap "+json.dumps({"product_urls":len(paths),"total_urls":len(paths)+1+len(guides)}),flush=True)
     return tostring(root,encoding="utf-8",xml_declaration=True)
 
 def product_search_metadata(o):
@@ -1046,7 +1051,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type",typ)
         self.send_header("Content-Length",str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if self.command!="HEAD": self.wfile.write(body)
     def login_page(self,failed=False):
         body=LOGIN.replace("<form",'<p style="color:#a52626">بيانات الدخول غير صحيحة. حاول مجدداً.</p><form',1) if failed else LOGIN
         return self.send_body(200,body.encode(),"text/html; charset=utf-8")
@@ -1057,8 +1062,24 @@ class Handler(BaseHTTPRequestHandler):
             expiry=int(value.split(".",1)[0])
             return int(time.time())<expiry<=int(time.time())+43200 and hmac.compare_digest(mac,signature(value,password))
         except (KeyError,ValueError,TypeError): return False
+    def do_HEAD(self):
+        if urlsplit(self.path).path in {"/ratgeber/"+slug+".jpg" for slug in kaufhilfe.GUIDES}:
+            return self.do_GET()
+        self.send_error(501)
+
+    def log_request(self,code="-",size="-"):
+        # Omit query strings, client addresses and paths on the campaign journey.
+        path=getattr(self,"path","").split("?",1)[0]
+        if path.startswith("/product/") or path[1:] in kaufhilfe.GUIDES:
+            return
+        super().log_request(code,size)
+
     def do_GET(self):
         path=urlsplit(self.path).path
+        if path in {"/ratgeber/"+slug+".jpg" for slug in kaufhilfe.GUIDES}:
+            try: poster=(Path(__file__).parent/path[1:]).read_bytes()
+            except OSError: return self.send_body(404,b"Not found")
+            return self.send_body(200,poster,"image/jpeg",{"Cache-Control":"public, max-age=3600"})
         if path in APP_ASSETS: return self.send_body(200,*APP_ASSETS[path])
         if path=="/health": return self.send_body(200,b"ok")
         if path=="/"+INDEXNOW_KEY+".txt": return self.send_body(200,INDEXNOW_KEY.encode(),"text/plain; charset=utf-8")
@@ -1069,6 +1090,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,video,"video/mp4",{"Cache-Control":"public, max-age=3600"})
         if study_mode():
             if path=="/study": return self.send_body(200,study_page(),"text/html; charset=utf-8")
+            if path[1:] in kaufhilfe.GUIDES:
+                slug=path[1:]
+                tagged=kaufhilfe.tagged(urlsplit(self.path).query,slug)
+                pending=os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=2)
+                page=kaufhilfe.render(slug,approved_offers(),product_path,editorial_picture,PUBLIC_URL,tagged,pending)
+                if self.headers.get("X-AC-Refresh")!="catalog":
+                    kaufhilfe.event(slug,"guide",tagged)
+                return self.send_body(200,page,"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
             # Explicitly authorized public read-only catalogue; commercial_ready() remains false.
             if path=="/":
                 pending=os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8)
@@ -1106,7 +1135,13 @@ class Handler(BaseHTTPRequestHandler):
             if offer is None:
                 if sync_status().get("networks",{}).get("awin",{}).get("state")=="error":
                     return self.send_body(503,b"Catalog temporarily unavailable",extra={"Retry-After":"300"})
+                if study_mode():
+                    return self.send_body(404,kaufhilfe.gone(),"text/html; charset=utf-8",{"X-Robots-Tag":"noindex, follow"})
                 return self.send_body(404,b"Product unavailable")
+            if study_mode():
+                query=urlsplit(self.path).query
+                via=parse_qs(query).get("via",[""])[0] if len(query)<1024 else ""
+                kaufhilfe.event(via.removesuffix("-tt"),"detail",via.endswith("-tt"))
             return self.send_body(200,public_product_page(offer),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
