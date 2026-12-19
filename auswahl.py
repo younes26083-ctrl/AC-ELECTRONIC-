@@ -20,6 +20,28 @@ ITEMS = [
 ]
 BY_ID = {x["slug"]: x for x in ITEMS}
 
+BENCHMARKS = {
+    "garmin-fenix-8-pro-47": (80475, "https://www.preisgenau.de/5373793438-product"),
+    "garmin-fenix-8-pro-51": (84148, "https://www.quandu.de/produkt/garmin-smartwatch-fenix-8-pro-51-mm-amoled-010-03199-40-grau-0753759362430"),
+    "garmin-venu-x1": (45900, "https://www.preisgenau.de/5305827926-product"),
+    "garmin-fenix-9-pro-47": (115580, "https://www.idealo.de/preisvergleich/OffersOfProduct/213579954_-fenix-9-pro-47mm-titan-mit-leder-armband-walnuss-lte-garmin.html"),
+    "sector-s03-pro-light": (9900, "https://www.idealo.de/preisvergleich/OffersOfProduct/214364664_-s-03-pro-light-smartwatch-schwarz-bluetooth-r3251171003-sector.html"),
+    "soundcore-q20i": (2999, "https://www.idealo.de/preisvergleich/OffersOfProduct/203978281_-q20i-soundcore.html"),
+    "soundcore-p30i": (2799, "https://www.idealo.de/preisvergleich/OffersOfProduct/204577932_-p30i-black-soundcore.html"),
+    "soundcore-liberty-5": (6500, "https://www33.guenstiger.de/Produkt/Soundcore/Liberty_5_2.html"),
+    "soundcore-space-one-pro": (12255, "https://www.idealo.de/preisvergleich/OffersOfProduct/205528087_-space-one-pro-soundcore.html"),
+}
+
+def benchmark(x,detail=False):
+    if x["slug"] not in BENCHMARKS: return ""
+    price,url=BENCHMARKS[x["slug"]]
+    site=escape(urlsplit(url).hostname.removeprefix("www.").removeprefix("www33."))
+    if not detail:
+        return f'<small style="border-top:1px solid #dce5ec;padding-top:8px">Auch gesehen · {money(price)} inkl. Versand über {site}</small>'
+    return (f'<div class="acpanel" style="margin-top:15px"><small>Weiterer Gesamtpreis in Deutschland · 19.12.2026</small>'
+            f'<strong>{money(price)} inkl. Versand</strong> · {site}'
+            '<small>Preisbeispiel aus einem Preisvergleich. Prüfe vor dem Vergleich Variante, Lieferumfang und Versandbedingungen.</small></div>')
+
 GROUPS = {
     "uhren": ("Smartwatches", "47 oder 51 Millimeter?", "Vergleiche Gehäuse und Akkulaufzeit. Bei der fēnix 8 Pro stehen für die beiden Größen im GPS-Modus bis zu 44 bzw. 78 Stunden in den Datenblättern. Beide Angaben gelten ohne dauerhaft aktives Display."),
     "audio": ("Kopfhörer", "In-Ear oder Over-Ear?", "Für die Fahrt zur Arbeit zählt die Laufzeit mit aktiver Geräuschunterdrückung (ANC). Bei In-Ears ist die Zeit mit dem Ladecase eine Summe über mehrere Ladezyklen. Sie ist länger als die Zeit am Stück."),
@@ -28,7 +50,7 @@ GROUPS = {
     "gutschein": ("Gutscheinrechner", "Wie viel bleibt zu zahlen?", "Probiere einen Warenwert und den Betrag deines Gutscheins aus. Die Rechnung setzt voraus, dass der Gutschein für den Artikel gilt und der Versand separat bezahlt wird. Hier werden keine Gutscheine ausgegeben.")
 }
 
-DATES = 'Preisbeispiele vom 19.12.2026 ohne eventuelle Versandkosten. Preise und Verfügbarkeit können sich ändern. Nur zum Vergleich, kein Verkauf.'
+DATES = 'Preisbeispiele vom 19.12.2026. Versand kommt hinzu, sofern er nicht ausdrücklich enthalten ist. Preise und Verfügbarkeit können sich ändern. Nur zum Vergleich, kein Verkauf.'
 SHORT = {"uhren":"Smartwatch", "audio":"Kopfhörer", "zeit":"Erlebnis für zwei"}
 def money(cents):
     return f"{cents//100:,}".replace(",", ".")+f",{cents%100:02d} €"
@@ -81,9 +103,10 @@ def card(x,via=""):
     title=escape(x["name"])
     ref='/vergleich/'+x["slug"]+('?via='+via if via else '')
     label=escape(x["tag"])
+    extra="" if via.startswith(("geschenke","gutschein")) else benchmark(x)
     return (f'<a href="{ref}" data-cost="{x["cents"]}" data-group="{label}" data-kind="{x["kind"]}">'
             f'<small>{SHORT[x["kind"]]} · {label}</small><strong>{title}</strong><span>{escape(x["focus"])}</span>'
-            f'<b>{money(x["cents"])} <i>Details →</i></b><small>{source(x)} · {escape(x["code"])}</small></a>')
+            f'<b>{money(x["cents"])} <i>Details →</i></b><small>{source(x)} · {escape(x["code"])}</small>{extra}</a>')
 
 def search_results():
     return ("""<div class="acx" id="acx-suche" hidden><h2>Passende Vergleichsbeispiele</h2><small class="acnote">"""+DATES+
@@ -156,7 +179,7 @@ def guide(key,base,tagged=False):
         body+='<small class="acnote">Ein möglicher Restwert wird hier nicht ausgezahlt. Mindestbestellwert, Teilbeträge und Ausschlüsse hängen vom Anbieter ab. Die folgenden Beispiele sind unabhängig vom Rechner.</small>'
         body+='<h2>Preisbeispiele zum Ausprobieren</h2>'
     if key=="geschenke":
-        body+='<small>Die Auswahl zeigt nur Beispiele innerhalb deines Budgets. Bei null Treffern kannst du das Budget ändern.</small>'
+        body+='<small>Der Rechner nutzt den jeweiligen Artikelpreis plus deine Nebenkosten. Weitere Gesamtpreise auf den Detailseiten bleiben dabei außen vor.</small>'
     body+='<small class="acnote">'+DATES+'</small><div class="acgrid">'+''.join(card(x,via) for x in rows)+'</div>'+SCRIPT
     return layout(key,key,label+" – "+q,desc,body,base)
 
@@ -167,7 +190,7 @@ def detail(slug,base,origin=""):
     others=[y for y in ITEMS if y["kind"]==k and y!=x]
     name=escape(x["name"])
     body=(f'<article class="acitem"><div class="kicker">{SHORT[k]} · {escape(x["tag"])}</div><h1>{name}</h1>'
-          f'<div class="acprice">{money(x["cents"])}</div><small>{DATES}</small><h2>{escape(x["focus"])}</h2><p>{escape(x["note"])}</p>'
+          f'<small>Artikelpreis · {source(x)}</small><div class="acprice">{money(x["cents"])}</div><small>{DATES}</small>{benchmark(x,True)}<h2>{escape(x["focus"])}</h2><p>{escape(x["note"])}</p>'
           f'<small>Quelle der Preis- und Produktangaben · {source(x)} · Referenz {escape(x["code"])} · 19.12.2026</small>'
           f'<nav class="acnav"><a href="/{back}">← {GROUPS[back][0]}</a></nav></article><h2>Weitere {GROUPS[k][0] if k!="zeit" else "Erlebnisse"}</h2>')
     body+='<div class="acgrid">'+''.join(card(y) for y in others)+'</div>'

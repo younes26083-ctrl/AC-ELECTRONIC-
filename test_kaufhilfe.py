@@ -48,6 +48,12 @@ class TestGuides(unittest.TestCase):
                         self.assertIn('rel="canonical" href="'+server.PUBLIC_URL+route+'"',h)
                         self.assertNotIn('secret',h)
                         self.assertNotIn(item['src'],h)
+                        if item["kind"]!="zeit":
+                            amount,ref=auswahl.BENCHMARKS[item["slug"]]
+                            self.assertIn(auswahl.money(amount)+" inkl. Versand",h)
+                            self.assertNotIn(ref,h)
+                            self.assertLessEqual(amount,item["cents"])
+                        else: self.assertNotIn("Weiterer Gesamtpreis",h)
                         self.assertNotIn('href="https://www.awin',h)
                         self.assertNotIn('secret',str(output.call_args_list))
                         output.assert_any_call('editorial_item '+item['slug']+' tiktok',flush=True)
