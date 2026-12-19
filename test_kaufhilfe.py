@@ -10,7 +10,7 @@ import server
 class TestGuides(unittest.TestCase):
     def test_preview(self):
         o=offer(title="Black trousers <test>", image_url='https://cdn.example.com/item.jpg')
-        with patch.dict(os.environ,env([o],AC_STUDY_MODE="yes"),clear=True),server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler) as httpd:
+        with patch.dict(os.environ,env([o],AC_STUDY_MODE="yes"),clear=True), patch.object(server,"sync_status",return_value={"networks":{"awin":{"state":"ok"}}}),server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler) as httpd:
             threading.Thread(target=httpd.serve_forever,daemon=True).start()
             c=http.client.HTTPConnection(*httpd.server_address,timeout=4)
             def get(path,code=200):
