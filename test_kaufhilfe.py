@@ -4,6 +4,7 @@ import threading
 import unittest
 from unittest.mock import patch
 import kaufhilfe as guides
+import auswahl
 from test_server import env, offer
 import server
 
@@ -20,6 +21,39 @@ class TestGuides(unittest.TestCase):
                 return r.read()
             try:
                 self.assertIn(b'href="/hose"',get('/'))
+                root=get('/')
+                xml=get('/sitemap.xml')
+                self.assertIn(b'id="acx-suche"',root)
+                self.assertIn(b'id="vergleich"',root)
+                for slug in auswahl.GROUPS:
+                    self.assertIn(('href="/'+slug+'"').encode(),root)
+                    self.assertIn((server.PUBLIC_URL+slug).encode(),xml)
+                    self.assertTrue(get('/ratgeber/'+slug+'.jpg').startswith(b'\xff\xd8'))
+                    with patch("builtins.print") as output:
+                        h=get('/'+slug+'?utm_source=tiktok&utm_medium=organic&utm_campaign=vergleich_de&utm_content='+slug+'&private=secret').decode()
+                        self.assertIn('<output',h)
+                        self.assertIn('?via='+slug+'-tt',h)
+                        self.assertNotIn('secret',h)
+                        output.assert_any_call('guide_event '+slug+' guide tiktok',flush=True)
+                        self.assertNotIn('secret',str(output.call_args_list))
+                for item in auswahl.ITEMS:
+                    route="vergleich/"+item["slug"]
+                    self.assertIn(route.encode(),root)
+                    self.assertIn((server.PUBLIC_URL+route).encode(),xml)
+                    with patch("builtins.print") as output:
+                        h=get('/'+route+'?via='+item['kind']+'-tt&private=secret').decode()
+                        self.assertIn(item['name'],h)
+                        self.assertIn(auswahl.money(item['cents']),h)
+                        self.assertIn('19.12.2026',h)
+                        self.assertIn('rel="canonical" href="'+server.PUBLIC_URL+route+'"',h)
+                        self.assertNotIn('secret',h)
+                        self.assertNotIn(item['src'],h)
+                        self.assertNotIn('href="https://www.awin',h)
+                        self.assertNotIn('secret',str(output.call_args_list))
+                        output.assert_any_call('editorial_item '+item['slug']+' tiktok',flush=True)
+                        output.assert_any_call('guide_event '+item['kind']+' detail tiktok',flush=True)
+                self.assertNotIn(b'secret',get('/vergleich/soundcore-p30i?via=secret-tt'))
+                get('/vergleich/keine-auswahl',404)
                 for slug in guides.GUIDES:
                     self.assertIn((server.PUBLIC_URL+slug).encode(), get('/sitemap.xml'))
                     self.assertIn(b'<output',get('/'+slug))

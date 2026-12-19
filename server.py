@@ -1,5 +1,6 @@
 import os, hmac, hashlib, time, secrets
 import kaufhilfe
+import auswahl
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -94,6 +95,7 @@ def awin_feed_config():
     fid=re.search(r"/fid/([0-9]+)(?:/|$)",u.path)
     mid=re.search(r"/mid/([0-9]+)(?:/|$)",u.path)
     if mode=="download" and not (fid or mid): raise ValueError("feed identifier required")
+    joined=set(); joined_de=set()
     directory_rows=0; active_de=set(); selected_merchant_rows=0; active_legacy_de=set(); statuses={}; regions={}; auto=awin_merchant()=="auto"
     for row in reader:
         v={str(k).strip().lower():str(val or "").strip() for k,val in row.items()}
@@ -105,6 +107,9 @@ def awin_feed_config():
         statuses[status_label]=statuses.get(status_label,0)+1
         regions[region_label]=regions.get(region_label,0)+1
         mid_value=v.get("advertiser id","")
+        if mid_value.isdigit() and status in ("active","joined"):
+            joined.add(mid_value)
+            if region=="DE": joined_de.add(mid_value)
         if mid_value==awin_merchant(): selected_merchant_rows+=1
         if mid_value.isdigit() and v.get("primary region","").upper()=="DE" and v.get("membership status","").lower()=="active":
             active_de.add(mid_value)
@@ -139,6 +144,7 @@ def awin_feed_config():
             selected.append(candidate)
             break
     if auto:
+        print("partner_overview "+json.dumps({"directory_rows":directory_rows,"joined":len(joined),"joined_de":len(joined_de),"programs":{mid:mid in joined for mid in ("15039","30691","11717")}}),flush=True)
         now=datetime.now(timezone.utc)
         def feed_priority(f):
             dt=catalog_timestamp(f.get("last_imported"))
@@ -158,6 +164,7 @@ def awin_feed_config():
                 if len(unique)>=FEED_LIMIT: break
         selected=unique
         selected.sort(key=lambda f: (not bool(catalog_timestamp(f.get("last_imported")) and now-timedelta(hours=24)<=catalog_timestamp(f.get("last_imported"))<=now+timedelta(minutes=5)), f["region"] not in ("DE","AT","FR","NL","BE","ES","IT","IE","PT","FI")))
+        selected.sort(key=lambda f: 0 if f["membership"] in ("active","joined") and f["region"]=="DE" else 1)
     if not selected:
         print("affiliate_directory "+json.dumps({"rows":directory_rows,"recognized_columns":sum(1 for x in ("advertiser id","primary region","membership status","datafeed format","url") if x in [str(k).strip().lower() for k in (reader.fieldnames or [])]),"selected_merchant_rows":selected_merchant_rows,"active_de_ids":sorted(active_de)[:30],"active_legacy_de_ids":sorted(active_legacy_de)[:30],"statuses":statuses,"regions":regions}),flush=True)
         raise NoApprovedFeed("no verified active German legacy feed")
@@ -914,7 +921,8 @@ def study_catalog_landing():
     from html import escape
     offers=approved_offers()[:CATALOG_LIMIT]
     if not offers:
-        return study_info_page()
+        return (study_info_page().replace(b'</main>',auswahl.home().encode()+b'</main>',1)
+                .replace('Kein öffentlicher Produktkatalog, keine'.encode(), b'Preisbeispiele zum Vergleich. Keine'))
     cats={}
     for o in offers:
         cats.setdefault(o.get("category","other"),[]).append(o)
@@ -930,9 +938,10 @@ def study_catalog_landing():
     page+='<aside class="editorial-note"><strong>Unverbindliche Produktvorschau · Nichtkommerzielle Konzeptstudie.</strong> Produktinformationen und Preise dienen ausschließlich der Ansicht und dem Vergleich. Keine Kaufangebote durch AC GlobalShop, Bestellungen, Händlerweiterleitungen, Affiliate-Links oder Zahlungen.</aside>'
     page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN · VORSCHAU</div><h1>Entdecken.<br>Vergleichen.<br>Auswählen.</h1><p>Produkte und Preisinformationen aus zugelassenen Händlerdaten erkunden. Keine Kaufvermittlung.</p><a class="hero-cta" href="#produkte">Produkte entdecken <span aria-hidden="true">→</span></a></div><div class="hero-visual">'+hero+'</div></section>'
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Produktvorschau</strong><span>Keine Bestellungen</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Datenstand beachten</span></div></div>'
+    page+=auswahl.home()
     page+='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div><a href="#produkte" data-department="all">Alle ansehen →</a></div><div class="department-grid">'+''.join(tiles)+'</div></section>'
     page+=kaufhilfe.nav()
-    page+=public_catalog()
+    page+=public_catalog().replace('<div class="live-product-grid" id="product-grid">',auswahl.search_results()+'<div class="live-product-grid" id="product-grid">',1)
     page+='<section class="utility-zone"><h2>Freiwillige Konzeptstudie</h2><p>Die Befragung bleibt separat und ist nur mit Einladungscode zugänglich.</p><a class="hero-cta" href="/study" rel="nofollow">Zur Befragung →</a></section>'
     page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Produktbilder stammen aus zugelassenen Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
@@ -943,7 +952,7 @@ def public_sitemap():
     from xml.etree.ElementTree import Element, SubElement, tostring
     root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9","xmlns:image":"http://www.google.com/schemas/sitemap-image/1.1"})
     SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL
-    guides=list(kaufhilfe.GUIDES) if study_mode() else []
+    guides=[*kaufhilfe.GUIDES, *auswahl.GROUPS, *("vergleich/"+k for k in auswahl.BY_ID)] if study_mode() else []
     for guide in guides:
         SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL+guide
     paths=set()
@@ -1063,20 +1072,20 @@ class Handler(BaseHTTPRequestHandler):
             return int(time.time())<expiry<=int(time.time())+43200 and hmac.compare_digest(mac,signature(value,password))
         except (KeyError,ValueError,TypeError): return False
     def do_HEAD(self):
-        if urlsplit(self.path).path in {"/ratgeber/"+slug+".jpg" for slug in kaufhilfe.GUIDES}:
+        if urlsplit(self.path).path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS)}:
             return self.do_GET()
         self.send_error(501)
 
     def log_request(self,code="-",size="-"):
         # Omit query strings, client addresses and paths on the campaign journey.
         path=getattr(self,"path","").split("?",1)[0]
-        if path.startswith("/product/") or path[1:] in kaufhilfe.GUIDES:
+        if path.startswith(("/product/","/vergleich/")) or path[1:] in (*kaufhilfe.GUIDES,*auswahl.GROUPS):
             return
         super().log_request(code,size)
 
     def do_GET(self):
         path=urlsplit(self.path).path
-        if path in {"/ratgeber/"+slug+".jpg" for slug in kaufhilfe.GUIDES}:
+        if path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS)}:
             try: poster=(Path(__file__).parent/path[1:]).read_bytes()
             except OSError: return self.send_body(404,b"Not found")
             return self.send_body(200,poster,"image/jpeg",{"Cache-Control":"public, max-age=3600"})
@@ -1090,6 +1099,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,video,"video/mp4",{"Cache-Control":"public, max-age=3600"})
         if study_mode():
             if path=="/study": return self.send_body(200,study_page(),"text/html; charset=utf-8")
+            if path[1:] in auswahl.GROUPS:
+                slug=path[1:]
+                tagged=kaufhilfe.tagged(urlsplit(self.path).query,slug)
+                kaufhilfe.event(slug,"guide",tagged)
+                return self.send_body(200,auswahl.guide(slug,PUBLIC_URL,tagged),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
+            if path.startswith("/vergleich/"):
+                key=path.removeprefix("/vergleich/")
+                if key not in auswahl.BY_ID:
+                    return self.send_body(404,kaufhilfe.gone(),"text/html; charset=utf-8",{"X-Robots-Tag":"noindex, follow"})
+                query=urlsplit(self.path).query
+                via=parse_qs(query).get("via",[""])[0] if len(query)<1024 else ""
+                origin=via.removesuffix("-tt")
+                if origin not in auswahl.GROUPS: origin=""
+                marked=bool(origin and via.endswith("-tt"))
+                if origin: kaufhilfe.event(origin,"detail",marked)
+                print("editorial_item "+key+(" tiktok" if marked else " other"),flush=True)
+                return self.send_body(200,auswahl.detail(key,PUBLIC_URL,origin),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
             if path[1:] in kaufhilfe.GUIDES:
                 slug=path[1:]
                 tagged=kaufhilfe.tagged(urlsplit(self.path).query,slug)

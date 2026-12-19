@@ -1,5 +1,6 @@
 """German shopping guides. All numbers entered into the tools stay in the browser."""
 import re
+import auswahl
 from html import escape
 from urllib.parse import parse_qs
 
@@ -48,7 +49,7 @@ def tagged(query, slug):
         ("utm_campaign","vergleich_de"), ("utm_content",slug)))
 
 def event(slug,step,from_tiktok):
-    if slug in GUIDES and step in ("guide","detail"):
+    if (slug in GUIDES or slug in auswahl.GROUPS) and step in ("guide","detail"):
         # Never record user input, arbitrary query parameters or device identifiers.
         channel="tiktok" if from_tiktok else "other"
         print(f"guide_event {slug} {step} {channel}", flush=True)
