@@ -119,6 +119,7 @@ def awin_feed_config():
         # The authenticated feed list contains joined and pre-join promotable feeds.
         # Only explicitly active or documented pre-join statuses are eligible; blocked/unknown statuses never qualify.
         if auto:
+            if commercial_ready() and status not in ("active","joined"): continue
             if status not in ("active","joined","notjoined","not joined","soft","soft membership","auto-join","autojoin"): continue
             if region_label=="other": continue
             vertical=v.get("vertical","").lower()
@@ -163,7 +164,14 @@ def awin_feed_config():
                 unique.append(groups[category].pop(0))
                 if not groups[category]: del groups[category]
                 if len(unique)>=FEED_LIMIT: break
-        selected=unique
+        # Keep fresh German feeds discoverable even if a vertical filled the shortlist.
+        german = [f for f in selected if f["region"]=="DE" and not feed_priority(f)[0]]
+        present = {f["merchant_id"] for f in unique}
+        for f in german:
+            if f["merchant_id"] not in present:
+                unique.insert(0, f)
+                present.add(f["merchant_id"])
+        selected=unique[:FEED_LIMIT]
         selected.sort(key=lambda f: (not bool(catalog_timestamp(f.get("last_imported")) and now-timedelta(hours=24)<=catalog_timestamp(f.get("last_imported"))<=now+timedelta(minutes=5)), f["region"] not in ("DE","AT","FR","NL","BE","ES","IT","IE","PT","FI")))
         selected.sort(key=lambda f: 0 if f["membership"] in ("active","joined") and f["region"]=="DE" else 1)
     if not selected:
@@ -279,14 +287,51 @@ def product_path(o):
     return "/product/"+hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
+SYNC_SECONDS = 900
+_last_directory = None
+_last_full_scan = 0.0
+
+def demand_priority():
+    from owner_dashboard import _RESEARCH
+    rules = {}
+    for _,_,term,freq,_ in _RESEARCH:
+        words = tuple(re.findall(r"\w+",term.casefold()))
+        if words:
+            rules.setdefault(max(words,key=len),[]).append((words, freq))
+    if not rules:
+        return lambda title: 0
+    anchors = re.compile("|".join(map(re.escape,sorted(rules,key=len,reverse=True))))
+    def rank(title):
+        title = title.casefold()
+        return max((1+freq for word in set(anchors.findall(title))
+                    for words,freq in rules[word] if all(w in title for w in words)),default=0)
+    return rank
+
 def awin_refresh():
+    global _last_directory, _last_full_scan
     feeds=awin_feed_config()
     if not isinstance(feeds,list) or not 1<=len(feeds)<=(FEED_LIMIT if awin_merchant()=="auto" else 2): raise ValueError("unexpected number of approved feeds")
+    auto = awin_merchant()=="auto"
+    fingerprint = hashlib.sha256(json.dumps(feeds,sort_keys=True).encode()).digest()
+    if (auto and _last_directory==fingerprint and time.monotonic()-_last_full_scan < 3500
+            and all(f.get("last_imported") for f in feeds)):
+        with _sync_lock:
+            if _sync_rows["awin"] and _sync_state["awin"].get("state")=="ok":
+                print("directory_unchanged reusing validated snapshot",flush=True)
+                return list(_sync_rows["awin"])
+    rank = demand_priority()
     rows=[]; wanted=targets(); counts={}; seen=set()
+    extra = 0
+    started = time.monotonic()
     def bump(k): counts[k]=counts.get(k,0)+1
     for feed in feeds:
-        if len(rows)>=CATALOG_LIMIT and awin_merchant()=="auto": break
         if not isinstance(feed,dict) or feed.get("approved") is not True: continue
+        if auto and len(rows)>=CATALOG_LIMIT:
+            if extra>=10 or time.monotonic()-started>120: break
+            if feed.get("region")!="DE": continue
+            stamp=catalog_timestamp(feed.get("last_imported"))
+            if not stamp or stamp < datetime.now(timezone.utc)-timedelta(hours=24): continue
+            extra+=1
         merchant=str(feed.get("merchant_id",""))
         auto=awin_merchant()=="auto"
         feed_accepted=0
@@ -353,6 +398,9 @@ def awin_refresh():
             if auto and identity in seen: continue
             title=verified_text(row.get("product_name")); shop=verified_text(row.get("merchant_name"))
             if not title or not shop: bump("missing_name"); continue
+            priority = rank(title) if auto and feed.get("region")=="DE" else 0
+            if auto and (len(rows)>=CATALOG_LIMIT or feed_accepted>=PER_FEED_LIMIT) and not priority:
+                continue
             corrected = catalog_category(title, shop, category)
             if corrected is None: bump("shipping_service"); continue
             if g not in wanted: category = corrected
@@ -361,9 +409,24 @@ def awin_refresh():
             seen.add(identity)
             rows.append({"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"offer_id":offer_id,"title":title,"shop":shop,"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":"EUR","url":link,"image_url":images[0] if images else "","image_urls":images,"brand":verified_text(row.get("brand_name") or row.get("brand"),100),"checked_at":dt.isoformat()})
             feed_accepted+=1
-            if auto and (len(rows)>=CATALOG_LIMIT or feed_accepted>=PER_FEED_LIMIT): break
+            if auto:
+                rows[-1]["_member"]=feed.get("membership") in ("active","joined")
+                rows[-1]["_rank"]=priority
+                if feed.get("region")!="DE" and (len(rows)>=CATALOG_LIMIT or feed_accepted>=PER_FEED_LIMIT): break
+                if len(rows)>=CATALOG_LIMIT+1500:
+                    rows.sort(key=lambda r:-r["_rank"])
+                    del rows[CATALOG_LIMIT:]
             if not auto and len(rows)>500: raise ValueError("offer snapshot exceeds pilot limit")
         del reader
+    if auto:
+        rows.sort(key=lambda r:-r["_rank"])
+        del rows[CATALOG_LIMIT:]
+        priority_count=sum(bool(row.pop("_rank")) for row in rows)
+        print("demand_search", "extra_de_feeds",extra,"matched_offers",priority_count,flush=True)
+        if not counts.get("feed_download_rejected"):
+            _last_directory, _last_full_scan = fingerprint, time.monotonic()
+        else:
+            _last_directory = None
     distribution={}
     for o in rows: distribution[o["category"]]=distribution.get(o["category"],0)+1
     print("affiliate_import_counts "+json.dumps({"categories":distribution,"feeds":[{"merchant":f["merchant_id"],"region":f.get("region","DE"),"size":f.get("size"),"membership":f.get("membership","active"),"last_imported":(catalog_timestamp(f.get("last_imported")).isoformat() if catalog_timestamp(f.get("last_imported")) else None)} for f in feeds],"counts":counts,"accepted":len(rows),"without_gtin":sum(not o["gtin"] for o in rows),"with_images":sum(bool(o.get("image_url")) for o in rows)}),flush=True)
@@ -375,7 +438,7 @@ _sync_started=None
 _first_sync_complete=threading.Event()
 def sync_status():
     with _sync_lock:
-        return {"mode":"private_preview","interval_minutes":60,"last_cycle":_sync_started,"networks":{k:dict(v) for k,v in _sync_state.items()}}
+        return {"mode":"private_preview","interval_minutes":SYNC_SECONDS//60,"last_cycle":_sync_started,"networks":{k:dict(v) for k,v in _sync_state.items()}}
 def refresh_cycle():
     global _sync_started
     _sync_started=datetime.now(timezone.utc).isoformat()
@@ -427,6 +490,7 @@ def notify_indexnow():
 def sync_worker():
     from owner_dashboard import _RESEARCH
     while True:
+        cycle_start=time.monotonic()
         try: refresh_cycle()
         except Exception as e: print("affiliate_refresh_error "+type(e).__name__,flush=True)
         finally: _first_sync_complete.set()
@@ -442,7 +506,7 @@ def sync_worker():
                 print("owner_research_matches", matched, "of", len(_RESEARCH), "topics in", len(de_titles), "DE offers", flush=True)
             except Exception as error:
                 print("owner_research_error", type(error).__name__, flush=True)
-        time.sleep(3600)
+        time.sleep(max(60,SYNC_SECONDS-(time.monotonic()-cycle_start)))
 
 def approved_offers(query=""):
     # This preview accepts only owner-reviewed, authorized feed snapshots.
@@ -459,8 +523,10 @@ def approved_offers(query=""):
     rows=live_rows if auto else rows+live_rows
     now=datetime.now(timezone.utc)
     found=[]
+    require_member=auto and commercial_ready()
     for o in rows[:CATALOG_LIMIT]:
         if not isinstance(o,dict): continue
+        if require_member and not o.get("_member"): continue
         # Automatic mode uses only live rows returned by the authenticated directory, never manual snapshots.
         if auto and not re.fullmatch(r"[A-Z]{2}",str(o.get("market",""))): continue
         if o.get("network")!="awin" or not valid_product_link(o.get("url",""),str(o.get("merchant_id","")) if auto else None) or o.get("currency")!="EUR" or (not auto and o.get("market")!="DE"): continue
