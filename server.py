@@ -1,6 +1,7 @@
 import os, hmac, hashlib, time, secrets
 import kaufhilfe
 import auswahl
+import europe
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -144,7 +145,7 @@ def awin_feed_config():
             selected.append(candidate)
             break
     if auto:
-        print("partner_overview "+json.dumps({"directory_rows":directory_rows,"joined":len(joined),"joined_de":len(joined_de),"programs":{mid:mid in joined for mid in ("15039","30691","11717")}}),flush=True)
+        print("partner_overview "+json.dumps({"directory_rows":directory_rows,"joined":len(joined),"joined_de":len(joined_de),"programs":{mid:mid in joined for mid in ("15039","30691","11717","68844","107814")}}),flush=True)
         now=datetime.now(timezone.utc)
         def feed_priority(f):
             dt=catalog_timestamp(f.get("last_imported"))
@@ -925,7 +926,7 @@ def study_catalog_landing():
     from html import escape
     offers=approved_offers()[:CATALOG_LIMIT]
     if not offers:
-        return (study_info_page().replace(b'</main>',auswahl.home().encode()+b'</main>',1)
+        return (study_info_page().replace(b'</main>',(europe.home()+auswahl.home()).encode()+b'</main>',1)
                 .replace('Kein öffentlicher Produktkatalog, keine'.encode(), b'Preisbeispiele zum Vergleich. Keine'))
     cats={}
     for o in offers:
@@ -939,6 +940,7 @@ def study_catalog_landing():
         tiles.append('<a href="#produkte" class="department-card" data-department="'+escape(k,quote=True)+'">'+(editorial_picture(sample) if sample else '')+'<span>'+escape(label(k))+'</span><small>'+str(len(items))+' Produkte</small></a>')
     page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – Produktvorschau und Preisvergleich</title><meta name="description" content="AC GlobalShop: unverbindliche Produktvorschau mit Informationen aus zugelassenen Händlerdaten. Konzeptstudie ohne Kaufvermittlung, Bestellungen oder Zahlungen."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:title" content="AC GlobalShop – Produktvorschau"><meta property="og:url" content="__SITE__"><meta name="theme-color" content="#13253c">'+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
     page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>Deutschland · Produktvorschau / Konzeptstudie</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
+    page+=europe.home()
     page+='<aside class="editorial-note"><strong>Unverbindliche Produktvorschau · Nichtkommerzielle Konzeptstudie.</strong> Produktinformationen und Preise dienen ausschließlich der Ansicht und dem Vergleich. Keine Kaufangebote durch AC GlobalShop, Bestellungen, Händlerweiterleitungen, Affiliate-Links oder Zahlungen.</aside>'
     page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN · VORSCHAU</div><h1>Entdecken.<br>Vergleichen.<br>Auswählen.</h1><p>Produkte und Preisinformationen aus zugelassenen Händlerdaten erkunden. Keine Kaufvermittlung.</p><a class="hero-cta" href="#produkte">Produkte entdecken <span aria-hidden="true">→</span></a></div><div class="hero-visual">'+hero+'</div></section>'
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Produktvorschau</strong><span>Keine Bestellungen</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Datenstand beachten</span></div></div>'
@@ -956,7 +958,7 @@ def public_sitemap():
     from xml.etree.ElementTree import Element, SubElement, tostring
     root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9","xmlns:image":"http://www.google.com/schemas/sitemap-image/1.1"})
     SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL
-    guides=[*kaufhilfe.GUIDES, *auswahl.GROUPS, *("vergleich/"+k for k in auswahl.BY_ID)] if study_mode() else []
+    guides=[*europe.LANGS, *kaufhilfe.GUIDES, *auswahl.GROUPS, *("vergleich/"+k for k in auswahl.BY_ID)] if study_mode() else []
     for guide in guides:
         SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL+guide
     paths=set()
@@ -1076,20 +1078,22 @@ class Handler(BaseHTTPRequestHandler):
             return int(time.time())<expiry<=int(time.time())+43200 and hmac.compare_digest(mac,signature(value,password))
         except (KeyError,ValueError,TypeError): return False
     def do_HEAD(self):
-        if urlsplit(self.path).path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS)}:
+        if urlsplit(self.path).path[1:] in europe.LANGS and study_mode():
+            return self.do_GET()
+        if urlsplit(self.path).path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.POSTERS)}:
             return self.do_GET()
         self.send_error(501)
 
     def log_request(self,code="-",size="-"):
         # Omit query strings, client addresses and paths on the campaign journey.
         path=getattr(self,"path","").split("?",1)[0]
-        if path.startswith(("/product/","/vergleich/")) or path[1:] in (*kaufhilfe.GUIDES,*auswahl.GROUPS):
+        if path.startswith(("/product/","/vergleich/")) or path[1:] in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.LANGS,*('ratgeber/'+k+'.jpg' for k in europe.POSTERS)):
             return
         super().log_request(code,size)
 
     def do_GET(self):
         path=urlsplit(self.path).path
-        if path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS)}:
+        if path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.POSTERS)}:
             try: poster=(Path(__file__).parent/path[1:]).read_bytes()
             except OSError: return self.send_body(404,b"Not found")
             return self.send_body(200,poster,"image/jpeg",{"Cache-Control":"public, max-age=3600"})
@@ -1103,6 +1107,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,video,"video/mp4",{"Cache-Control":"public, max-age=3600"})
         if study_mode():
             if path=="/study": return self.send_body(200,study_page(),"text/html; charset=utf-8")
+            if path[1:] in europe.LANGS:
+                lang=path[1:]
+                if self.command=="GET": europe.record(lang,urlsplit(self.path).query)
+                return self.send_body(200,europe.render(lang,PUBLIC_URL),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
             if path[1:] in auswahl.GROUPS:
                 slug=path[1:]
                 tagged=kaufhilfe.tagged(urlsplit(self.path).query,slug)

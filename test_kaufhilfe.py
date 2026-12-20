@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 import kaufhilfe as guides
 import auswahl
+import europe
 from test_server import env, offer
 import server
 
@@ -60,6 +61,22 @@ class TestGuides(unittest.TestCase):
                         output.assert_any_call('guide_event '+item['kind']+' detail tiktok',flush=True)
                 self.assertNotIn(b'secret',get('/vergleich/soundcore-p30i?via=secret-tt'))
                 get('/vergleich/keine-auswahl',404)
+                for lang in europe.LANGS:
+                    self.assertIn(('href="/'+lang+'"').encode(),root)
+                    self.assertIn((server.PUBLIC_URL+lang).encode(),xml)
+                    with patch("builtins.print") as output:
+                        page=get('/'+lang+'?utm_source=tiktok&utm_medium=organic&utm_campaign=europe_26&utm_content='+lang+'&extra=secret').decode()
+                        for part in ('lang="'+lang+'"','rel="canonical" href="'+server.PUBLIC_URL+lang+'"','id="sum"','id="plans"','hreflang="x-default"',europe.I18N[lang]['title']):
+                            self.assertIn(part,page)
+                        self.assertNotIn('secret',page)
+                        self.assertNotIn('secret',str(output.call_args_list))
+                        self.assertNotIn('href="https://simbye',page)
+                        output.assert_any_call('europe_event '+lang+' view tiktok',flush=True)
+                        get('/'+lang+'?utm_source=tiktok')
+                        output.assert_any_call('europe_event '+lang+' view other',flush=True)
+                for k in europe.POSTERS:
+                    self.assertTrue(get('/ratgeber/'+k+'.jpg').startswith(b'\xff\xd8'))
+                self.assertEqual(sum(map(len,europe.PLANS.values())),62)
                 for slug in guides.GUIDES:
                     self.assertIn((server.PUBLIC_URL+slug).encode(), get('/sitemap.xml'))
                     self.assertIn(b'<output',get('/'+slug))
