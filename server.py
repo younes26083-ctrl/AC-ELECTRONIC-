@@ -425,11 +425,23 @@ def notify_indexnow():
     except (OSError,ValueError) as e:
         print("indexnow_submission "+json.dumps({"urls":len(urls),"error_type":type(e).__name__}),flush=True)
 def sync_worker():
+    from owner_dashboard import _RESEARCH
     while True:
         try: refresh_cycle()
         except Exception as e: print("affiliate_refresh_error "+type(e).__name__,flush=True)
         finally: _first_sync_complete.set()
         notify_indexnow()
+        if _RESEARCH:
+            try:
+                de_titles = [o["title"].casefold() for o in approved_offers() if o.get("market") == "DE"]
+                matched = 0
+                for _, _, term, _, _ in _RESEARCH:
+                    words = re.findall(r"\w+", term.casefold())
+                    if words and any(all(word in title for word in words) for title in de_titles):
+                        matched += 1
+                print("owner_research_matches", matched, "of", len(_RESEARCH), "topics in", len(de_titles), "DE offers", flush=True)
+            except Exception as error:
+                print("owner_research_error", type(error).__name__, flush=True)
         time.sleep(3600)
 
 def approved_offers(query=""):
