@@ -61,6 +61,11 @@ def record(lang, query):
         args = {}
     tagged = all(args.get(k)==[v] for k,v in dict(utm_source="tiktok",utm_medium="organic",
                  utm_campaign="europe_26",utm_content=lang).items())
+    if lang == "de" and tagged:
+        # Only count the seven campaign identifiers. Keep raw query strings out of logs.
+        clip = args.get("clip", [])
+        if len(clip) == 1 and clip[0] in ("1","2","3","4","5","6","7"):
+            print("shopping_video de "+clip[0]+" tiktok", flush=True)
     if lang in LANGS:
         print("europe_event "+lang+" view "+("tiktok" if tagged else "other"), flush=True)
 

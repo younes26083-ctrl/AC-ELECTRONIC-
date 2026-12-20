@@ -10,6 +10,20 @@ from test_server import env, offer
 import server
 
 class TestGuides(unittest.TestCase):
+    def test_shopping_video_aggregate(self):
+        src="utm_source=tiktok&utm_medium=organic&utm_campaign=europe_26&utm_content="
+        with patch("builtins.print") as out:
+            for i in range(1,8):
+                europe.record("de",src+"de&clip="+str(i)+"&private=secret")
+                out.assert_any_call("shopping_video de "+str(i)+" tiktok",flush=True)
+            self.assertNotIn("secret",str(out.call_args_list))
+            out.reset_mock()
+            for q in ("clip=1",src+"de&clip=8",src+"de&clip=1&clip=2",src+"de&clip=1%0Asecret",src+"de&clip=01"):
+                europe.record("de",q)
+            europe.record("fr",src+"fr&clip=1")
+            self.assertNotIn("shopping_video",str(out.call_args_list))
+            self.assertNotIn("secret",str(out.call_args_list))
+
     def test_preview(self):
         o=offer(title="Black trousers <test>", image_url='https://cdn.example.com/item.jpg')
         with patch.dict(os.environ,env([o],AC_STUDY_MODE="yes"),clear=True), patch.object(server,"sync_status",return_value={"networks":{"awin":{"state":"ok"}}}),server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler) as httpd:
