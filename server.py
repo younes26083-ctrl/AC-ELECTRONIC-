@@ -1295,6 +1295,87 @@ def marketing_drafts():
             offers.append({"title":o["title"],"caption_de":"Werbung / Affiliate-Link: "+o["title"]+" – Gesamtpreis "+format(total,".2f")+" EUR bei "+o["shop"]+". Stand: "+o["checked_at"]+". Preis und Verfügbarkeit können sich ändern. "+o["url"],"source_checked_at":o["checked_at"]})
     return {"state":"draft_only","publication":"not_connected","launch_copy":general,"offer_drafts":offers}
 
+# The protected group view probes fixed public endpoints. No customer, payment
+# or account identifiers are passed to a store when checking availability.
+_GROUP_ENDPOINTS = (
+    ("AC Digital Solutions", "https://vermillion-biscuit-45e99e.netlify.app/"),
+    ("AC Electronic Shop", "https://www.acelectronic-shop.de/"),
+)
+_group_probe_lock = threading.Lock()
+_group_probe_cache = None
+
+
+def group_store_probes():
+    """Cache both outcomes for five minutes to bound owner-triggered probes."""
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.request import urlopen
+
+    def probe(endpoint):
+        name, url = endpoint
+        try:
+            with urlopen(Request(url, method="HEAD", headers={"User-Agent":"ACGroupHealth/1.0"}), timeout=5) as response:
+                code = response.status
+        except HTTPError as error:
+            code = error.code
+        except (OSError, ValueError):
+            code = None
+        return name, url, code
+
+    global _group_probe_cache
+    with _group_probe_lock:
+        current = time.monotonic()
+        if _group_probe_cache and current - _group_probe_cache[0] < 300:
+            return _group_probe_cache[1:]
+        with ThreadPoolExecutor(max_workers=len(_GROUP_ENDPOINTS)) as pool:
+            rows = tuple(pool.map(probe, _GROUP_ENDPOINTS))
+        checked = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        _group_probe_cache = (time.monotonic(), checked, rows)
+        return checked, rows
+
+
+def group_owner_page():
+    from html import escape
+    from owner_dashboard import berlin_time
+    status = sync_status()["networks"]["awin"]
+    checked, probes = group_store_probes()
+    imported = status.get("count")
+    if status.get("state") != "ok":
+        catalog = "المزامنة الحالية غير مؤكدة"
+    elif type(imported) is int:
+        catalog = f"{imported:,} عرضًا مستوردًا"
+        native = status.get("international_count")
+        if type(native) is int:
+            catalog += f" · {native:,} بعملات غير اليورو"
+    else:
+        catalog = "العدد غير متاح"
+    rows = [("AC GlobalShop", PUBLIC_URL, "لوحة المالك تستجيب", catalog, berlin_time(status.get("updated_at")))]
+    for name, url, code in probes:
+        availability = "تعذّر الاتصال" if code is None else f"HTTP {code}"
+        rows.append((name, url, availability, "بيانات الإدارة غير متاحة", berlin_time(checked)))
+    body = "".join(
+        "<tr><th scope=\"row\"><a rel=\"noreferrer\" href=\"" + escape(url, quote=True) + "\">"
+        + escape(name) + "</a></th><td>" + escape(availability) + "</td><td>"
+        + escape(details) + "</td><td>" + escape(updated) + "</td></tr>"
+        for name, url, availability, details, updated in rows
+    )
+    return ("""<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>إدارة المتاجر | AC GROUP</title>
+<style>
+body{font:16px/1.65 system-ui,sans-serif;background:#f3f6f6;color:#132c36;margin:0}
+main{max-width:980px;margin:36px auto;padding:0 20px}a{color:#065f58}
+section{background:white;border:1px solid #d9e4e5;border-radius:12px;padding:16px;margin:18px 0}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;min-width:610px}
+th,td{text-align:start;padding:12px;border-bottom:1px solid #d9e4e5}
+h1{font-size:clamp(1.45rem,5vw,2.25rem)}h2{font-size:1.1rem}
+</style><main><a href="/owner">العودة إلى لوحة AC GlobalShop</a>
+<h1>إدارة المتاجر · AC GROUP</h1>
+<section class="scroll"><table><thead><tr><th>الموقع</th><th>الاستجابة</th><th>بيانات الكتالوج</th><th>آخر تحقق أو تحديث · برلين</th></tr></thead>
+<tbody>""" + body + """</tbody></table></section>
+<section><h2>المبيعات والعمولات والأرصدة</h2><p>بيانات المعاملات المالية والزيارات والفهرسة الفعلية غير متاحة من الاتصالات الحالية لهذه اللوحة.</p></section>
+</main></html>""").encode()
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_body(self,status,body,typ="text/plain; charset=utf-8",extra=None):
         self.send_response(status)
@@ -1431,14 +1512,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,public_product_page(offer),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
-        if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing","/owner"): return self.send_body(404,b"Not found")
+        if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing","/owner","/owner/group"): return self.send_body(404,b"Not found")
         if not self.authorized(password):
             if path=="/api/offers": return self.send_body(401,b'{"error":"unauthorized"}',"application/json")
             return self.login_page()
+        if path=="/owner/group":
+            return self.send_body(200,group_owner_page(),"text/html; charset=utf-8")
         if path in ("/owner","/login"):
             from owner_dashboard import render
             offers=approved_offers()
-            dashboard=render(sync_status(),offers,marketing_drafts()).replace(b'<nav>',comparison_panel(offers).encode()+b'<nav>',1)
+            dashboard=render(sync_status(),offers,marketing_drafts()).replace(b'<nav>',b'<p><a href="/owner/group">AC GROUP</a></p>'+comparison_panel(offers).encode()+b'<nav>',1)
             return self.send_body(200,dashboard,"text/html; charset=utf-8")
         if path=="/marketing": return self.send_body(200,json.dumps(marketing_drafts(),ensure_ascii=False,indent=2).encode(),"application/json; charset=utf-8")
         if path=="/ops":
