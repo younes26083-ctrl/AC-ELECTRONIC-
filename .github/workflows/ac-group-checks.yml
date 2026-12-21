@@ -1,0 +1,30 @@
+name: AC GlobalShop regression checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server.py'
+      - 'owner_dashboard.py'
+      - 'europe.py'
+      - 'kaufhilfe.py'
+      - 'auswahl.py'
+      - 'test_*.py'
+      - '.github/workflows/ac-group-checks.yml'
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ac-globalshop-regression
+  cancel-in-progress: true
+jobs:
+  storefront:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run bounded storefront tests
+        run: python3 -m unittest test_server test_match test_international -q
