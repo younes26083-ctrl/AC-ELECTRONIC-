@@ -494,6 +494,9 @@ def sync_worker():
         try: refresh_cycle()
         except Exception as e: print("affiliate_refresh_error "+type(e).__name__,flush=True)
         finally: _first_sync_complete.set()
+        # Keep only public URL IDs on local disk; no price, affiliate URL or credential.
+        try: save_sitemap_snapshot()
+        except Exception as e: print("sitemap_snapshot_error "+type(e).__name__,flush=True)
         notify_indexnow()
         if _RESEARCH:
             try:
@@ -1032,7 +1035,44 @@ def study_catalog_landing():
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification): page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
     return page.replace("__SITE__",PUBLIC_URL).encode()
 
-def public_sitemap():
+# The sitemap must never block on the external catalogue's initial download.
+# A bounded last-known-public URL snapshot bridges a cold start. It is replaced
+# only after a successful refresh, and never implies that a product is available.
+_SITEMAP_SNAPSHOT=Path(os.getenv("TMPDIR","/tmp"))/"ac-globalshop-sitemap-ids.txt"
+_SITEMAP_SEED=Path(__file__).with_name("sitemap-seed.txt")
+
+def save_sitemap_snapshot():
+    if not study_mode() or os.getenv("AC_CATALOG_APPROVED")!="yes" or not awin_configured():
+        return
+    state=sync_status().get("networks",{}).get("awin",{}).get("state")
+    if state!="ok": return
+    ids=sorted({product_path(o).rsplit("/",1)[-1] for o in approved_offers()})
+    import tempfile
+    tmp=None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=_SITEMAP_SNAPSHOT.parent,delete=False) as f:
+            tmp=Path(f.name)
+            f.write(datetime.now(timezone.utc).isoformat()+"\n"+"\n".join(ids)+"\n")
+        os.replace(tmp,_SITEMAP_SNAPSHOT)
+    finally:
+        if tmp is not None and tmp.exists(): tmp.unlink()
+
+def startup_sitemap_ids():
+    if not study_mode() or os.getenv("AC_CATALOG_APPROVED")!="yes" or not awin_configured() or _first_sync_complete.is_set():
+        return []
+    for path in (_SITEMAP_SNAPSHOT,_SITEMAP_SEED):
+        try:
+            with path.open(encoding="utf-8") as f: raw=f.read(150001)
+            if len(raw)>150000: continue
+            stamp,*ids=raw.splitlines()
+            dt=datetime.fromisoformat(stamp)
+            now=datetime.now(timezone.utc)
+            if not now-timedelta(hours=24)<=dt<=now+timedelta(minutes=5): continue
+            return sorted({i for i in ids[:CATALOG_LIMIT] if re.fullmatch(r"[a-f0-9]{24}",i)})
+        except (OSError,ValueError,TypeError): continue
+    return []
+
+def public_sitemap(startup_ids=()):
     from xml.etree.ElementTree import Element, SubElement, tostring
     root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9","xmlns:image":"http://www.google.com/schemas/sitemap-image/1.1"})
     SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL
@@ -1050,7 +1090,15 @@ def public_sitemap():
         # Do not publish an invented lastmod.
         for picture in image_list(o):
             SubElement(SubElement(node,"image:image"),"image:loc").text=picture
-    print("public_sitemap "+json.dumps({"product_urls":len(paths),"total_urls":len(paths)+1+len(guides)}),flush=True)
+    # Use the URL-only snapshot only if the current import has no approved rows
+    # yet. No images or price data are reused; the live catalogue remains authoritative.
+    if not paths and not _first_sync_complete.is_set():
+        for product_id in startup_ids:
+            path="/product/"+product_id
+            if path in paths: continue
+            paths.add(path)
+            SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL.rstrip("/")+path
+    print("public_sitemap "+json.dumps({"product_urls":len(paths),"total_urls":len(paths)+1+len(guides),"sync_ready":_first_sync_complete.is_set()}),flush=True)
     return tostring(root,encoding="utf-8",xml_declaration=True)
 
 def product_search_metadata(o):
@@ -1156,6 +1204,8 @@ class Handler(BaseHTTPRequestHandler):
             return int(time.time())<expiry<=int(time.time())+43200 and hmac.compare_digest(mac,signature(value,password))
         except (KeyError,ValueError,TypeError): return False
     def do_HEAD(self):
+        if urlsplit(self.path).path in ("/robots.txt","/sitemap.xml"):
+            return self.do_GET()
         if urlsplit(self.path).path[1:] in europe.LANGS and study_mode():
             return self.do_GET()
         if urlsplit(self.path).path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.POSTERS)}:
@@ -1177,6 +1227,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,poster,"image/jpeg",{"Cache-Control":"public, max-age=3600"})
         if path in APP_ASSETS: return self.send_body(200,*APP_ASSETS[path])
         if path=="/health": return self.send_body(200,b"ok")
+        if path=="/sitemap.xml":
+            ids=startup_sitemap_ids()
+            body=public_sitemap(ids)
+            return self.send_body(200,body,"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow","Cache-Control":"public, max-age=60" if _first_sync_complete.is_set() else "no-store"})
         if path=="/"+INDEXNOW_KEY+".txt": return self.send_body(200,INDEXNOW_KEY.encode(),"text/plain; charset=utf-8")
         media_files={"/media/launch-de.mp4":"launch-video.b64","/media/ad-de.mp4":"ad-de.b64","/media/ad-en.mp4":"ad-en.b64"}
         if path in media_files:
@@ -1220,20 +1274,12 @@ class Handler(BaseHTTPRequestHandler):
                 page=study_catalog_landing()
                 if pending: page=page.replace(b"</head>",b'<meta http-equiv="refresh" content="5"></head>',1)
                 return self.send_body(200,page,"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow"})
-            if path=="/sitemap.xml":
-                if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=50):
-                    return self.send_body(503,b"Catalog synchronizing",extra={"Retry-After":"60"})
-                return self.send_body(200,public_sitemap(),"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow"})
             if re.fullmatch(r"/product/[a-f0-9]{24}",path) and not approved_offers():
                 if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured(): _first_sync_complete.wait(timeout=50)
                 if not approved_offers(): return self.send_body(503,b"Product preview temporarily unavailable",extra={"Retry-After":"300"})
         if path == "/robots.txt":
             robots = f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_URL}sitemap.xml\n"
             return self.send_body(200, robots.encode(), "text/plain; charset=utf-8")
-        if path == "/sitemap.xml":
-            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=50):
-                return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
-            return self.send_body(200,public_sitemap(),"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow"})
         if path == "/":
             # Wait briefly for the shared startup refresh, without another download.
             pending=False

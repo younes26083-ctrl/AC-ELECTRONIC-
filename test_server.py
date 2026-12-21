@@ -377,6 +377,49 @@ class Tests(unittest.TestCase):
             self.assertNotEqual(s.product_path(sample),s.product_path(dict(sample,offer_id="131974:124")))
             s._sync_rows["awin"]=[dict(sample,offer_id="131974:999")]
             self.assertEqual(s.approved_offers(),[])
+    def test_sitemap_cold_start_never_waits_for_feed(self):
+        import http.client, threading, tempfile, xml.etree.ElementTree as ET
+        from pathlib import Path
+        cfg={"AC_STUDY_MODE":"yes","AC_CATALOG_APPROVED":"yes","AC_AWIN_ENABLED":"yes","AC_AWIN_MERCHANT_ID":"auto","AC_AWIN_FEED_URL":"fixture"}
+        with tempfile.TemporaryDirectory() as folder:
+            seed=Path(folder)/"seed.txt"
+            snapshot=Path(folder)/"snapshot.txt"
+            known="a"*24
+            seed.write_text(datetime.now(timezone.utc).isoformat()+"\n"+known+"\n../../owner\n")
+            with patch.dict(os.environ,cfg,clear=True), patch.object(s,"_SITEMAP_SEED",seed), patch.object(s,"_SITEMAP_SNAPSHOT",snapshot), patch.object(s,"_first_sync_complete",threading.Event()), patch.object(s._first_sync_complete,"wait",side_effect=AssertionError("sitemap must never wait")), s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start()
+                conn=http.client.HTTPConnection(*httpd.server_address,timeout=2)
+                try:
+                    conn.request("GET","/sitemap.xml")
+                    response=conn.getresponse(); self.assertEqual(response.status,200)
+                    xml=ET.fromstring(response.read()); urls=[n.text for n in xml.findall("{*}url/{*}loc")]
+                    self.assertIn(s.PUBLIC_URL+"product/"+known,urls)
+                    self.assertNotIn(s.PUBLIC_URL+"owner",urls)
+                    conn.request("HEAD","/sitemap.xml"); head=conn.getresponse()
+                    self.assertEqual(head.status,200); self.assertEqual(head.read(),b"")
+                    # A newly confirmed catalogue is authoritative, not the old seed.
+                    s._first_sync_complete.set()
+                    conn.request("GET","/sitemap.xml"); response=conn.getresponse()
+                    self.assertEqual(response.status,200)
+                    self.assertNotIn(known,response.read().decode())
+                finally:
+                    conn.close(); httpd.shutdown()
+
+    def test_snapshot_expiry_and_authorization(self):
+        import tempfile, threading
+        from pathlib import Path
+        cfg={"AC_STUDY_MODE":"yes","AC_CATALOG_APPROVED":"yes","AC_AWIN_ENABLED":"yes","AC_AWIN_MERCHANT_ID":"auto","AC_AWIN_FEED_URL":"fixture"}
+        with tempfile.TemporaryDirectory() as folder:
+            seed=Path(folder)/"seed.txt"; snap=Path(folder)/"snapshot.txt"
+            seed.write_text((datetime.now(timezone.utc)-timedelta(hours=25)).isoformat()+"\n"+"a"*24+"\n")
+            with patch.dict(os.environ,cfg,clear=True), patch.object(s,"_SITEMAP_SEED",seed), patch.object(s,"_SITEMAP_SNAPSHOT",snap), patch.object(s,"_first_sync_complete",threading.Event()):
+                self.assertEqual(s.startup_sitemap_ids(),[])
+                with patch.object(s,"sync_status",return_value={"networks":{"awin":{"state":"ok"}}}),patch.object(s,"approved_offers",return_value=[offer()]):
+                    s.save_sitemap_snapshot()
+                self.assertEqual(s.startup_sitemap_ids(),[s.product_path(offer()).rsplit("/",1)[-1]])
+                with patch.dict(os.environ,{"AC_CATALOG_APPROVED":"no"}):
+                    self.assertEqual(s.startup_sitemap_ids(),[])
+
     def test_public_product_sitemap_and_metadata(self):
         import xml.etree.ElementTree as ET
         sample=offer(title="Test </script> item",image_url="https://cdn.example.com/photo.jpg",brand="Real brand")
