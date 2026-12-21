@@ -159,11 +159,11 @@ def awin_feed_config():
             if f["merchant_id"] in seen: continue
             seen.add(f["merchant_id"])
             groups.setdefault(classify_category(f.get("vertical","")),[]).append(f)
-        while groups and len(unique)<FEED_LIMIT:
+        while groups and len(unique)<BASE_FEED_LIMIT:
             for category in list(groups):
                 unique.append(groups[category].pop(0))
                 if not groups[category]: del groups[category]
-                if len(unique)>=FEED_LIMIT: break
+                if len(unique)>=BASE_FEED_LIMIT: break
         # Keep fresh German feeds discoverable even if a vertical filled the shortlist.
         german = [f for f in selected if f["region"]=="DE" and not feed_priority(f)[0]]
         present = {f["merchant_id"] for f in unique}
@@ -171,8 +171,17 @@ def awin_feed_config():
             if f["merchant_id"] not in present:
                 unique.insert(0, f)
                 present.add(f["merchant_id"])
-        selected=unique[:FEED_LIMIT]
-        selected.sort(key=lambda f: (not bool(catalog_timestamp(f.get("last_imported")) and now-timedelta(hours=24)<=catalog_timestamp(f.get("last_imported"))<=now+timedelta(minutes=5)), f["region"] not in ("DE","AT","FR","NL","BE","ES","IT","IE","PT","FI")))
+        # Retain the existing diversified shortlist; extend it with fresh EUR-market
+        # merchants rather than spending the whole budget on non-EUR feeds.
+        shortlist=unique[:BASE_FEED_LIMIT]
+        included={f["merchant_id"] for f in shortlist}
+        for f in selected:
+            if len(shortlist)>=FEED_LIMIT: break
+            if f["merchant_id"] in included or f["region"] not in EURO_MARKETS or feed_priority(f)[0]: continue
+            shortlist.append(f)
+            included.add(f["merchant_id"])
+        selected=shortlist
+        selected.sort(key=lambda f: (not bool(catalog_timestamp(f.get("last_imported")) and now-timedelta(hours=24)<=catalog_timestamp(f.get("last_imported"))<=now+timedelta(minutes=5)), f["region"] not in EURO_MARKETS))
         # Active partnerships in all supported markets precede preview-only feeds.
         selected.sort(key=lambda f: (0 if f["membership"] in ("active","joined") and f["region"]=="DE" else 1 if f["membership"] in ("active","joined") else 2))
     if not selected:
@@ -249,9 +258,10 @@ def classify_category(value):
     return "other"
 
 CATALOG_LIMIT=8000
-# Keep the existing 5,000-row pilot as a baseline; additional work is bounded.
-BASE_CATALOG_LIMIT=5000
-FEED_LIMIT=100
+BASE_FEED_LIMIT=100
+FEED_LIMIT=150
+# Only explicit EUR rows enter the current catalogue. Prioritize likely EUR markets.
+EURO_MARKETS=frozenset("AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split())
 PER_FEED_LIMIT=1000
 def feed_product_images(row):
     images=[]
@@ -329,7 +339,8 @@ def awin_refresh():
     def bump(k): counts[k]=counts.get(k,0)+1
     for feed in feeds:
         if not isinstance(feed,dict) or feed.get("approved") is not True: continue
-        if auto and len(rows)>=BASE_CATALOG_LIMIT and time.monotonic()-started>150: break
+        if auto and time.monotonic()-started>150 and rows:
+            bump("cycle_budget_reached"); break
         if auto and len(rows)>=CATALOG_LIMIT:
             if extra>=10 or time.monotonic()-started>120: break
             if feed.get("region")!="DE": continue
@@ -427,7 +438,7 @@ def awin_refresh():
         del rows[CATALOG_LIMIT:]
         priority_count=sum(bool(row.pop("_rank")) for row in rows)
         print("demand_search", "extra_de_feeds",extra,"matched_offers",priority_count,flush=True)
-        if not counts.get("feed_download_rejected"):
+        if not counts.get("feed_download_rejected") and not counts.get("cycle_budget_reached"):
             _last_directory, _last_full_scan = fingerprint, time.monotonic()
         else:
             _last_directory = None
