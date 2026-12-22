@@ -1386,7 +1386,7 @@ def build_product_index():
         for row in catalogue:
             path=product_path(row)
             paths.setdefault(path,row)
-            group=related.setdefault((row["category"],row["currency"]),[])
+            group=related.setdefault((row["category"],row["market"],row["currency"]),[])
             if len(group)<5: group.append(row)
             g=row.get("gtin","")
             if gtin_ok(g): matches.setdefault((g.zfill(14),row["market"],row["currency"]),[]).append(row)
@@ -1409,7 +1409,7 @@ def lookup_product(path):
     if row is None: return bool(paths),None,[],[]
     g=row.get("gtin","")
     matched=matches.get((g.zfill(14),row["market"],row["currency"]),[]) if gtin_ok(g) else []
-    return True,row,related.get((row["category"],row["currency"]),[]),matched
+    return True,row,related.get((row["category"],row["market"],row["currency"]),[]),matched
 
 def catalog_pending(timeout=0):
     if os.getenv("AC_CATALOG_APPROVED")!="yes" or not awin_configured(): return False
@@ -1530,11 +1530,11 @@ def public_product_page(o, catalogue=None, comparable=None):
     if commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
     else: parts.append('<p>Unverbindlicher Händlerpreis laut zugelassenem Datenfeed. AC GlobalShop verkauft dieses Produkt nicht; Kaufvermittlung ist nicht freigeschaltet.</p>')
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
-    related=[p for p in catalogue if p["category"]==o["category"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
+    related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
     parts.append(verified_offer_costs(o,catalogue if comparable is None else comparable))
     if related:
-        parts.append('<h2>Ähnliche Produkte</h2><ul>')
+        parts.append('<h2>Weitere Angebote dieser Kategorie im selben Markt</h2><ul>')
         for p in related: parts.append('<li><a href="'+product_path(p)+'">'+escape(p["title"])+'</a></li>')
         parts.append('</ul>')
     parts.append("""<script>(function(){const main=document.getElementById('main-image'),d=document.getElementById('photo-dialog'),z=document.getElementById('zoom-image');if(!main)return;document.querySelectorAll('[data-photo]').forEach(b=>b.addEventListener('click',()=>{main.src=b.dataset.photo}));document.getElementById('zoom').addEventListener('click',()=>{z.src=main.src;if(d.showModal)d.showModal()});})();</script></main></body></html>""")
