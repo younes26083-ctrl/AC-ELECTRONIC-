@@ -545,7 +545,10 @@ def sync_worker():
         try: refresh_cycle()
         except Exception as e: print("affiliate_refresh_error "+type(e).__name__,flush=True)
         finally: _first_sync_complete.set()
-        # Keep only public URL IDs on local disk; no price, affiliate URL or credential.
+        # Preserve a bounded, private, short-lived copy of the approved feed
+        # rows across Railway sleep. No feed keys or credentials are written.
+        try: save_preview_cache()
+        except Exception as e: print("preview_cache_error "+type(e).__name__,flush=True)
         try: save_sitemap_snapshot()
         except Exception as e: print("sitemap_snapshot_error "+type(e).__name__,flush=True)
         notify_indexnow()
@@ -1298,6 +1301,63 @@ def startup_sitemap_ids():
         except (OSError,ValueError,TypeError): continue
     return []
 
+# This is a private local file, not a public route or a repository asset.
+# It is usable only in the same approved, non-commercial preview configuration.
+_PREVIEW_CACHE=Path(os.getenv("TMPDIR","/tmp"))/"ac-globalshop-preview-cache.json"
+_PREVIEW_CACHE_LIMIT=24_000_000
+_PREVIEW_CACHE_FIELDS=("network","market","merchant_id","gtin","offer_id","title","shop","category","price_cents","shipping_cents","currency","url","image_url","image_urls","brand","checked_at","_member")
+
+def preview_cache_key():
+    if not study_mode() or commercial_ready() or os.getenv("AC_CATALOG_APPROVED")!="yes" or not awin_configured(): return None
+    keys=("AC_AWIN_MERCHANT_ID","AC_AWIN_FEED_URL","Awin Product Feed","AC_AWIN_FEEDS_JSON","AC_TARGET_GTINS_JSON","AC_APPROVED_LINK_HOSTS","AC_PREVIEW_IMAGE_HOSTS","AC_PREVIEW_LEGAL_APPROVED")
+    return hashlib.sha256(json.dumps([os.getenv(k,"") for k in keys],separators=(",",":")).encode()).hexdigest()
+
+def save_preview_cache():
+    key=preview_cache_key()
+    with _sync_lock:
+        state=_sync_state["awin"].get("state")
+        rows=list(_sync_rows["awin"])
+    if not key or not rows:
+        _PREVIEW_CACHE.unlink(missing_ok=True)
+        return
+    if state!="ok": return
+    import tempfile
+    tmp=None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=_PREVIEW_CACHE.parent,delete=False) as f:
+            tmp=Path(f.name)
+            json.dump({"key":key,"saved_at":datetime.now(timezone.utc).isoformat(),"rows":[{k:o[k] for k in _PREVIEW_CACHE_FIELDS if k in o} for o in rows[:CATALOG_LIMIT+INTERNATIONAL_LIMIT]]},f,ensure_ascii=False,separators=(",",":"))
+        if tmp.stat().st_size<=_PREVIEW_CACHE_LIMIT: os.replace(tmp,_PREVIEW_CACHE)
+    finally:
+        if tmp is not None and tmp.exists(): tmp.unlink()
+
+def restore_preview_cache():
+    key=preview_cache_key()
+    if not key: return False
+    try:
+        with _PREVIEW_CACHE.open(encoding="utf-8") as f: raw=f.read(_PREVIEW_CACHE_LIMIT+1)
+        if len(raw)>_PREVIEW_CACHE_LIMIT: return False
+        saved=json.loads(raw); stamp=catalog_timestamp(saved.get("saved_at")); now=datetime.now(timezone.utc)
+        if saved.get("key")!=key or not stamp or not now-timedelta(hours=6)<=stamp<=now+timedelta(minutes=5): return False
+        rows=saved.get("rows",[])
+        if not isinstance(rows,list) or not 0<len(rows)<=CATALOG_LIMIT+INTERNATIONAL_LIMIT: return False
+        # Every row still passes the existing approval, link, market, price,
+        # and individual freshness filters before it is rendered. Never restore
+        # membership as a commercial entitlement; commercial forwarding is off.
+        rows=[dict(o,_member=False) for o in rows if isinstance(o,dict) and (checked:=catalog_timestamp(o.get("checked_at"))) and now-timedelta(hours=24)<=checked<=now+timedelta(minutes=5)]
+        if not rows: return False
+        with _sync_lock:
+            _sync_rows["awin"]=rows
+            _sync_state["awin"]={"state":"cached","count":len(rows),"updated_at":stamp.isoformat()}
+        print("preview_cache_restored",len(rows),flush=True)
+        return True
+    except (OSError,ValueError,TypeError,AttributeError): return False
+
+def catalog_pending(timeout=0):
+    if os.getenv("AC_CATALOG_APPROVED")!="yes" or not awin_configured(): return False
+    if study_mode() and not commercial_ready() and sync_status().get("networks",{}).get("awin",{}).get("state")=="cached": return False
+    return not _first_sync_complete.wait(timeout=timeout)
+
 def public_sitemap(startup_ids=(), include_images=True):
     from xml.etree.ElementTree import Element, SubElement, tostring
     root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9","xmlns:image":"http://www.google.com/schemas/sitemap-image/1.1"})
@@ -1532,7 +1592,7 @@ class Handler(BaseHTTPRequestHandler):
             return int(time.time())<expiry<=int(time.time())+43200 and hmac.compare_digest(mac,signature(value,password))
         except (KeyError,ValueError,TypeError): return False
     def do_HEAD(self):
-        if urlsplit(self.path).path in ("/robots.txt","/sitemap.xml","/sitemap-urls.xml",*PREVIEW_LEGAL_ROUTES):
+        if urlsplit(self.path).path in ("/","/produkte","/international","/robots.txt","/sitemap.xml","/sitemap-urls.xml",*PREVIEW_LEGAL_ROUTES) or re.fullmatch(r"/product/[a-f0-9]{24}",urlsplit(self.path).path):
             return self.do_GET()
         if urlsplit(self.path).path[1:] in europe.LANGS and study_mode():
             return self.do_GET()
@@ -1575,7 +1635,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(query)>1000: return self.send_body(400,b"Invalid query")
             try: params=parse_qs(query,max_num_fields=6)
             except ValueError: return self.send_body(400,b"Invalid query")
-            pending=os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8)
+            pending=catalog_pending(timeout=8)
             body=international_catalog_page(params,pending,full=path=="/produkte")
             return self.send_body(200,body,"text/html; charset=utf-8",{"X-Robots-Tag":"noindex, follow" if query or pending else "index, follow"})
         if path in PREVIEW_LEGAL_ROUTES:
@@ -1617,14 +1677,14 @@ class Handler(BaseHTTPRequestHandler):
             if path[1:] in kaufhilfe.GUIDES:
                 slug=path[1:]
                 tagged=kaufhilfe.tagged(urlsplit(self.path).query,slug)
-                pending=os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=2)
+                pending=catalog_pending(timeout=2)
                 page=kaufhilfe.render(slug,approved_offers(),product_path,editorial_picture,PUBLIC_URL,tagged,pending)
                 if self.headers.get("X-AC-Refresh")!="catalog":
                     kaufhilfe.event(slug,"guide",tagged)
                 return self.send_body(200,page,"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
             # Explicitly authorized public read-only catalogue; commercial_ready() remains false.
             if path=="/":
-                pending=os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8)
+                pending=catalog_pending(timeout=8)
                 page=study_catalog_landing()
                 if pending: page=page.replace(b"</head>",b'<meta http-equiv="refresh" content="5"></head>',1)
                 return self.send_body(200,page,"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow"})
@@ -1642,13 +1702,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200, page, "text/html; charset=utf-8",
                                   {"X-Robots-Tag": "index, follow"})
         if re.fullmatch(r"/product/[a-f0-9]{24}",path):
-            if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=50):
+            if catalog_pending(timeout=8):
                 return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
             catalogue=approved_offers(scope="all")
             if study_mode() and not catalogue:
                 return self.send_body(503,b"Product preview temporarily unavailable",extra={"Retry-After":"300"})
             offer=next((o for o in catalogue if product_path(o)==path),None)
             if offer is None:
+                if not _first_sync_complete.is_set() and os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured():
+                    return self.send_body(503,b"Catalog synchronizing",extra={"Retry-After":"60"})
                 if sync_status().get("networks",{}).get("awin",{}).get("state")=="error":
                     return self.send_body(503,b"Catalog temporarily unavailable",extra={"Retry-After":"300"})
                 if study_mode():
@@ -1712,5 +1774,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.login_page(True)
         return self.send_body(303,b"",extra={"Location":"/owner","Set-Cookie":"acpreview="+token(password)+"; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict"})
 if __name__=="__main__":
+    restore_preview_cache()
     threading.Thread(target=sync_worker,daemon=True,name="affiliate-sync").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8080"))),Handler).serve_forever()
