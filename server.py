@@ -544,7 +544,10 @@ def sync_worker():
         cycle_start=time.monotonic()
         try: refresh_cycle()
         except Exception as e: print("affiliate_refresh_error "+type(e).__name__,flush=True)
-        finally: _first_sync_complete.set()
+        finally:
+            try: build_product_index()
+            except Exception as e: print("preview_index_error "+type(e).__name__,flush=True)
+            _first_sync_complete.set()
         # Preserve a bounded, private, short-lived copy of the approved feed
         # rows across Railway sleep. No feed keys or credentials are written.
         try: save_preview_cache()
@@ -1361,6 +1364,53 @@ def restore_preview_cache():
         return True
     except (OSError,ValueError,TypeError,AttributeError): return False
 
+# Public preview detail lookup keeps only one immutable validated generation.
+# Product requests no longer re-validate thousands of rows on every URL.
+_product_index_lock=threading.Lock()
+_product_index=None
+
+def build_product_index():
+    global _product_index
+    key=preview_cache_key() if awin_merchant()=="auto" else None
+    if not key: return None
+    with _product_index_lock:
+        with _sync_lock: source=_sync_rows["awin"]
+        now=datetime.now(timezone.utc)
+        if _product_index is not None and _product_index[0] is source and _product_index[1]==key and now<_product_index[2]:
+            return _product_index
+        # Release the old normalized rows before creating the replacement.
+        _product_index=None
+        catalogue=approved_offers(scope="all")
+        if not catalogue: return None
+        paths={}; related={}; matches={}; expiry=now+timedelta(minutes=15)
+        for row in catalogue:
+            path=product_path(row)
+            paths.setdefault(path,row)
+            group=related.setdefault((row["category"],row["currency"]),[])
+            if len(group)<5: group.append(row)
+            g=row.get("gtin","")
+            if gtin_ok(g): matches.setdefault((g.zfill(14),row["market"],row["currency"]),[]).append(row)
+            stamp=catalog_timestamp(row.get("checked_at"))
+            if stamp: expiry=min(expiry,stamp+timedelta(hours=24))
+        # A concurrent source refresh/revocation must never publish an old index.
+        with _sync_lock:
+            if _sync_rows["awin"] is not source: return None
+        if preview_cache_key()!=key or datetime.now(timezone.utc)>=expiry: return None
+        _product_index=(source,key,expiry,paths,related,matches)
+        return _product_index
+
+def lookup_product(path):
+    index=build_product_index()
+    if index is None:
+        rows=approved_offers(scope="all")
+        return bool(rows),next((p for p in rows if product_path(p)==path),None),rows,rows
+    _,_,_,paths,related,matches=index
+    row=paths.get(path)
+    if row is None: return bool(paths),None,[],[]
+    g=row.get("gtin","")
+    matched=matches.get((g.zfill(14),row["market"],row["currency"]),[]) if gtin_ok(g) else []
+    return True,row,related.get((row["category"],row["currency"]),[]),matched
+
 def catalog_pending(timeout=0):
     if os.getenv("AC_CATALOG_APPROVED")!="yes" or not awin_configured(): return False
     if study_mode() and not commercial_ready() and sync_status().get("networks",{}).get("awin",{}).get("state")=="cached": return False
@@ -1459,7 +1509,7 @@ def verified_offer_costs(o, catalogue):
     parts.append('<p><a href="/produkte">Alle Händlerangebote durchsuchen</a></p></section>')
     return ''.join(parts)
 
-def public_product_page(o, catalogue=None):
+def public_product_page(o, catalogue=None, comparable=None):
     from html import escape
     title=escape(o["title"])
     price=o["price_cents"]
@@ -1482,7 +1532,7 @@ def public_product_page(o, catalogue=None):
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
     related=[p for p in catalogue if p["category"]==o["category"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
-    parts.append(verified_offer_costs(o,catalogue))
+    parts.append(verified_offer_costs(o,catalogue if comparable is None else comparable))
     if related:
         parts.append('<h2>Ähnliche Produkte</h2><ul>')
         for p in related: parts.append('<li><a href="'+product_path(p)+'">'+escape(p["title"])+'</a></li>')
@@ -1598,6 +1648,7 @@ h1{font-size:clamp(1.45rem,5vw,2.25rem)}h2{font-size:1.1rem}
 # Four hundred simultaneous image/card requests must not create parallel
 # full catalogue copies. Limit costly handlers without delaying health/legal pages.
 _PUBLIC_HEAVY_REQUESTS=threading.BoundedSemaphore(2)
+_PRODUCT_REQUESTS=threading.BoundedSemaphore(6)
 
 class Handler(BaseHTTPRequestHandler):
     def send_body(self,status,body,typ="text/plain; charset=utf-8",extra=None):
@@ -1650,14 +1701,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path=urlsplit(self.path).path
-        heavy=(path in ("/","/international","/produkte","/sitemap.xml","/sitemap-urls.xml")
-               or bool(re.fullmatch(r"/product/[a-f0-9]{24}",path))
-               or path[1:] in kaufhilfe.GUIDES)
-        if not heavy: return self._do_GET()
-        if not _PUBLIC_HEAVY_REQUESTS.acquire(blocking=False):
+        detail=bool(re.fullmatch(r"/product/[a-f0-9]{24}",path))
+        heavy=(path in ("/","/international","/produkte","/sitemap.xml","/sitemap-urls.xml") or path[1:] in kaufhilfe.GUIDES)
+        if not (detail or heavy): return self._do_GET()
+        # Detail lookups are now indexed and bounded independently so a sitemap
+        # request or catalog page cannot starve crawler requests for products.
+        gate=_PRODUCT_REQUESTS if detail and preview_cache_key() and awin_merchant()=="auto" else _PUBLIC_HEAVY_REQUESTS
+        if not gate.acquire(timeout=0.5 if gate is _PRODUCT_REQUESTS else 0):
             return self.send_body(503,b"Catalog busy; please retry",extra={"Retry-After":"5"})
         try: return self._do_GET()
-        finally: _PUBLIC_HEAVY_REQUESTS.release()
+        finally: gate.release()
 
     def _do_GET(self):
         path=urlsplit(self.path).path
@@ -1747,10 +1800,9 @@ class Handler(BaseHTTPRequestHandler):
         if re.fullmatch(r"/product/[a-f0-9]{24}",path):
             if catalog_pending(timeout=8):
                 return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
-            catalogue=approved_offers(scope="all")
-            if study_mode() and not catalogue:
+            available,offer,related,matching=lookup_product(path)
+            if study_mode() and not available:
                 return self.send_body(503,b"Product preview temporarily unavailable",extra={"Retry-After":"300"})
-            offer=next((o for o in catalogue if product_path(o)==path),None)
             if offer is None:
                 if not _first_sync_complete.is_set() and os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured():
                     return self.send_body(503,b"Catalog synchronizing",extra={"Retry-After":"60"})
@@ -1763,7 +1815,7 @@ class Handler(BaseHTTPRequestHandler):
                 query=urlsplit(self.path).query
                 via=parse_qs(query).get("via",[""])[0] if len(query)<1024 else ""
                 kaufhilfe.event(via.removesuffix("-tt"),"detail",via.endswith("-tt"))
-            return self.send_body(200,public_product_page(offer,catalogue),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
+            return self.send_body(200,public_product_page(offer,related,matching),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
         if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing","/owner","/owner/group"): return self.send_body(404,b"Not found")
@@ -1817,6 +1869,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.login_page(True)
         return self.send_body(303,b"",extra={"Location":"/owner","Set-Cookie":"acpreview="+token(password)+"; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict"})
 if __name__=="__main__":
-    restore_preview_cache()
+    if restore_preview_cache(): build_product_index()
     threading.Thread(target=sync_worker,daemon=True,name="affiliate-sync").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8080"))),Handler).serve_forever()
