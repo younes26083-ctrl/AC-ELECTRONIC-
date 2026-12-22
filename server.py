@@ -1868,7 +1868,107 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(0.5)
             return self.login_page(True)
         return self.send_body(303,b"",extra={"Location":"/owner","Set-Cookie":"acpreview="+token(password)+"; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Strict"})
+
+# CJ read-only candidate discovery. No listings, orders, payments or public
+# catalogue changes. The supplier's listing count is a demand proxy, not sales.
+_CJ_BASE="https://developers.cjdropshipping.com/api2.0/v1"
+_CJ_MARKETS=("DE","US","GB","CA","AU","CN")
+_CJ_PATHS={"/authentication/getAccessToken","/shop/getShops","/product/listV2"}
+def cj_read(path,token="",params=None,api_key=None):
+    if path not in _CJ_PATHS or (api_key is not None)!=(path=="/authentication/getAccessToken"):
+        raise ValueError("CJ operation not allowed")
+    url=_CJ_BASE+path+("?" + urlencode(params) if params else "")
+    headers={"Accept":"application/json"}
+    data=None
+    if api_key is not None:
+        headers["Content-Type"]="application/json";data=json.dumps({"apiKey":api_key}).encode()
+    elif token:
+        headers["CJ-Access-Token"]=token
+    else:
+        raise ValueError("CJ token required")
+    try:
+        with _opener.open(Request(url,headers=headers,data=data),timeout=12) as response:
+            raw=response.read(4_000_001)
+            if len(raw)>4_000_000: raise ValueError("CJ response too large")
+            response=json.loads(raw)
+            if not isinstance(response,dict): raise ValueError("CJ response not object")
+            return response
+    except HTTPError as e:
+        return {"code":e.code,"result":False}
+def cj_candidate(row,warehouse):
+    if not isinstance(row,dict): return None
+    pid=row.get("id"); sku=row.get("spu") or row.get("sku"); title=row.get("nameEn")
+    if not isinstance(pid,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}",pid): return None
+    if not isinstance(sku,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}",sku): return None
+    if not isinstance(title,str) or not title.strip(): return None
+    if str(row.get("saleStatus"))!="3" or str(row.get("authorityStatus"))!="1": return None
+    if row.get("myProduct") is True or str(row.get("isList"))=="1": return None
+    if str(row.get("verifiedWarehouse"))!="1": return None
+    try:
+        stock=int(row.get("totalVerifiedInventory",0)); listed=int(row.get("listedNum",0))
+        price=Decimal(str(row.get("sellPrice")))
+        if stock<20 or not 0<price<=500 or not price.is_finite(): return None
+    except (ValueError,TypeError,InvalidOperation): return None
+    category=str(row.get("oneCategoryName") or row.get("threeCategoryName") or "")[:100]
+    # Screening excludes categories requiring specialist review; remaining
+    # candidates still need exact SKU/price, shipping, market rights and safety.
+    if re.search(r"weapon|firearm|gun\b|ammunition|supplement|medicine|nicotine|tobacco|alcohol|adult|explosive|vape|cosmetic|battery",title+" "+category,re.I): return None
+    return {"pid":pid,"sku":sku,"title":" ".join(title.split())[:200],"supplier_price_usd":str(price),"verified_stock":stock,"listed_count":max(0,listed),"warehouse_filter":warehouse,"category":category}
+def cj_discover():
+    # The configured API key is read only here and never logged or stored.
+    key=os.getenv("CJ_API_KEY","")
+    if not key or os.getenv("AC_CJ_DISCOVERY_ENABLED")!="yes": return
+    if not _first_sync_complete.wait(timeout=180): return
+    # Run at most once per UTC day per instance, even after a failed request.
+    day=datetime.now(timezone.utc).date().isoformat()
+    marker=Path(os.getenv("TMPDIR","/tmp"))/("ac-cj-discovery-"+day)
+    try:
+        fd=os.open(marker,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.close(fd)
+    except FileExistsError: return
+    except OSError: return
+    try:
+        result=cj_read("/authentication/getAccessToken",api_key=key)
+        token=(result.get("data") or {}).get("accessToken") if result.get("result") is True and isinstance(result.get("data"),dict) else None
+        if not isinstance(token,str) or not token:
+            print("cj_discovery "+json.dumps({"stage":"auth","code":result.get("code")}),flush=True);return
+        time.sleep(1.1)
+        result=cj_read("/shop/getShops",token=token)
+        shops=result.get("data") if result.get("result") is True else None
+        if not isinstance(shops,list):
+            print("cj_discovery "+json.dumps({"stage":"shops","code":result.get("code")}),flush=True);return
+        shopify=[x for x in shops if isinstance(x,dict) and str(x.get("type","")).casefold()=="shopify" and str(x.get("status"))=="1"]
+        print("cj_discovery "+json.dumps({"stage":"shops","authorized_shopify_count":len(shopify),"shops":[{k:x.get(k) for k in ("id","name","aliasName","countryCode","currencyCode")} for x in shopify[:12]]}),flush=True)
+        if not shopify: return
+        pools={};seen=set()
+        for warehouse in _CJ_MARKETS:
+            time.sleep(1.1)
+            result=cj_read("/product/listV2",token=token,params={"page":1,"size":60,"countryCode":warehouse,"productFlag":0,"startWarehouseInventory":20,"verifiedWarehouse":1,"orderBy":1,"sort":"desc","features":"enable_category"})
+            if result.get("result") is not True:
+                print("cj_discovery "+json.dumps({"stage":"list","warehouse":warehouse,"code":result.get("code")}),flush=True)
+                if result.get("code") in (429,1600014): break
+                continue
+            data=result.get("data")
+            if not isinstance(data,dict) or not isinstance(data.get("content"),list): continue
+            raw=[r for group in data["content"][:20] if isinstance(group,dict) for r in (group.get("productList") or [])[:60] if isinstance(r,dict)]
+            candidates=[c for r in raw if (c:=cj_candidate(r,warehouse)) is not None]
+            pools[warehouse]=sorted(candidates,key=lambda c:(-c["listed_count"],-c["verified_stock"]))
+            print("cj_discovery "+json.dumps({"stage":"market","warehouse":warehouse,"rows":len(raw),"screened":len(candidates)}),flush=True)
+        chosen=[]
+        while len(chosen)<100 and any(pools.values()):
+            for warehouse in list(pools):
+                if pools[warehouse] and len(chosen)<100:
+                    c=pools[warehouse].pop(0)
+                    if c["pid"] not in seen: seen.add(c["pid"]);chosen.append(c)
+        for i in range(0,len(chosen),5):
+            print("cj_candidate_batch "+json.dumps({"candidates":chosen[i:i+5]},ensure_ascii=True),flush=True)
+        print("cj_discovery "+json.dumps({"stage":"done","unique_screened_candidates":len(chosen),"imported":0,"profit_verified":0}),flush=True)
+    except Exception as e:
+        # No exception text, full response, request headers or token in logs.
+        print("cj_discovery "+json.dumps({"stage":"error","error_type":type(e).__name__}),flush=True)
+
 if __name__=="__main__":
     if restore_preview_cache(): build_product_index()
     threading.Thread(target=sync_worker,daemon=True,name="affiliate-sync").start()
+    if os.getenv("AC_CJ_DISCOVERY_ENABLED")=="yes" and os.getenv("CJ_API_KEY"):
+        threading.Thread(target=cj_discover,daemon=True,name="cj-discovery").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8080"))),Handler).serve_forever()
