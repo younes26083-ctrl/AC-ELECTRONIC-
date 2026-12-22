@@ -28,6 +28,34 @@ class Tests(unittest.TestCase):
             self.assertIsNone(s.cj_candidate(dict(row,**update),"DE"))
         with self.assertRaises(ValueError): s.cj_read("/listed/publishAsync",token="fixture")
         with self.assertRaises(ValueError): s.cj_read("/product/listV2",api_key="private")
+    def test_cj_freight_exact_variant_and_verified_inventory(self):
+        c={"pid":"PID","title":"Canvas tote bag","category":"Bags","warehouse_filter":"CN"}
+        self.assertTrue(s.cj_quote_eligible(c))
+        self.assertFalse(s.cj_quote_eligible(dict(c,title="Electric heated canvas bag")))
+        self.assertFalse(s.cj_quote_eligible(dict(c,title="Baby storage bag")))
+        def fixture(path,token,**kwargs):
+            params=kwargs.get("params",{})
+            if path.endswith("/query"):
+                self.assertEqual(params,{"pid":"PID","countryCode":"CN"})
+                return {"code":200,"result":True,"data":[{"pid":"PID","vid":"VID","variantSku":"SKU","variantSellPrice":2}]}
+            if path.endswith("/queryByVid"):
+                return {"code":200,"result":True,"data":{"pid":"PID","vid":"VID","variantSellPrice":2.5,"inventories":[{"countryCode":"CN","verifiedWarehouse":1,"cjInventory":21},{"countryCode":"CN","verifiedWarehouse":2,"cjInventory":500}]}}
+            self.assertEqual(path,"/logistic/freightCalculate")
+            self.assertEqual(kwargs["body"]["products"],[{"quantity":1,"vid":"VID"}])
+            return {"code":200,"result":True,"data":[{"logisticName":"Test","logisticPrice":3,"taxesFee":1,"clearanceOperationFee":0.5,"logisticAging":"5-8"},{"logisticName":"Other","totalPostageFee":6}]}
+        with patch.object(s,"cj_paced",side_effect=fixture):
+            result=s.cj_quote_candidate(c,"fixture")
+            self.assertEqual(result["verified_cj_stock"],21)
+            self.assertEqual(result["variant_cost_usd"],"2.5")
+            self.assertEqual(len(result["quotes"]),6)
+            self.assertEqual(result["quotes"][0]["supplier_plus_shipping_usd"],"7.0")
+            self.assertFalse(result["quotes"][0]["duties_and_local_tax_verified"])
+            self.assertFalse(result["profit_verified"])
+            self.assertFalse(result["imported"])
+        with patch.object(s,"cj_read",return_value={"code":429}),patch.object(s.time,"sleep"):
+            with self.assertRaises(RuntimeError): s.cj_paced("/product/listV2","fixture")
+        with self.assertRaises(ValueError): s.cj_read("/product/listV2",token="fixture",body={})
+        with self.assertRaises(ValueError): s.cj_read("/logistic/freightCalculate",token="fixture")
     def test_owner_dashboard_counts_and_local_time(self):
         from owner_dashboard import render
         data={"networks":{"awin":{"state":"error","http_status":403}},"last_cycle":"2026-12-11T12:30:00+00:00"}
