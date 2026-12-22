@@ -976,6 +976,42 @@ def international_catalog_link():
     if not count: return '<p><a href="/international">Internationale Angebote in Originalwährung ansehen</a></p>'
     return '<a href="/international" class="hero-cta" style="display:inline-block;margin:16px 0">Internationale Angebote · '+str(count)+' Produkte in Originalwährung →</a>'
 
+# Reusable, bounded first-party editorial artwork. Never attach an
+# illustration to a merchant offer or put a synthetic product in the feed.
+PREVIEW_CAMPAIGN_CSS = """<style>
+.ac-campaign{margin:22px 0 26px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.24fr);gap:28px;align-items:center;background:linear-gradient(125deg,#101e35,#1d3c58);color:#fff;border-radius:22px;padding:clamp(20px,3.5vw,42px);box-shadow:0 12px 30px #152b4116}
+.ac-campaign-copy{min-width:0}.ac-campaign-kicker{font-size:.75rem;letter-spacing:.14em;font-weight:800;color:#ffbe8d;margin:0 0 10px}
+.ac-campaign-title{font-size:clamp(2rem,4vw,3.65rem);line-height:1.06;letter-spacing:-.045em;margin:0 0 12px;color:white}.ac-campaign-copy>p:not(.ac-campaign-kicker){line-height:1.5;color:#e0e9f5;font-size:1rem;margin:10px 0}
+.ac-campaign-actions{display:flex;flex-wrap:wrap;gap:9px;margin:18px 0 9px}.ac-campaign-actions a,.ac-shop-quick a{white-space:normal;display:inline-flex;align-items:center;justify-content:center;padding:10px 15px;border-radius:10px;text-decoration:none;font-weight:750}
+.ac-campaign-actions .primary{background:#ff761c;color:#102137}.ac-campaign-actions .secondary{border:1px solid #9eb7cb;color:white;background:#ffffff0b}.ac-campaign-actions a:hover{filter:brightness(1.08)}.ac-campaign-actions a:focus-visible,.ac-motif:focus-visible,.ac-world:focus-visible{outline:3px solid #ffba84;outline-offset:3px}
+.ac-motifs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}.ac-motif{display:flex;flex-direction:column;min-width:0;overflow:hidden;border-radius:13px;text-decoration:none;color:#14263d;background:#f9fafb;box-shadow:0 6px 18px #0b172b28}
+.ac-motif img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;object-position:center 65%;background:#e9eef4}
+.ac-motif.gifts img{object-position:center 52%}.ac-motif span{font-size:.9rem;font-weight:750;padding:11px 9px 3px;line-height:1.2;overflow-wrap:anywhere}.ac-motif small{padding:0 9px 11px;color:#536778;font-size:.69rem;line-height:1.2}
+.ac-campaign-disclaimer{font-size:.75rem!important;color:#d4e0ee!important;margin-top:14px!important}
+.ac-campaign-compact{padding:clamp(18px,2.8vw,32px);grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px}.ac-campaign-compact .ac-campaign-title{font-size:clamp(1.8rem,3vw,2.8rem)}
+.ac-world{display:flex;gap:10px;align-items:center;width:max-content;max-width:100%;margin-top:14px;color:#e7eef8;text-decoration:none;font-size:.78rem;line-height:1.3}.ac-world img{width:min(110px,34vw);height:auto;max-width:198px;border-radius:7px;border:1px solid #aac0d044;object-fit:contain}.ac-world span{max-width:20ch}
+.ac-shop-quick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 15px}.ac-shop-quick a{border:1px solid #d6e0eb;background:#fff;color:#20384f;padding:8px 12px;font-size:.83rem}
+@media(max-width:760px){.ac-campaign,.ac-campaign-compact{grid-template-columns:1fr;gap:16px;padding:20px;border-radius:17px;margin:14px 0 20px}.ac-campaign-title{font-size:2rem}.ac-motifs{gap:7px}.ac-motif{border-radius:9px}.ac-motif span{font-size:.76rem;padding:8px 6px 2px}.ac-motif small{font-size:.65rem;padding:0 6px 8px}.ac-campaign-actions{margin-top:14px}.ac-campaign-actions a{flex:1 1 auto}.ac-campaign-copy>p:not(.ac-campaign-kicker){font-size:.9rem}}
+@media(prefers-reduced-motion:no-preference){.ac-motif{transition:box-shadow .16s ease}.ac-motif:hover{box-shadow:0 7px 22px #0005}}
+</style>"""
+
+def preview_campaign(total=None, compact=False):
+    from html import escape
+    motifs=(("audio","Audio & Sound","Kopfhörer als illustratives Motiv",""),("uhren","Smartwatches","Smartwatch-Symbolbild",""),("geschenke","Lifestyle & Geschenke","Geschenk- und Lifestyle-Symbolbild","gifts"))
+    cards=[]
+    for slug,title,alt,cls in motifs:
+        cards.append('<a class="ac-motif '+cls+'" href="/'+slug+'"><img width="941" height="1672" loading="lazy" decoding="async" src="/ratgeber/'+slug+'.jpg" alt="'+escape(alt,quote=True)+'"><span>'+escape(title)+' →</span><small>Symbolbild · Ratgeber</small></a>')
+    count=(str(total)+' Händlerangebote · ' if isinstance(total,int) and total>0 else '')
+    return ('<section class="ac-campaign'+(' ac-campaign-compact' if compact else '')+'" aria-label="Einkaufsinspiration">'
+            '<div class="ac-campaign-copy"><p class="ac-campaign-kicker">AC GLOBALSHOP · ENTDECKEN &amp; VERGLEICHEN</p>'
+            '<p class="ac-campaign-title" role="heading" aria-level="2">Deine nächste<br>Entdeckung.</p>'
+            '<p>Technik, Lifestyle und mehr. '+count+'Entdecke echte Händlerdaten und vergleiche Produkte in ihrer Originalwährung.</p>'
+            '<div class="ac-campaign-actions"><a class="primary" href="/produkte">Alle Produkte entdecken →</a>'
+            '<a class="secondary" href="/produkte?market=DE&amp;currency=EUR">Deutschland · €</a></div>'
+            '<a class="ac-world" href="/produkte"><img src="/ratgeber/einkaufswelt.png" width="198" height="112" loading="lazy" decoding="async" alt="Illustratives Technik-und-Haushalt-Motiv"><span>Mehr Einkaufswelten entdecken →</span></a>'
+            '<p class="ac-campaign-disclaimer">Illustrative Produktmotive zur Inspiration. Produktvorschau ohne Verkauf oder Kaufvermittlung.</p></div>'
+            '<div class="ac-motifs">'+''.join(cards)+'</div></section>')
+
 def international_catalog_page(params,pending=False,full=False):
     from html import escape
     from urllib.parse import urlencode
@@ -998,6 +1034,7 @@ def international_catalog_page(params,pending=False,full=False):
     terms=query.casefold().split()
     selected=[o for o in offers if (not market or o["market"]==market) and (not currency or o["currency"]==currency) and all(t in (o["title"]+" "+o["shop"]+" "+o["category"]+" "+o["brand"]+" "+o["gtin"]).casefold() for t in terms)]
     if currency: selected.sort(key=lambda o:(o["price_cents"],o["title"].casefold()))
+    elif full: selected.sort(key=lambda o:(o["market"]!="DE",o["currency"]!="EUR",o["currency"],o["title"].casefold(),product_path(o)))
     else: selected.sort(key=lambda o:(o["currency"],o["title"].casefold(),product_path(o)))
     page_size=48; total_pages=max(1,(len(selected)+page_size-1)//page_size)
     page=max(1,min(page,total_pages))
@@ -1006,8 +1043,10 @@ def international_catalog_page(params,pending=False,full=False):
     def href(n):
         return ("/produkte?" if full else "/international?")+urlencode({k:v for k,v in {"q":query,"market":market,"currency":currency,"page":str(n)}.items() if v})
     head='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Internationale Angebote in Originalwährung | AC GlobalShop</title><meta name="description" content="Aktuelle internationale Händlerangebote in Originalwährung. Nach Händlerland und Währung filtern."><link rel="canonical" href="'+PUBLIC_URL+'international"><style> *{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#142b40;font:16px/1.55 system-ui,sans-serif}header{background:#173047;color:white;padding:18px 0}header a{color:white;text-decoration:none;font-weight:800;font-size:20px}main,.wrap{max-width:1240px;margin:auto;padding:0 20px}.lead{padding:30px 0 16px}h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin:0 0 12px}h2{margin:12px 0}a{color:#123d65}.notice{background:#e9f1f7;border-radius:10px;padding:12px 16px;margin-bottom:20px}.filters{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;padding:16px;background:#fff;border:1px solid #dce4eb;border-radius:12px}label{display:grid;gap:5px;font-weight:600}input,select,button{font:inherit;min-width:0;padding:10px;border-radius:8px;border:1px solid #b7c7d5;background:white;color:#142b40}button,.detail{background:#173047;border:0;color:white;padding:10px 16px;font-weight:650;cursor:pointer;border-radius:8px;text-decoration:none;text-align:center}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.product{display:flex;flex-direction:column;gap:8px;min-width:0;background:white;padding:14px;border:1px solid #dce4eb;border-radius:12px}.photo{display:block;background:#fff;aspect-ratio:1;overflow:hidden}.photo img{width:100%;height:100%;object-fit:contain}.product h2{font-size:1rem;line-height:1.35;margin:0;overflow-wrap:anywhere}.product small{color:#516474}.price{font-size:1.5rem;font-weight:800;color:#143550}.detail{margin-top:auto}.pagination{display:flex;justify-content:center;align-items:center;gap:16px;padding:24px 0}.pagination a{padding:10px 14px;background:#fff;border:1px solid #dce4eb;border-radius:8px;text-decoration:none}footer{padding:24px 0;color:#516474}@media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:1/-1}}@media(max-width:380px){main,.wrap{padding:0 12px}.grid{grid-template-columns:1fr}}</style>'
+    if full: head+=PREVIEW_CAMPAIGN_CSS
     if pending: head+='<meta http-equiv="refresh" content="8">'
     parts=[head+'</head><body><header><div class="wrap"><a href="/">AC GlobalShop</a></div></header><main><div class="lead"><a href="/#produkte">← EUR-Katalog</a><h1>Internationale Angebote / Global offers</h1><p id="international-count">'+str(total)+' Produkte in Originalwährungen</p></div><p class="notice">Händlerpreise in ihrer Originalwährung. Keine Umrechnung, kein Vergleich unterschiedlicher Währungen. Händlerland ist nicht das Liefergebiet. Versand, Einfuhrabgaben und Verfügbarkeit beim Händler prüfen. Original merchant currency; no conversion or cross-currency price comparison. Check shipping, import duties and availability with the merchant. '+('Werbung · Kauf und Versand beim jeweiligen Händler.' if commercial_ready() else 'Unverbindliche Konzeptvorschau · kein Verkauf über AC GlobalShop.')+'</p>']
+    if full and page==1 and not query: parts.append(preview_campaign(total,compact=True))
     parts.append('<form class="filters" method="get" action="/international"><label>Produkt oder Händler / Product or merchant<input name="q" type="search" maxlength="160" value="'+escape(query,quote=True)+'" placeholder="z. B. Kopfhörer"></label><label>Händlermarkt / Merchant market<select id="international-market" name="market">'+options(markets,market,"Alle Märkte")+'</select></label><label>Originalwährung / Currency<select id="international-currency" name="currency">'+options(currencies,currency,"Alle Währungen")+'</select></label><button type="submit">Suchen / Search</button></form><p id="international-results">'+str(len(selected))+' Treffer · Seite '+str(page)+' von '+str(total_pages)+'</p>')
     if pending: parts.append('<p>Aktuelle Händlerangebote werden synchronisiert. Die Seite aktualisiert sich automatisch.</p>')
     elif not selected: parts.append('<p>Keine passenden aktuellen Angebote. Bitte ändern Sie Ihre Suche.</p>')
@@ -1191,14 +1230,16 @@ def study_catalog_landing():
     from html import escape
     offers=approved_offers()[:CATALOG_LIMIT]
     if not offers:
-        return (study_info_page().replace(b'</main>',(europe.home()+auswahl.home()+international_catalog_link()).encode()+b'</main>',1)
+        fallback=study_info_page()
+        fallback=re.sub(rb'<section class="hero-market">.*?</section>',lambda _:preview_campaign().encode(),fallback,count=1,flags=re.S)
+        fallback=fallback.replace(b'</head>',PREVIEW_CAMPAIGN_CSS.encode()+b'</head>',1)
+        return (fallback.replace(b'</main>',(europe.home()+auswahl.home()+international_catalog_link()).encode()+b'</main>',1)
                 .replace('Kein öffentlicher Produktkatalog, keine'.encode(), b'Preisbeispiele zum Vergleich. Keine'))
     cats={}
     for o in offers:
         cats.setdefault(o.get("category","other"),[]).append(o)
     def label(k): return CATEGORY_NAMES.get(k,k).split(" / ")[0]
     nav='<a href="#produkte" data-department="all">Alle Produkte</a>'+''.join('<a href="#produkte" data-department="'+escape(k,quote=True)+'">'+escape(label(k))+'</a>' for k in sorted(cats))
-    hero=''.join('<a class="hero-tile" href="'+product_path(o)+'">'+editorial_picture(o,True)+'<span class="hero-tag"><span>'+escape(o["title"])+'</span><strong>'+f'{o["price_cents"]//100},{o["price_cents"]%100:02d} €'+'</strong></span></a>' for o in editorial_selection(offers))
     tiles=[]
     for k,items in sorted(cats.items(),key=lambda x:(-len(x[1]),x[0])):
         sample=next((o for o in items if preview_image_list(o)),None)
@@ -1207,7 +1248,7 @@ def study_catalog_landing():
     page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>Deutschland · Produktvorschau / Konzeptstudie</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
     page+=europe.home()
     page+='<aside class="editorial-note"><strong>Unverbindliche Produktvorschau · Nichtkommerzielle Konzeptstudie.</strong> Produktinformationen und Preise dienen ausschließlich der Ansicht und dem Vergleich. Keine Kaufangebote durch AC GlobalShop, Bestellungen, Händlerweiterleitungen, Affiliate-Links oder Zahlungen.</aside>'
-    page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN · VORSCHAU</div><h1>Entdecken.<br>Vergleichen.<br>Auswählen.</h1><p>Produkte und Preisinformationen aus zugelassenen Händlerdaten erkunden. Keine Kaufvermittlung.</p><a class="hero-cta" href="#produkte">Produkte entdecken <span aria-hidden="true">→</span></a></div><div class="hero-visual">'+hero+'</div></section>'
+    page+=preview_campaign(len(offers))
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Produktvorschau</strong><span>Keine Bestellungen</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Datenstand beachten</span></div></div>'
     page+=auswahl.home()
     page+='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div><a href="#produkte" data-department="all">Alle ansehen →</a></div><div class="department-grid">'+''.join(tiles)+'</div></section>'
@@ -1217,7 +1258,7 @@ def study_catalog_landing():
     page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Produktbilder stammen aus zugelassenen Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification): page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
-    return page.replace("__SITE__",PUBLIC_URL).encode()
+    return page.replace("</head>",PREVIEW_CAMPAIGN_CSS+"</head>",1).replace("__SITE__",PUBLIC_URL).encode()
 
 # The sitemap must never block on the external catalogue's initial download.
 # A bounded last-known-public URL snapshot bridges a cold start. It is replaced
@@ -1523,6 +1564,10 @@ class Handler(BaseHTTPRequestHandler):
             try: poster=(Path(__file__).parent/path[1:]).read_bytes()
             except OSError: return self.send_body(404,b"Not found")
             return self.send_body(200,poster,"image/jpeg",{"Cache-Control":"public, max-age=3600"})
+        if path=="/ratgeber/einkaufswelt.png":
+            try: img=base64.b64decode((Path(__file__).parent/"ratgeber/einkaufswelt.b64").read_bytes(),validate=True)
+            except (OSError,ValueError): return self.send_body(404,b"Not found")
+            return self.send_body(200,img,"image/png",{"Cache-Control":"public, max-age=604800"})
         if path in APP_ASSETS: return self.send_body(200,*APP_ASSETS[path])
         if path=="/health": return self.send_body(200,b"ok")
         if path=="/international" or (path=="/produkte" and study_mode()):
