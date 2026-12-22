@@ -99,4 +99,19 @@ class BoundedPreviewTests(unittest.TestCase):
                     s._sync_rows["awin"]=[rows[1]];self.assertTrue(s.lookup_product(paths[1])[1]);self.assertIsNone(s.lookup_product(paths[0])[1])
                     with patch.dict(os.environ,{"AC_CATALOG_APPROVED":"no"}): self.assertFalse(s.lookup_product(paths[1])[0])
                 finally: httpd.shutdown()
+    def test_related_products_do_not_mix_markets_with_same_currency(self):
+        active=offer(title="German drill",gtin="",market="DE",currency="EUR",category="tools",offer_id="131974:1",merchant_id="131974")
+        other=offer(title="German saw",gtin="",market="DE",currency="EUR",category="tools",offer_id="131974:2",merchant_id="131974")
+        unrelated=offer(title="Dutch massage device",gtin="",market="NL",currency="EUR",category="tools",offer_id="131974:3",merchant_id="131974")
+        with patch.dict(os.environ,env(AC_STUDY_MODE="yes"),clear=True):
+            page=s.public_product_page(active,[active,unrelated,other]).decode()
+            self.assertIn("German saw",page)
+            self.assertNotIn("Dutch massage device",page)
+            self.assertIn("Weitere Angebote dieser Kategorie im selben Markt",page)
+        cfg=env(AC_STUDY_MODE="yes",AC_AWIN_ENABLED="yes",AC_AWIN_MERCHANT_ID="auto",AC_AWIN_FEED_URL="fixture")
+        rows=[active,other,unrelated]
+        with patch.dict(os.environ,cfg,clear=True),patch.object(s,"approved_offers",return_value=rows),patch.object(s,"_product_index",None),patch.object(s,"_sync_rows",{"awin":rows}):
+            result=s.lookup_product(s.product_path(active))
+            self.assertEqual(result[1],active)
+            self.assertEqual(result[2],[active,other])
 if __name__=="__main__": unittest.main()
