@@ -753,7 +753,7 @@ def preview_legal_ready():
             and all(os.getenv(var, "").strip() for _, var in PREVIEW_LEGAL_ROUTES.values()))
 
 def preview_public_path(path):
-    return (path in ("/", "/international", "/study", *PREVIEW_LEGAL_ROUTES)
+    return (path in ("/", "/international", "/produkte", "/study", *PREVIEW_LEGAL_ROUTES)
             or path[1:] in (*europe.LANGS, *auswahl.GROUPS, *kaufhilfe.GUIDES)
             or (path.startswith("/vergleich/") and path.removeprefix("/vergleich/") in auswahl.BY_ID)
             or bool(re.fullmatch(r"/product/[a-f0-9]{24}", path)))
@@ -976,7 +976,7 @@ def international_catalog_link():
     if not count: return '<p><a href="/international">Internationale Angebote in Originalwährung ansehen</a></p>'
     return '<a href="/international" class="hero-cta" style="display:inline-block;margin:16px 0">Internationale Angebote · '+str(count)+' Produkte in Originalwährung →</a>'
 
-def international_catalog_page(params,pending=False):
+def international_catalog_page(params,pending=False,full=False):
     from html import escape
     from urllib.parse import urlencode
     def param(key,default=""):
@@ -986,10 +986,10 @@ def international_catalog_page(params,pending=False):
     market=param("market")
     currency=param("currency")
     if market and not re.fullmatch(r"[A-Z]{2}",market): market=""
-    if currency not in INTERNATIONAL_CURRENCIES: currency=""
+    if currency not in (INTERNATIONAL_CURRENCIES | {"EUR"} if full else INTERNATIONAL_CURRENCIES): currency=""
     raw_page=param("page","1")
     page=int(raw_page) if re.fullmatch(r"[0-9]{1,4}",raw_page) else 1
-    offers=international_offers()
+    offers=approved_offers(scope="all") if full else international_offers()
     total=len(offers)
     currencies=sorted({o["currency"] for o in offers})
     markets=sorted({o["market"] for o in offers})
@@ -1004,7 +1004,7 @@ def international_catalog_page(params,pending=False):
     def options(items,active,label):
         return '<option value="">'+label+'</option>'+''.join('<option value="'+escape(x,quote=True)+'"'+(' selected' if x==active else '')+'>'+escape(x)+'</option>' for x in items)
     def href(n):
-        return "/international?"+urlencode({k:v for k,v in {"q":query,"market":market,"currency":currency,"page":str(n)}.items() if v})
+        return ("/produkte?" if full else "/international?")+urlencode({k:v for k,v in {"q":query,"market":market,"currency":currency,"page":str(n)}.items() if v})
     head='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Internationale Angebote in Originalwährung | AC GlobalShop</title><meta name="description" content="Aktuelle internationale Händlerangebote in Originalwährung. Nach Händlerland und Währung filtern."><link rel="canonical" href="'+PUBLIC_URL+'international"><style> *{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#142b40;font:16px/1.55 system-ui,sans-serif}header{background:#173047;color:white;padding:18px 0}header a{color:white;text-decoration:none;font-weight:800;font-size:20px}main,.wrap{max-width:1240px;margin:auto;padding:0 20px}.lead{padding:30px 0 16px}h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin:0 0 12px}h2{margin:12px 0}a{color:#123d65}.notice{background:#e9f1f7;border-radius:10px;padding:12px 16px;margin-bottom:20px}.filters{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;padding:16px;background:#fff;border:1px solid #dce4eb;border-radius:12px}label{display:grid;gap:5px;font-weight:600}input,select,button{font:inherit;min-width:0;padding:10px;border-radius:8px;border:1px solid #b7c7d5;background:white;color:#142b40}button,.detail{background:#173047;border:0;color:white;padding:10px 16px;font-weight:650;cursor:pointer;border-radius:8px;text-decoration:none;text-align:center}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.product{display:flex;flex-direction:column;gap:8px;min-width:0;background:white;padding:14px;border:1px solid #dce4eb;border-radius:12px}.photo{display:block;background:#fff;aspect-ratio:1;overflow:hidden}.photo img{width:100%;height:100%;object-fit:contain}.product h2{font-size:1rem;line-height:1.35;margin:0;overflow-wrap:anywhere}.product small{color:#516474}.price{font-size:1.5rem;font-weight:800;color:#143550}.detail{margin-top:auto}.pagination{display:flex;justify-content:center;align-items:center;gap:16px;padding:24px 0}.pagination a{padding:10px 14px;background:#fff;border:1px solid #dce4eb;border-radius:8px;text-decoration:none}footer{padding:24px 0;color:#516474}@media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:1/-1}}@media(max-width:380px){main,.wrap{padding:0 12px}.grid{grid-template-columns:1fr}}</style>'
     if pending: head+='<meta http-equiv="refresh" content="8">'
     parts=[head+'</head><body><header><div class="wrap"><a href="/">AC GlobalShop</a></div></header><main><div class="lead"><a href="/#produkte">← EUR-Katalog</a><h1>Internationale Angebote / Global offers</h1><p id="international-count">'+str(total)+' Produkte in Originalwährungen</p></div><p class="notice">Händlerpreise in ihrer Originalwährung. Keine Umrechnung, kein Vergleich unterschiedlicher Währungen. Händlerland ist nicht das Liefergebiet. Versand, Einfuhrabgaben und Verfügbarkeit beim Händler prüfen. Original merchant currency; no conversion or cross-currency price comparison. Check shipping, import duties and availability with the merchant. '+('Werbung · Kauf und Versand beim jeweiligen Händler.' if commercial_ready() else 'Unverbindliche Konzeptvorschau · kein Verkauf über AC GlobalShop.')+'</p>']
@@ -1023,13 +1023,36 @@ def international_catalog_page(params,pending=False):
     if page<total_pages: parts.append('<a href="'+escape(href(page+1),quote=True)+'">Weiter</a>')
     parts.append('</nav><footer>AC GlobalShop · Produkte aus Händlerdaten · <a href="/">Startseite</a></footer></main></body></html>')
     print("international_public_catalog "+json.dumps({"total":total,"result_count":len(selected),"currency_count":len(currencies),"market_count":len(markets),"page":page}),flush=True)
-    return ''.join(parts).encode()
+    page_html=''.join(parts)
+    if full:
+        page_html=(page_html.replace(PUBLIC_URL+'international',PUBLIC_URL+'produkte')
+                   .replace('action="/international"','action="/produkte"')
+                   .replace('Internationale Angebote in Originalwährung | AC GlobalShop','Alle Produkte | AC GlobalShop')
+                   .replace('Internationale Angebote / Global offers','Alle Produkte / All products')
+                   .replace('← EUR-Katalog','← Startseite'))
+    return page_html.encode()
 
-def public_catalog():
+PUBLIC_HOME_PRODUCTS_PER_CATEGORY=12
+
+def public_catalog(offers=None):
     from html import escape
-    offers=sorted(approved_offers()[:CATALOG_LIMIT],key=lambda o:(CATEGORY_NAMES.get(o.get("category","other"),"Weitere Produkte"),o["price_cents"]))
+    offers=sorted((approved_offers() if offers is None else offers)[:CATALOG_LIMIT],key=lambda o:(CATEGORY_NAMES.get(o.get("category","other"),"Weitere Produkte"),o["price_cents"]))
+    total=len(offers)
+    if study_mode():
+        # The complete searchable catalogue is served via /produkte, 48 rows per page.
+        # Home only renders a bounded representative selection per category.
+        per_category={}
+        sample=[]
+        for offer in offers:
+            category=offer.get("category","other")
+            if per_category.get(category,0) >= PUBLIC_HOME_PRODUCTS_PER_CATEGORY: continue
+            per_category[category]=per_category.get(category,0)+1
+            sample.append(offer)
+        offers=sample
     live=commercial_ready()
-    parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><div class="catalog-head"><div><p class="catalog-kicker">AC GLOBALSHOP · MARKTPLATZ</p><h2 id="products-title">Entdecke aktuelle Produkte</h2><p>Aktuelle Preise und Originalbilder aus Händlerdaten.</p></div><strong class="catalog-count">'+str(len(offers))+' Produkte</strong></div>']
+    parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><div class="catalog-head"><div><p class="catalog-kicker">AC GLOBALSHOP · MARKTPLATZ</p><h2 id="products-title">Entdecke aktuelle Produkte</h2><p>Aktuelle Preise und Originalbilder aus Händlerdaten.</p></div><strong class="catalog-count">'+str(total)+' Produkte</strong></div>']
+    if study_mode():
+        parts.append('<p><a class="hero-cta" href="/produkte">Alle '+str(total)+' EUR-Produkte und internationale Angebote durchsuchen →</a><br>Auf der Startseite: ausgewählte Produkte je Kategorie. Im vollständigen Katalog: Suche und Seitenwechsel.</p>')
     if live:
         parts.append('<p>Werbung · Affiliate-Links. Bei einem qualifizierten Kauf können wir eine Provision erhalten. Kauf, Versand und Rückgabe erfolgen beim jeweiligen Händler.</p>')
     else:
@@ -1189,7 +1212,7 @@ def study_catalog_landing():
     page+=auswahl.home()
     page+='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div><a href="#produkte" data-department="all">Alle ansehen →</a></div><div class="department-grid">'+''.join(tiles)+'</div></section>'
     page+=kaufhilfe.nav()
-    page+=international_catalog_link()+public_catalog().replace('<div class="live-product-grid" id="product-grid">',auswahl.search_results()+'<div class="live-product-grid" id="product-grid">',1)
+    page+=international_catalog_link()+public_catalog(offers).replace('<div class="live-product-grid" id="product-grid">',auswahl.search_results()+'<div class="live-product-grid" id="product-grid">',1)
     page+='<section class="utility-zone"><h2>Freiwillige Konzeptstudie</h2><p>Die Befragung bleibt separat und ist nur mit Einladungscode zugänglich.</p><a class="hero-cta" href="/study" rel="nofollow">Zur Befragung →</a></section>'
     page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Produktbilder stammen aus zugelassenen Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
@@ -1238,7 +1261,7 @@ def public_sitemap(startup_ids=(), include_images=True):
     from xml.etree.ElementTree import Element, SubElement, tostring
     root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9","xmlns:image":"http://www.google.com/schemas/sitemap-image/1.1"})
     SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL
-    guides=[*europe.LANGS, *kaufhilfe.GUIDES, *auswahl.GROUPS, *("vergleich/"+k for k in auswahl.BY_ID)] if study_mode() else []
+    guides=[*europe.LANGS, *kaufhilfe.GUIDES, *auswahl.GROUPS, *("vergleich/"+k for k in auswahl.BY_ID), "produkte"] if study_mode() else []
     if preview_legal_ready(): guides.extend(path.lstrip("/") for path in PREVIEW_LEGAL_ROUTES)
     for guide in guides:
         SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL+guide
@@ -1296,7 +1319,7 @@ def product_search_metadata(o):
     if images: og+='<meta property="og:image" content="'+escape(images[0],quote=True)+'">'
     return og+'<script type="application/ld+json">'+serialized+'</script>'
 
-def public_product_page(o):
+def public_product_page(o, catalogue=None):
     from html import escape
     title=escape(o["title"])
     price=o["price_cents"]
@@ -1316,7 +1339,7 @@ def public_product_page(o):
     if o.get("gtin"): parts.append('<p>GTIN: '+escape(o["gtin"])+'</p>')
     if commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
     else: parts.append('<p>Unverbindlicher Händlerpreis laut zugelassenem Datenfeed. AC GlobalShop verkauft dieses Produkt nicht; Kaufvermittlung ist nicht freigeschaltet.</p>')
-    related=[p for p in approved_offers(scope="all") if p["category"]==o["category"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
+    related=[p for p in (approved_offers(scope="all") if catalogue is None else catalogue) if p["category"]==o["category"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
     if related:
         parts.append('<h2>Ähnliche Produkte</h2><ul>')
@@ -1430,6 +1453,10 @@ h1{font-size:clamp(1.45rem,5vw,2.25rem)}h2{font-size:1.1rem}
 </main></html>""").encode()
 
 
+# Four hundred simultaneous image/card requests must not create parallel
+# full catalogue copies. Limit costly handlers without delaying health/legal pages.
+_PUBLIC_HEAVY_REQUESTS=threading.BoundedSemaphore(2)
+
 class Handler(BaseHTTPRequestHandler):
     def send_body(self,status,body,typ="text/plain; charset=utf-8",extra=None):
         path=urlsplit(self.path).path
@@ -1450,7 +1477,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type",typ)
         self.send_header("Content-Length",str(len(body)))
         self.end_headers()
-        if self.command!="HEAD": self.wfile.write(body)
+        if self.command!="HEAD":
+            try: self.wfile.write(body)
+            except (BrokenPipeError,ConnectionResetError): pass
     def login_page(self,failed=False):
         body=LOGIN.replace("<form",'<p style="color:#a52626">بيانات الدخول غير صحيحة. حاول مجدداً.</p><form',1) if failed else LOGIN
         return self.send_body(200,body.encode(),"text/html; charset=utf-8")
@@ -1473,11 +1502,22 @@ class Handler(BaseHTTPRequestHandler):
     def log_request(self,code="-",size="-"):
         # Omit query strings, client addresses and paths on the campaign journey.
         path=getattr(self,"path","").split("?",1)[0]
-        if path=="/international" or path.startswith(("/product/","/vergleich/")) or path[1:] in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.LANGS,*('ratgeber/'+k+'.jpg' for k in europe.POSTERS)):
+        if path in ("/international","/produkte") or path.startswith(("/product/","/vergleich/")) or path[1:] in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.LANGS,*('ratgeber/'+k+'.jpg' for k in europe.POSTERS)):
             return
         super().log_request(code,size)
 
     def do_GET(self):
+        path=urlsplit(self.path).path
+        heavy=(path in ("/","/international","/produkte","/sitemap.xml","/sitemap-urls.xml")
+               or bool(re.fullmatch(r"/product/[a-f0-9]{24}",path))
+               or path[1:] in kaufhilfe.GUIDES)
+        if not heavy: return self._do_GET()
+        if not _PUBLIC_HEAVY_REQUESTS.acquire(blocking=False):
+            return self.send_body(503,b"Catalog busy; please retry",extra={"Retry-After":"5"})
+        try: return self._do_GET()
+        finally: _PUBLIC_HEAVY_REQUESTS.release()
+
+    def _do_GET(self):
         path=urlsplit(self.path).path
         if path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.POSTERS)}:
             try: poster=(Path(__file__).parent/path[1:]).read_bytes()
@@ -1485,13 +1525,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_body(200,poster,"image/jpeg",{"Cache-Control":"public, max-age=3600"})
         if path in APP_ASSETS: return self.send_body(200,*APP_ASSETS[path])
         if path=="/health": return self.send_body(200,b"ok")
-        if path=="/international":
+        if path=="/international" or (path=="/produkte" and study_mode()):
             query=urlsplit(self.path).query
             if len(query)>1000: return self.send_body(400,b"Invalid query")
             try: params=parse_qs(query,max_num_fields=6)
             except ValueError: return self.send_body(400,b"Invalid query")
             pending=os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8)
-            body=international_catalog_page(params,pending)
+            body=international_catalog_page(params,pending,full=path=="/produkte")
             return self.send_body(200,body,"text/html; charset=utf-8",{"X-Robots-Tag":"noindex, follow" if query or pending else "index, follow"})
         if path in PREVIEW_LEGAL_ROUTES:
             if not preview_legal_ready(): return self.send_body(404,b"Not found")
@@ -1543,9 +1583,6 @@ class Handler(BaseHTTPRequestHandler):
                 page=study_catalog_landing()
                 if pending: page=page.replace(b"</head>",b'<meta http-equiv="refresh" content="5"></head>',1)
                 return self.send_body(200,page,"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow"})
-            if re.fullmatch(r"/product/[a-f0-9]{24}",path) and not approved_offers(scope="all"):
-                if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured(): _first_sync_complete.wait(timeout=50)
-                if not approved_offers(scope="all"): return self.send_body(503,b"Product preview temporarily unavailable",extra={"Retry-After":"300"})
         if path == "/robots.txt":
             robots = f"User-agent: *\nAllow: /\nSitemap: {PUBLIC_URL}sitemap.xml\n"
             return self.send_body(200, robots.encode(), "text/plain; charset=utf-8")
@@ -1562,7 +1599,10 @@ class Handler(BaseHTTPRequestHandler):
         if re.fullmatch(r"/product/[a-f0-9]{24}",path):
             if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=50):
                 return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
-            offer=next((o for o in approved_offers(scope="all") if product_path(o)==path),None)
+            catalogue=approved_offers(scope="all")
+            if study_mode() and not catalogue:
+                return self.send_body(503,b"Product preview temporarily unavailable",extra={"Retry-After":"300"})
+            offer=next((o for o in catalogue if product_path(o)==path),None)
             if offer is None:
                 if sync_status().get("networks",{}).get("awin",{}).get("state")=="error":
                     return self.send_body(503,b"Catalog temporarily unavailable",extra={"Retry-After":"300"})
@@ -1573,7 +1613,7 @@ class Handler(BaseHTTPRequestHandler):
                 query=urlsplit(self.path).query
                 via=parse_qs(query).get("via",[""])[0] if len(query)<1024 else ""
                 kaufhilfe.event(via.removesuffix("-tt"),"detail",via.endswith("-tt"))
-            return self.send_body(200,public_product_page(offer),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
+            return self.send_body(200,public_product_page(offer,catalogue),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
         if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing","/owner","/owner/group"): return self.send_body(404,b"Not found")
