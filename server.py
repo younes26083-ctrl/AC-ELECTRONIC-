@@ -291,6 +291,15 @@ def image_list(o):
         if v and v not in result: result.append(v)
     return result[:5]
 
+def preview_image_list(o):
+    # On a legally configured preview only explicitly reviewed sources load
+    # automatically in visitors' browsers. Keep original feed rows unchanged.
+    images=image_list(o)
+    if not preview_legal_ready() or not study_mode():
+        return images
+    allowed={v.strip().lower() for v in os.getenv("AC_PREVIEW_IMAGE_HOSTS","").split(",") if v.strip()}
+    return [v for v in images if urlsplit(v).hostname in allowed]
+
 def awin_offer_id(link,merchant):
     if not valid_product_link(link,merchant): return ""
     try:
@@ -732,6 +741,48 @@ def study_response(form):
     print("study_response "+json.dumps({"category":category,"intent":intent,"budget":budget}),flush=True)
     return True
 
+# Preview legal notices are deliberately independent of the commerce gate.
+# Operator details are configured in deployment variables, never in source control.
+PREVIEW_LEGAL_ROUTES = {
+    "/impressum": ("Impressum", "AC_PREVIEW_IMPRINT_TEXT"),
+    "/datenschutz": ("Datenschutz", "AC_PREVIEW_PRIVACY_TEXT"),
+}
+
+def preview_legal_ready():
+    return (os.getenv("AC_PREVIEW_LEGAL_APPROVED") == "yes"
+            and all(os.getenv(var, "").strip() for _, var in PREVIEW_LEGAL_ROUTES.values()))
+
+def preview_public_path(path):
+    return (path in ("/", "/international", "/study", *PREVIEW_LEGAL_ROUTES)
+            or path[1:] in (*europe.LANGS, *auswahl.GROUPS, *kaufhilfe.GUIDES)
+            or (path.startswith("/vergleich/") and path.removeprefix("/vergleich/") in auswahl.BY_ID)
+            or bool(re.fullmatch(r"/product/[a-f0-9]{24}", path)))
+
+def preview_legal_links(body):
+    if not preview_legal_ready():
+        return body
+    links = (b'<nav aria-label="Rechtliche Informationen" style="display:flex;flex-wrap:wrap;'
+             b'gap:1.2rem;padding:1rem;margin:0 auto;max-width:1070px">'
+             b'<a href="/impressum">Impressum</a>'
+             b'<a href="/datenschutz">Datenschutz</a></nav>')
+    # Insert inside the existing footer when present, otherwise before body end.
+    marker = b"</footer>" if b"</footer>" in body else b"</body>"
+    return body.replace(marker, links + marker, 1)
+
+def preview_legal_page(path):
+    from html import escape
+    title, var = PREVIEW_LEGAL_ROUTES[path]
+    canonical = PUBLIC_URL.rstrip("/") + path
+    return ('<!doctype html><html lang="de"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta name="robots" content="index,follow"><title>'+title+' | AC GlobalShop</title>'
+            '<link rel="canonical" href="'+canonical+'"><style>'
+            'body{font:16px/1.6 system-ui;color:#16382d;background:#f7f9f6;margin:0}'
+            'main{max-width:850px;margin:auto;padding:24px}article{white-space:pre-wrap;overflow-wrap:anywhere}'
+            'a{color:#126044}</style></head><body><main><a href="/">AC GlobalShop</a>'
+            '<h1>'+title+'</h1><article>'+escape(os.environ[var])+'</article></main>'
+            '</body></html>').encode()
+
 def commercial_ready():
     return not study_mode() and os.getenv("AC_PUBLIC_COMMERCIAL_APPROVED")=="yes" and bool(os.getenv("AC_IMPRINT_TEXT")) and bool(os.getenv("AC_PRIVACY_TEXT")) and os.getenv("AC_CATALOG_APPROVED")=="yes"
 APP_HEAD = """<meta name="theme-color" content="#183c30"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-192.png">"""
@@ -962,7 +1013,7 @@ def international_catalog_page(params,pending=False):
     elif not selected: parts.append('<p>Keine passenden aktuellen Angebote. Bitte ändern Sie Ihre Suche.</p>')
     parts.append('<section class="grid" aria-label="Internationale Produkte">')
     for o in selected[(page-1)*page_size:page*page_size]:
-        title=escape(o["title"]); path=product_path(o); image=product_image_url(o.get("image_url"))
+        title=escape(o["title"]); path=product_path(o); images=preview_image_list(o); image=images[0] if images else ""
         parts.append('<article class="product" data-currency="'+escape(o["currency"],quote=True)+'" data-market="'+escape(o["market"],quote=True)+'">')
         if image: parts.append('<a class="photo" href="'+path+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+escape(image,quote=True)+'" alt="'+title+'"></a>')
         parts.append('<small>'+escape(o["market"])+' · '+escape(o["shop"])+'</small><h2>'+title+'</h2><strong class="price">'+escape(price_label(o))+'</strong><small>Preis laut Händlerdaten</small><a class="detail" href="'+path+'">Produktdetails / Details</a></article>')
@@ -1000,7 +1051,8 @@ def public_catalog():
             title=escape(o["title"])
             shop=escape(o["shop"])
             stamp=escape(o["checked_at"])
-            image=product_image_url(o.get("image_url"))
+            images=preview_image_list(o)
+            image=images[0] if images else ""
             category=str(o.get("category","other"))
             parts.append('<article class="live-product" data-market="'+escape(str(o.get("market","DE")),quote=True)+'" data-category="'+escape(category,quote=True)+'" data-price="'+str(price)+'" data-name="'+escape(o["title"],quote=True)+'" data-id="'+product_path(o)+'">')
             if image:
@@ -1044,7 +1096,7 @@ def editorial_selection(offers, limit=3):
     chosen=[]; categories=set(); paths=set()
     for diverse in (True,False):
         for o in offers:
-            if not image_list(o) or product_path(o) in paths: continue
+            if not preview_image_list(o) or product_path(o) in paths: continue
             category=o.get("category","other")
             if diverse and category in categories: continue
             chosen.append(o); categories.add(category); paths.add(product_path(o))
@@ -1053,7 +1105,7 @@ def editorial_selection(offers, limit=3):
 
 def editorial_picture(o, eager=False):
     from html import escape
-    images=image_list(o)
+    images=preview_image_list(o)
     if not images: return '<div class="photo-empty">Bild nicht verfügbar</div>'
     return '<img src="'+escape(images[0],quote=True)+'" data-fallbacks="'+escape(json.dumps(images[1:],ensure_ascii=False),quote=True)+'" alt="'+escape(o["title"],quote=True)+'" loading="'+("eager" if eager else "lazy")+'" decoding="async" referrerpolicy="no-referrer" width="640" height="640">'
 
@@ -1094,7 +1146,7 @@ def public_landing():
     hero=''.join('<a class="hero-tile" href="'+product_path(o)+'">'+editorial_picture(o,True)+'<span class="hero-tag"><span>'+escape(o["title"])+'</span><strong>'+f'{o["price_cents"]//100},{o["price_cents"]%100:02d} €'+'</strong></span></a>' for o in featured)
     tiles=[]
     for k,items in sorted(cats.items(),key=lambda x:(-len(x[1]),x[0])):
-        sample=next((o for o in items if image_list(o)),None)
+        sample=next((o for o in items if preview_image_list(o)),None)
         tiles.append('<a href="#produkte" class="department-card" data-department="'+escape(k,quote=True)+'">'+(editorial_picture(sample) if sample else '')+'<span>'+escape(label(k))+'</span><small>'+str(len(items))+' Produkte</small></a>')
     category_section='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Direkt zu den verfügbaren Kategorien.</p></div><a href="#produkte" data-department="all">Alle ansehen →</a></div><div class="department-grid">'+''.join(tiles)+'</div></section>' if tiles else ''
     page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – International shoppen &amp; Preise vergleichen</title><meta name="description" content="Entdecke aktuelle Produkte internationaler Händler. Finde passende Angebote, vergleiche Preise und erkunde unsere Einkaufswelten."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:url" content="__SITE__"><meta property="og:title" content="AC GlobalShop – Shopping ohne Grenzen"><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"AC GlobalShop","url":"__SITE__"}</script>'+APP_HEAD+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
@@ -1126,7 +1178,7 @@ def study_catalog_landing():
     hero=''.join('<a class="hero-tile" href="'+product_path(o)+'">'+editorial_picture(o,True)+'<span class="hero-tag"><span>'+escape(o["title"])+'</span><strong>'+f'{o["price_cents"]//100},{o["price_cents"]%100:02d} €'+'</strong></span></a>' for o in editorial_selection(offers))
     tiles=[]
     for k,items in sorted(cats.items(),key=lambda x:(-len(x[1]),x[0])):
-        sample=next((o for o in items if image_list(o)),None)
+        sample=next((o for o in items if preview_image_list(o)),None)
         tiles.append('<a href="#produkte" class="department-card" data-department="'+escape(k,quote=True)+'">'+(editorial_picture(sample) if sample else '')+'<span>'+escape(label(k))+'</span><small>'+str(len(items))+' Produkte</small></a>')
     page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – Produktvorschau und Preisvergleich</title><meta name="description" content="AC GlobalShop: unverbindliche Produktvorschau mit Informationen aus zugelassenen Händlerdaten. Konzeptstudie ohne Kaufvermittlung, Bestellungen oder Zahlungen."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:title" content="AC GlobalShop – Produktvorschau"><meta property="og:url" content="__SITE__"><meta name="theme-color" content="#13253c">'+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
     page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>Deutschland · Produktvorschau / Konzeptstudie</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
@@ -1182,11 +1234,12 @@ def startup_sitemap_ids():
         except (OSError,ValueError,TypeError): continue
     return []
 
-def public_sitemap(startup_ids=()):
+def public_sitemap(startup_ids=(), include_images=True):
     from xml.etree.ElementTree import Element, SubElement, tostring
     root=Element("urlset",{"xmlns":"http://www.sitemaps.org/schemas/sitemap/0.9","xmlns:image":"http://www.google.com/schemas/sitemap-image/1.1"})
     SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL
     guides=[*europe.LANGS, *kaufhilfe.GUIDES, *auswahl.GROUPS, *("vergleich/"+k for k in auswahl.BY_ID)] if study_mode() else []
+    if preview_legal_ready(): guides.extend(path.lstrip("/") for path in PREVIEW_LEGAL_ROUTES)
     for guide in guides:
         SubElement(SubElement(root,"url"),"loc").text=PUBLIC_URL+guide
     paths=set()
@@ -1202,8 +1255,9 @@ def public_sitemap(startup_ids=()):
         SubElement(node,"loc").text=PUBLIC_URL.rstrip("/")+path
         # Feed timestamps reflect the supplier's data, not arbitrary page edits.
         # Do not publish an invented lastmod.
-        for picture in image_list(o):
-            SubElement(SubElement(node,"image:image"),"image:loc").text=picture
+        if include_images:
+            for picture in preview_image_list(o):
+                SubElement(SubElement(node,"image:image"),"image:loc").text=picture
     # Use the URL-only snapshot only if the current import has no approved rows
     # yet. No images or price data are reused; the live catalogue remains authoritative.
     if not paths and not _first_sync_complete.is_set():
@@ -1218,7 +1272,7 @@ def public_sitemap(startup_ids=()):
 def product_search_metadata(o):
     from html import escape
     canonical=PUBLIC_URL.rstrip("/")+product_path(o)
-    images=image_list(o)
+    images=preview_image_list(o)
     # Product snippets can describe third-party merchant prices even when
     # checkout is disabled. Only current, approved catalog rows reach this page.
     # Do not claim stock, ratings, discounts or that AC GlobalShop is the seller.
@@ -1248,7 +1302,7 @@ def public_product_page(o):
     price=o["price_cents"]
     region=escape(str(o.get("market","DE")))
     canonical=PUBLIC_URL.rstrip("/")+product_path(o)
-    images=image_list(o)
+    images=preview_image_list(o)
     parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(o["title"]+" – Produktinformationen und Preis bei "+o["shop"],quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><a href="/#produkte">← AC GlobalShop · Alle Produkte</a><article class="product-detail"><div class="gallery">']
     if images:
         parts.append('<button id="zoom" type="button" style="width:100%;border:0;background:white;cursor:zoom-in" aria-label="Produktbild vergrößern"><img id="main-image" src="'+escape(images[0],quote=True)+'" alt="'+title+'" referrerpolicy="no-referrer"></button><div class="thumbs">')
@@ -1378,13 +1432,20 @@ h1{font-size:clamp(1.45rem,5vw,2.25rem)}h2{font-size:1.1rem}
 
 class Handler(BaseHTTPRequestHandler):
     def send_body(self,status,body,typ="text/plain; charset=utf-8",extra=None):
+        path=urlsplit(self.path).path
+        if status in (200, 400) and typ.startswith("text/html") and preview_public_path(path):
+            body=preview_legal_links(body)
         self.send_response(status)
-        if status == 200 and len(body) >= 65536 and self.path in ("/", "/sitemap.xml"):
+        if status == 200 and len(body) >= 65536 and path in ("/", "/sitemap.xml", "/sitemap-urls.xml"):
             self.send_header("Vary", "Accept-Encoding")
             if "gzip" in [v.strip().lower() for v in self.headers.get("Accept-Encoding", "").split(",")]:
                 body = gzip.compress(body, compresslevel=2)
                 self.send_header("Content-Encoding", "gzip")
         headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY"}
+        if typ.startswith("text/html") and study_mode() and preview_legal_ready() and preview_public_path(path):
+            hosts=[v.strip().lower() for v in os.getenv("AC_PREVIEW_IMAGE_HOSTS","").split(",")]
+            allowed=["https://"+v for v in hosts if re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)+",v)]
+            headers["Content-Security-Policy"]="img-src 'self' data: "+' '.join(sorted(set(allowed)))
         for k,v in {**headers,**(extra or {})}.items(): self.send_header(k,v)
         self.send_header("Content-Type",typ)
         self.send_header("Content-Length",str(len(body)))
@@ -1401,7 +1462,7 @@ class Handler(BaseHTTPRequestHandler):
             return int(time.time())<expiry<=int(time.time())+43200 and hmac.compare_digest(mac,signature(value,password))
         except (KeyError,ValueError,TypeError): return False
     def do_HEAD(self):
-        if urlsplit(self.path).path in ("/robots.txt","/sitemap.xml"):
+        if urlsplit(self.path).path in ("/robots.txt","/sitemap.xml","/sitemap-urls.xml",*PREVIEW_LEGAL_ROUTES):
             return self.do_GET()
         if urlsplit(self.path).path[1:] in europe.LANGS and study_mode():
             return self.do_GET()
@@ -1432,9 +1493,12 @@ class Handler(BaseHTTPRequestHandler):
             pending=os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured() and not _first_sync_complete.wait(timeout=8)
             body=international_catalog_page(params,pending)
             return self.send_body(200,body,"text/html; charset=utf-8",{"X-Robots-Tag":"noindex, follow" if query or pending else "index, follow"})
-        if path=="/sitemap.xml":
+        if path in PREVIEW_LEGAL_ROUTES:
+            if not preview_legal_ready(): return self.send_body(404,b"Not found")
+            return self.send_body(200,preview_legal_page(path),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow"})
+        if path in ("/sitemap.xml","/sitemap-urls.xml"):
             ids=startup_sitemap_ids()
-            body=public_sitemap(ids)
+            body=public_sitemap(ids,include_images=path=="/sitemap.xml")
             return self.send_body(200,body,"application/xml; charset=utf-8",{"X-Robots-Tag":"index, follow","Cache-Control":"public, max-age=60" if _first_sync_complete.is_set() else "no-store"})
         if path=="/"+INDEXNOW_KEY+".txt": return self.send_body(200,INDEXNOW_KEY.encode(),"text/plain; charset=utf-8")
         media_files={"/media/launch-de.mp4":"launch-video.b64","/media/ad-de.mp4":"ad-de.b64","/media/ad-en.mp4":"ad-en.b64"}
