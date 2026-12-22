@@ -12,6 +12,16 @@ def env(rows=None,**kw):
 class Tests(unittest.TestCase):
     def setUp(self):
         for k in s._sync_rows: s._sync_rows[k]=[]
+    def test_cj_screening_is_not_import_or_profit(self):
+        row={"id":"pid123","spu":"CJ123","nameEn":"Drawer organizer","saleStatus":"3","authorityStatus":"1","verifiedWarehouse":1,"totalVerifiedInventory":55,"listedNum":12,"sellPrice":"4.12","myProduct":False}
+        c=s.cj_candidate(row,"DE")
+        self.assertEqual(c["supplier_price_usd"],"4.12")
+        self.assertEqual(c["warehouse_filter"],"DE")
+        self.assertEqual(c["listed_count"],12)
+        for update in ({"myProduct":True},{"isList":1},{"totalVerifiedInventory":0},{"authorityStatus":"0"},{"saleStatus":"2"},{"verifiedWarehouse":2},{"sellPrice":"NaN"},{"nameEn":"Nicotine vape"}):
+            self.assertIsNone(s.cj_candidate(dict(row,**update),"DE"))
+        with self.assertRaises(ValueError): s.cj_read("/listed/publishAsync",token="fixture")
+        with self.assertRaises(ValueError): s.cj_read("/product/listV2",api_key="private")
     def test_owner_dashboard_counts_and_local_time(self):
         from owner_dashboard import render
         data={"networks":{"awin":{"state":"error","http_status":403}},"last_cycle":"2026-12-11T12:30:00+00:00"}
