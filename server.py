@@ -1872,11 +1872,14 @@ class Handler(BaseHTTPRequestHandler):
 # CJ read-only candidate discovery. No listings, orders, payments or public
 # catalogue changes. The supplier's listing count is a demand proxy, not sales.
 _CJ_BASE="https://developers.cjdropshipping.com/api2.0/v1"
-_CJ_MARKETS=("DE","US","GB","CA","AU","CN")
-_CJ_PATHS={"/authentication/getAccessToken","/shop/getShops","/product/listV2"}
-def cj_read(path,token="",params=None,api_key=None):
+_CJ_MARKETS=("DE","US","GB","CA","AU","CN","FR","ES","IT","PL")
+_CJ_KEYWORDS=("drawer organizer","cable organizer","canvas tote","packing cubes","pet waste bag holder","desk organizer","tool organizer","storage bag")
+_CJ_PATHS={"/authentication/getAccessToken","/shop/getShops","/product/listV2","/product/variant/query","/product/variant/queryByVid","/logistic/freightCalculate"}
+def cj_read(path,token="",params=None,api_key=None,body=None):
     if path not in _CJ_PATHS or (api_key is not None)!=(path=="/authentication/getAccessToken"):
         raise ValueError("CJ operation not allowed")
+    if (body is not None)!=(path=="/logistic/freightCalculate"):
+        raise ValueError("CJ body not allowed")
     url=_CJ_BASE+path+("?" + urlencode(params) if params else "")
     headers={"Accept":"application/json"}
     data=None
@@ -1884,6 +1887,8 @@ def cj_read(path,token="",params=None,api_key=None):
         headers["Content-Type"]="application/json";data=json.dumps({"apiKey":api_key}).encode()
     elif token:
         headers["CJ-Access-Token"]=token
+        if body is not None:
+            headers["Content-Type"]="application/json";data=json.dumps(body).encode()
     else:
         raise ValueError("CJ token required")
     try:
@@ -1927,6 +1932,77 @@ def cj_candidate(row,warehouse):
     # candidates still need exact SKU/price, shipping, market rights and safety.
     if re.search(r"weapon|firearm|gun\b|ammunition|supplement|medicine|nicotine|tobacco|alcohol|adult|explosive|vape|cosmetic|battery",title+" "+category,re.I): return None
     return {"pid":pid,"sku":sku,"title":" ".join(title.split())[:200],"supplier_price_usd":str(price),"verified_stock":stock,"listed_count":max(0,listed),"warehouse_filter":warehouse,"category":category}
+def cj_paced(path,token,**kwargs):
+    time.sleep(1.15)
+    response=cj_read(path,token=token,**kwargs)
+    if str(response.get("code")) in ("429","401","403","1600014"):
+        raise RuntimeError("CJ rate or authorization stop")
+    return response
+
+def cj_quote_eligible(c):
+    # Conservative title/category gate; does not constitute safety approval.
+    return bool(re.search(r"organizer|organiser|storage bag|packing cube|canvas bag|canvas tote|beanie|knitted hat|poop bag|waste bag|handbag",c["title"],re.I)) and not bool(re.search(r"electric|battery|medical|baby|child|cosmetic|makeup|nail|knife|weapon|jewelry|jewellery|heated|silicone food|food storage",c["title"]+" "+c["category"],re.I))
+
+def cj_positive_price(value,allow_zero=False):
+    try:
+        price=Decimal(str(value))
+        if price.is_finite() and (0<=price<=1000 if allow_zero else 0<price<=1000): return price
+    except (ValueError,TypeError,InvalidOperation): pass
+    return None
+
+def cj_quote_candidate(c,token):
+    origin=c["warehouse_filter"]
+    variants=cj_success_payload(cj_paced("/product/variant/query",token,params={"pid":c["pid"],"countryCode":origin}))
+    if not isinstance(variants,list): return None
+    # Check actual supplier-managed inventory for the exact variant.
+    valid=[]
+    for v in variants[:50]:
+        if not isinstance(v,dict) or str(v.get("pid"))!=c["pid"]: continue
+        vid=v.get("vid"); sku=v.get("variantSku"); price=cj_positive_price(v.get("variantSellPrice"))
+        if not isinstance(vid,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}",vid): continue
+        if not isinstance(sku,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,200}",sku) or price is None: continue
+        valid.append((price,vid,sku))
+    for base,vid,sku in sorted(valid)[:3]:
+        detail=cj_success_payload(cj_paced("/product/variant/queryByVid",token,params={"vid":vid,"features":"enable_inventory"}))
+        if not isinstance(detail,dict) or str(detail.get("vid"))!=vid or str(detail.get("pid"))!=c["pid"]: continue
+        base=cj_positive_price(detail.get("variantSellPrice"))
+        if base is None: continue
+        stock=0
+        for inv in detail.get("inventories") or []:
+            if not isinstance(inv,dict) or inv.get("countryCode")!=origin or str(inv.get("verifiedWarehouse"))!="1": continue
+            try: stock+=max(0,int(inv.get("cjInventory",0)))
+            except (TypeError,ValueError): continue
+        if stock<20: continue
+        quotes=[]
+        for dest in dict.fromkeys(("DE","US","GB","CA","AU",origin if origin!="CN" else "FR")):
+            payload={"startCountryCode":origin,"endCountryCode":dest,"products":[{"quantity":1,"vid":vid}]}
+            options=cj_success_payload(cj_paced("/logistic/freightCalculate",token,body=payload))
+            available=[]
+            if isinstance(options,list):
+                for o in options:
+                    if not isinstance(o,dict): continue
+                    # Prefer total postage when actually supplied; otherwise
+                    # separately identify costs that may remain unquoted.
+                    quote=cj_positive_price(o.get("totalPostageFee"),allow_zero=True)
+                    complete=quote is not None and quote>0
+                    if not complete:
+                        quote=cj_positive_price(o.get("logisticPrice"),allow_zero=True)
+                        if quote is None: continue
+                        for key in ("taxesFee","clearanceOperationFee"):
+                            amount=cj_positive_price(o.get(key),allow_zero=True)
+                            if amount is not None: quote+=amount
+                    if quote<=0: continue
+                    aging=str(o.get("logisticAging") or "")[:40]
+                    method=str(o.get("logisticName") or "")[:80]
+                    if not method: continue
+                    available.append((quote,method,aging,complete))
+            if available:
+                price,method,aging,complete=min(available)
+                quotes.append({"destination":dest,"shipping_usd":str(price),"supplier_plus_shipping_usd":str(base+price),"carrier":method,"shipping_time":aging,"quoted_total_postage":complete,"duties_and_local_tax_verified":False})
+            else: quotes.append({"destination":dest,"shipping_usd":None})
+        return {"pid":c["pid"],"variant_id":vid,"variant_sku":sku,"origin":origin,"verified_cj_stock":stock,"variant_cost_usd":str(base),"quotes":quotes,"profit_verified":False,"imported":False}
+    return None
+
 def cj_discover():
     # The configured API key is read only here and never logged or stored.
     key=os.getenv("CJ_API_KEY","")
@@ -1959,34 +2035,60 @@ def cj_discover():
         # Product discovery is read-only and independent of store authorization.
         # No shop match can never enable an import.
         pools={};seen=set()
-        for warehouse in _CJ_MARKETS:
-            time.sleep(1.1)
-            result=cj_read("/product/listV2",token=token,params={"page":1,"size":60,"countryCode":warehouse,"productFlag":0,"startWarehouseInventory":20,"verifiedWarehouse":1,"orderBy":1,"sort":"desc","features":"enable_category"})
+        # First page of each local warehouse, then more depth in the populated
+        # US/CN markets, and specific everyday goods without the trending flag.
+        queries=[(w,1,None) for w in _CJ_MARKETS]
+        queries.extend((w,p,None) for w in ("US","CN") for p in range(2,6))
+        queries.extend((w,1,k) for k in _CJ_KEYWORDS for w in ("US","CN"))
+        for warehouse,page,keyword in queries:
+            params={"page":page,"size":60,"countryCode":warehouse,"startWarehouseInventory":20,"verifiedWarehouse":1,"orderBy":1,"sort":"desc","features":"enable_category"}
+            if keyword: params["keyWord"]=keyword
+            else: params["productFlag"]=0
+            result=cj_paced("/product/listV2",token,params=params)
             data=cj_success_payload(result)
             if not isinstance(data,dict) or not isinstance(data.get("content"),list):
-                print("cj_discovery "+json.dumps({"stage":"list","warehouse":warehouse,**cj_shape(result)}),flush=True)
-                if result.get("code") in (429,1600014): break
+                print("cj_discovery "+json.dumps({"stage":"list","warehouse":warehouse,"page":page,"keyword":keyword,**cj_shape(result)}),flush=True)
                 continue
             raw=[r for group in data["content"][:20] if isinstance(group,dict) for r in (group.get("productList") or [])[:60] if isinstance(r,dict)]
             candidates=[c for r in raw if (c:=cj_candidate(r,warehouse)) is not None]
-            pools[warehouse]=sorted(candidates,key=lambda c:(-c["listed_count"],-c["verified_stock"]))
-            print("cj_discovery "+json.dumps({"stage":"market","warehouse":warehouse,"rows":len(raw),"screened":len(candidates)}),flush=True)
+            pools.setdefault(warehouse,[]).extend(candidates)
+            print("cj_discovery "+json.dumps({"stage":"market","warehouse":warehouse,"page":page,"keyword":keyword,"rows":len(raw),"screened":len(candidates)}),flush=True)
+        # Cross-market de-duplication before interleaving. Prefer straightforward
+        # goods for freight tests, not cosmetics, electronics or medical items.
+        for warehouse in pools:
+            pools[warehouse]=sorted(pools[warehouse],key=lambda c:(not cj_quote_eligible(c),-c["listed_count"],-c["verified_stock"]))
         chosen=[]
-        while len(chosen)<100 and any(pools.values()):
+        while len(chosen)<150 and any(pools.values()):
             for warehouse in list(pools):
-                if pools[warehouse] and len(chosen)<100:
+                if pools[warehouse] and len(chosen)<150:
                     c=pools[warehouse].pop(0)
                     if c["pid"] not in seen: seen.add(c["pid"]);chosen.append(c)
         for i in range(0,len(chosen),5):
             print("cj_candidate_batch "+json.dumps({"candidates":chosen[i:i+5]},ensure_ascii=True),flush=True)
-        print("cj_discovery "+json.dumps({"stage":"done","unique_screened_candidates":len(chosen),"imported":0,"profit_verified":0}),flush=True)
+        print("cj_discovery "+json.dumps({"stage":"screened","unique_screened_candidates":len(chosen)}),flush=True)
+        quoted=0
+        # Bounded pilot. A freight quote is not a commercial activation or a
+        # profitability guarantee. Quotes use market-level rates, not addresses.
+        for c in [x for x in chosen if cj_quote_eligible(x)][:12]:
+            result=cj_quote_candidate(c,token)
+            if result:
+                quoted+=sum(1 for q in result["quotes"] if q.get("shipping_usd") is not None)
+                print("cj_freight "+json.dumps(result,ensure_ascii=True),flush=True)
+        print("cj_discovery "+json.dumps({"stage":"done","unique_screened_candidates":len(chosen),"freight_quotes":quoted,"imported":0,"profit_verified":0}),flush=True)
     except Exception as e:
         # No exception text, full response, request headers or token in logs.
         print("cj_discovery "+json.dumps({"stage":"error","error_type":type(e).__name__}),flush=True)
+
+def cj_daily_worker():
+    # If the service remains running across days, run the next daily batch
+    # without a redeploy. The existing runtime marker prevents repeated calls.
+    while True:
+        cj_discover()
+        time.sleep(3600)
 
 if __name__=="__main__":
     if restore_preview_cache(): build_product_index()
     threading.Thread(target=sync_worker,daemon=True,name="affiliate-sync").start()
     if os.getenv("AC_CJ_DISCOVERY_ENABLED")=="yes" and os.getenv("CJ_API_KEY"):
-        threading.Thread(target=cj_discover,daemon=True,name="cj-discovery").start()
+        threading.Thread(target=cj_daily_worker,daemon=True,name="cj-discovery").start()
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8080"))),Handler).serve_forever()
