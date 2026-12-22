@@ -981,17 +981,17 @@ def international_catalog_link():
 PREVIEW_CAMPAIGN_CSS = """<style>
 .ac-campaign{margin:22px 0 26px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.24fr);gap:28px;align-items:center;background:linear-gradient(125deg,#101e35,#1d3c58);color:#fff;border-radius:22px;padding:clamp(20px,3.5vw,42px);box-shadow:0 12px 30px #152b4116}
 .ac-campaign-copy{min-width:0}.ac-campaign-kicker{font-size:.75rem;letter-spacing:.14em;font-weight:800;color:#ffbe8d;margin:0 0 10px}
-.ac-campaign-title{font-size:clamp(2rem,4vw,3.65rem);line-height:1.06;letter-spacing:-.045em;margin:0 0 12px;color:white}.ac-campaign-copy>p:not(.ac-campaign-kicker){line-height:1.5;color:#e0e9f5;font-size:1rem;margin:10px 0}
+.ac-campaign-title{font-size:clamp(2rem,4vw,3.65rem);line-height:1.06;letter-spacing:-.045em;margin:0 0 12px;color:white}.ac-campaign-copy>p:not(.ac-campaign-kicker):not(.ac-campaign-title){line-height:1.5;color:#e0e9f5;font-size:1rem;margin:10px 0}
 .ac-campaign-actions{display:flex;flex-wrap:wrap;gap:9px;margin:18px 0 9px}.ac-campaign-actions a,.ac-shop-quick a{white-space:normal;display:inline-flex;align-items:center;justify-content:center;padding:10px 15px;border-radius:10px;text-decoration:none;font-weight:750}
 .ac-campaign-actions .primary{background:#ff761c;color:#102137}.ac-campaign-actions .secondary{border:1px solid #9eb7cb;color:white;background:#ffffff0b}.ac-campaign-actions a:hover{filter:brightness(1.08)}.ac-campaign-actions a:focus-visible,.ac-motif:focus-visible,.ac-world:focus-visible{outline:3px solid #ffba84;outline-offset:3px}
 .ac-motifs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}.ac-motif{display:flex;flex-direction:column;min-width:0;overflow:hidden;border-radius:13px;text-decoration:none;color:#14263d;background:#f9fafb;box-shadow:0 6px 18px #0b172b28}
-.ac-motif img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover;object-position:center 65%;background:#e9eef4}
-.ac-motif.gifts img{object-position:center 52%}.ac-motif span{font-size:.9rem;font-weight:750;padding:11px 9px 3px;line-height:1.2;overflow-wrap:anywhere}.ac-motif small{padding:0 9px 11px;color:#536778;font-size:.69rem;line-height:1.2}
+.ac-motif-art{display:block;width:100%;aspect-ratio:1/1;overflow:hidden;padding:0!important}.ac-motif img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 65%;background:#e9eef4}
+.ac-motif.gifts img{object-position:center 48%;transform:scale(1.72);transform-origin:center 49%}.ac-motif span{font-size:.9rem;font-weight:750;padding:11px 9px 3px;line-height:1.2;overflow-wrap:anywhere}.ac-motif small{padding:0 9px 11px;color:#536778;font-size:.69rem;line-height:1.2}
 .ac-campaign-disclaimer{font-size:.75rem!important;color:#d4e0ee!important;margin-top:14px!important}
 .ac-campaign-compact{padding:clamp(18px,2.8vw,32px);grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px}.ac-campaign-compact .ac-campaign-title{font-size:clamp(1.8rem,3vw,2.8rem)}
 .ac-world{display:flex;gap:10px;align-items:center;width:max-content;max-width:100%;margin-top:14px;color:#e7eef8;text-decoration:none;font-size:.78rem;line-height:1.3}.ac-world img{width:min(110px,34vw);height:auto;max-width:198px;border-radius:7px;border:1px solid #aac0d044;object-fit:contain}.ac-world span{max-width:20ch}
 .ac-shop-quick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 15px}.ac-shop-quick a{border:1px solid #d6e0eb;background:#fff;color:#20384f;padding:8px 12px;font-size:.83rem}
-@media(max-width:760px){.ac-campaign,.ac-campaign-compact{grid-template-columns:1fr;gap:16px;padding:20px;border-radius:17px;margin:14px 0 20px}.ac-campaign-title{font-size:2rem}.ac-motifs{gap:7px}.ac-motif{border-radius:9px}.ac-motif span{font-size:.76rem;padding:8px 6px 2px}.ac-motif small{font-size:.65rem;padding:0 6px 8px}.ac-campaign-actions{margin-top:14px}.ac-campaign-actions a{flex:1 1 auto}.ac-campaign-copy>p:not(.ac-campaign-kicker){font-size:.9rem}}
+@media(max-width:760px){.ac-campaign,.ac-campaign-compact{grid-template-columns:1fr;gap:16px;padding:20px;border-radius:17px;margin:14px 0 20px}.ac-campaign-title{font-size:2rem}.ac-motifs{gap:7px}.ac-motif{border-radius:9px}.ac-motif span{font-size:.76rem;padding:8px 6px 2px}.ac-motif small{font-size:.65rem;padding:0 6px 8px}.ac-campaign-actions{margin-top:14px}.ac-campaign-actions a{flex:1 1 auto}.ac-campaign-copy>p:not(.ac-campaign-kicker):not(.ac-campaign-title){font-size:.9rem}}
 @media(prefers-reduced-motion:no-preference){.ac-motif{transition:box-shadow .16s ease}.ac-motif:hover{box-shadow:0 7px 22px #0005}}
 </style>"""
 
@@ -1000,11 +1000,11 @@ def preview_campaign(total=None, compact=False):
     motifs=(("audio","Audio & Sound","Kopfhörer als illustratives Motiv",""),("uhren","Smartwatches","Smartwatch-Symbolbild",""),("geschenke","Lifestyle & Geschenke","Geschenk- und Lifestyle-Symbolbild","gifts"))
     cards=[]
     for slug,title,alt,cls in motifs:
-        cards.append('<a class="ac-motif '+cls+'" href="/'+slug+'"><img width="941" height="1672" loading="lazy" decoding="async" src="/ratgeber/'+slug+'.jpg" alt="'+escape(alt,quote=True)+'"><span>'+escape(title)+' →</span><small>Symbolbild · Ratgeber</small></a>')
+        cards.append('<a class="ac-motif '+cls+'" href="/'+slug+'"><span class="ac-motif-art"><img width="941" height="1672" loading="lazy" decoding="async" src="/ratgeber/'+slug+'.jpg" alt="'+escape(alt,quote=True)+'"></span><span>'+escape(title)+' →</span><small>Symbolbild · Ratgeber</small></a>')
     count=(str(total)+' Händlerangebote · ' if isinstance(total,int) and total>0 else '')
     return ('<section class="ac-campaign'+(' ac-campaign-compact' if compact else '')+'" aria-label="Einkaufsinspiration">'
             '<div class="ac-campaign-copy"><p class="ac-campaign-kicker">AC GLOBALSHOP · ENTDECKEN &amp; VERGLEICHEN</p>'
-            '<p class="ac-campaign-title" role="heading" aria-level="2">Deine nächste<br>Entdeckung.</p>'
+            '<'+('h2' if compact else 'h1')+' class="ac-campaign-title">Deine nächste<br>Entdeckung.</'+('h2' if compact else 'h1')+'>'
             '<p>Technik, Lifestyle und mehr. '+count+'Entdecke echte Händlerdaten und vergleiche Produkte in ihrer Originalwährung.</p>'
             '<div class="ac-campaign-actions"><a class="primary" href="/produkte">Alle Produkte entdecken →</a>'
             '<a class="secondary" href="/produkte?market=DE&amp;currency=EUR">Deutschland · €</a></div>'
