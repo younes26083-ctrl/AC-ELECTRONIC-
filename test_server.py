@@ -120,7 +120,7 @@ class Tests(unittest.TestCase):
                         self.assertNotIn("noindex",body)
                         self.assertIn(f'rel="canonical" href="{s.PUBLIC_URL}"',body)
                     elif path == "/robots.txt":
-                        self.assertIn("Sitemap: "+s.PUBLIC_URL+"sitemap.xml",body)
+                        self.assertIn("Sitemap: "+s.PUBLIC_URL+"sitemap-urls.xml",body)
                     elif path == "/sitemap.xml":
                         self.assertEqual([x.text for x in ET.fromstring(body).iterfind(".//{*}loc")],[s.PUBLIC_URL])
                     else:
@@ -478,4 +478,28 @@ class Tests(unittest.TestCase):
             finally:
                 conn.close()
                 httpd.shutdown()
+    def test_unfiltered_pagination_self_canonical_and_filter_noindex(self):
+        import http.client, threading
+        rows=[offer(title=f"Fixture {i:03d}",brand="",image_url="",image_urls=[]) for i in range(100)]
+        with patch.dict(os.environ,env(AC_STUDY_MODE="yes"),clear=True),patch.object(s,"approved_offers",return_value=rows),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            conn=http.client.HTTPConnection(*httpd.server_address,timeout=4)
+            try:
+                for path,indexable,wanted in (("/produkte",True,"produkte"),("/produkte?page=2",True,"produkte?page=2"),("/produkte?page=99",False,"produkte?page=3"),("/produkte?page=1",False,"produkte"),("/produkte?q=Fixture&page=2",False,"produkte"),("/produkte?page=2&junk=1",False,"produkte?page=2")):
+                    conn.request("GET",path); r=conn.getresponse();self.assertEqual(r.status,200)
+                    self.assertEqual(r.getheader("X-Robots-Tag"),"index, follow" if indexable else "noindex, follow")
+                    body=r.read().decode();self.assertIn('rel="canonical" href="'+s.PUBLIC_URL+wanted+'"',body)
+                    if path=="/produkte?page=2":self.assertIn('href="/produkte">Zurück</a>',body)
+            finally:conn.close();httpd.shutdown()
+
+    def test_real_costs_and_exact_match_only(self):
+        row=offer(title="Fixture",price_cents=1000,shipping_cents=200,brand="Fixture")
+        other=offer(shop="Second seller",price_cents=1100,shipping_cents=None,brand="Fixture",url="https://www.awin1.com/pclick.php?a=3184717&m=131974&p=777")
+        foreign=offer(shop="Foreign seller",market="NL",price_cents=500,shipping_cents=0)
+        wrong=offer(shop="Other item",gtin="",price_cents=500,shipping_cents=0)
+        body=s.public_product_page(row,[row,other,foreign,wrong]).decode()
+        self.assertIn("Preis und Versand im Überblick",body);self.assertIn("12,00 €",body);self.assertIn("Second seller",body);self.assertIn("Gesamtbetrag unbekannt",body)
+        self.assertNotIn("Foreign seller",body);self.assertNotIn("Other item",body)
+        single=s.verified_offer_costs(dict(row,shipping_cents=None),[foreign,wrong]);self.assertIn("Nicht berechenbar",single);self.assertIn("kein zweiter",single)
+
 if __name__=="__main__": unittest.main()
