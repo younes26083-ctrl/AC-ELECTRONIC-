@@ -12,6 +12,12 @@ def env(rows=None,**kw):
 class Tests(unittest.TestCase):
     def setUp(self):
         for k in s._sync_rows: s._sync_rows[k]=[]
+    def test_cj_api_envelopes_fail_closed(self):
+        self.assertEqual(s.cj_success_payload({"code":200,"result":True,"data":[1]}),[1])
+        self.assertEqual(s.cj_success_payload({"code":0,"success":True,"data":{"list":[]}}),{"list":[]})
+        self.assertIsNone(s.cj_success_payload({"code":0,"result":False,"success":True,"data":[1]}))
+        self.assertIsNone(s.cj_success_payload({"code":0,"data":[1]}))
+        self.assertNotIn("secret-token",str(s.cj_shape({"code":0,"message":"secret-token","data":{"token":"secret-token"}})))
     def test_cj_screening_is_not_import_or_profit(self):
         row={"id":"pid123","spu":"CJ123","nameEn":"Drawer organizer","saleStatus":"3","authorityStatus":"1","verifiedWarehouse":1,"totalVerifiedInventory":55,"listedNum":12,"sellPrice":"4.12","myProduct":False}
         c=s.cj_candidate(row,"DE")

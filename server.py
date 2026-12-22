@@ -1895,6 +1895,19 @@ def cj_read(path,token="",params=None,api_key=None):
             return response
     except HTTPError as e:
         return {"code":e.code,"result":False}
+def cj_success_payload(response):
+    # Different CJ gateways may return result/success; only accept explicitly
+    # successful documented numeric codes. Shape failures remain unconfirmed.
+    if not isinstance(response,dict) or response.get("code") not in (0,200,"0","200"): return None
+    if response.get("result") is False or response.get("success") is False: return None
+    if response.get("result") is not True and response.get("success") is not True: return None
+    return response.get("data")
+def cj_shape(response):
+    data=response.get("data")
+    msg=str(response.get("message") or "").casefold()
+    # Report only recognized categories, never raw message or response.
+    category=next((x for x in ("success","unauthorized","not authorized","permission","expired","disabled","invalid","not found","busy","limit","error") if x in msg),"unknown")
+    return {"code":response.get("code") if isinstance(response.get("code"),int) else "unknown","result_flag":response.get("result") if isinstance(response.get("result"),bool) else None,"success_flag":response.get("success") if isinstance(response.get("success"),bool) else None,"data_type":type(data).__name__,"data_present":data is not None,"message_category":category}
 def cj_candidate(row,warehouse):
     if not isinstance(row,dict): return None
     pid=row.get("id"); sku=row.get("spu") or row.get("sku"); title=row.get("nameEn")
@@ -1928,27 +1941,32 @@ def cj_discover():
     except OSError: return
     try:
         result=cj_read("/authentication/getAccessToken",api_key=key)
-        token=(result.get("data") or {}).get("accessToken") if result.get("result") is True and isinstance(result.get("data"),dict) else None
+        data=cj_success_payload(result)
+        token=data.get("accessToken") if isinstance(data,dict) else None
         if not isinstance(token,str) or not token:
             print("cj_discovery "+json.dumps({"stage":"auth","code":result.get("code")}),flush=True);return
         time.sleep(1.1)
         result=cj_read("/shop/getShops",token=token)
-        shops=result.get("data") if result.get("result") is True else None
+        shops=cj_success_payload(result)
+        if isinstance(shops,dict):
+            shops=next((shops[k] for k in ("shops","list","records","content") if isinstance(shops.get(k),list)),None)
         if not isinstance(shops,list):
-            print("cj_discovery "+json.dumps({"stage":"shops","code":result.get("code")}),flush=True);return
+            print("cj_discovery "+json.dumps({"stage":"shop_shape",**cj_shape(result)}),flush=True)
+            if result.get("code") in (429,1600014): return
+            shops=[]
         shopify=[x for x in shops if isinstance(x,dict) and str(x.get("type","")).casefold()=="shopify" and str(x.get("status"))=="1"]
         print("cj_discovery "+json.dumps({"stage":"shops","authorized_shopify_count":len(shopify),"shops":[{k:x.get(k) for k in ("id","name","aliasName","countryCode","currencyCode")} for x in shopify[:12]]}),flush=True)
-        if not shopify: return
+        # Product discovery is read-only and independent of store authorization.
+        # No shop match can never enable an import.
         pools={};seen=set()
         for warehouse in _CJ_MARKETS:
             time.sleep(1.1)
             result=cj_read("/product/listV2",token=token,params={"page":1,"size":60,"countryCode":warehouse,"productFlag":0,"startWarehouseInventory":20,"verifiedWarehouse":1,"orderBy":1,"sort":"desc","features":"enable_category"})
-            if result.get("result") is not True:
-                print("cj_discovery "+json.dumps({"stage":"list","warehouse":warehouse,"code":result.get("code")}),flush=True)
+            data=cj_success_payload(result)
+            if not isinstance(data,dict) or not isinstance(data.get("content"),list):
+                print("cj_discovery "+json.dumps({"stage":"list","warehouse":warehouse,**cj_shape(result)}),flush=True)
                 if result.get("code") in (429,1600014): break
                 continue
-            data=result.get("data")
-            if not isinstance(data,dict) or not isinstance(data.get("content"),list): continue
             raw=[r for group in data["content"][:20] if isinstance(group,dict) for r in (group.get("productList") or [])[:60] if isinstance(r,dict)]
             candidates=[c for r in raw if (c:=cj_candidate(r,warehouse)) is not None]
             pools[warehouse]=sorted(candidates,key=lambda c:(-c["listed_count"],-c["verified_stock"]))
