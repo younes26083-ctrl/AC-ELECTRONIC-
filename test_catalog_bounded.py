@@ -70,4 +70,33 @@ class BoundedPreviewTests(unittest.TestCase):
             with patch.dict(os.environ,{"AC_CATALOG_APPROVED":"no"}): self.assertFalse(s.restore_preview_cache())
             data=json.loads(s._PREVIEW_CACHE.read_text());data["saved_at"]=(datetime.now(timezone.utc)-timedelta(hours=7)).isoformat();s._PREVIEW_CACHE.write_text(json.dumps(data));self.assertFalse(s.restore_preview_cache())
             s._sync_rows["awin"]=[];s.save_preview_cache();self.assertFalse(s._PREVIEW_CACHE.exists())
+    def test_indexed_product_burst_and_generation_invalidation(self):
+        import http.client, threading, time
+        from concurrent.futures import ThreadPoolExecutor
+        from datetime import datetime, timezone, timedelta
+        cfg=env(AC_STUDY_MODE="yes",AC_AWIN_ENABLED="yes",AC_AWIN_MERCHANT_ID="auto",AC_AWIN_FEED_URL="fixture")
+        rows=[offer(gtin="",merchant_id="131974",offer_id="131974:"+str(i+1),url="https://www.awin1.com/pclick.php?a=3184717&m=131974&p="+str(i+1),title=f"Fixture product {i}",brand="",image_url="",image_urls=[]) for i in range(7860)]
+        event=threading.Event();event.set()
+        with patch.dict(os.environ,cfg,clear=True),patch.object(s,"_product_index",None),patch.object(s,"_sync_rows",{"awin":rows}),patch.object(s,"_sync_state",{"awin":{"state":"ok"}}),patch.object(s,"_first_sync_complete",event),patch.object(s.kaufhilfe,"event"),patch.object(s,"approved_offers",wraps=s.approved_offers) as validate:
+            idx=s.build_product_index();self.assertEqual(len(idx[3]),7860);self.assertEqual(validate.call_count,1)
+            paths=list(idx[3])[:36]
+            with s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start()
+                def get(path):
+                    conn=http.client.HTTPConnection(*httpd.server_address,timeout=4)
+                    try:
+                        conn.request("GET",path);r=conn.getresponse();status=r.status;body=r.read();return status,b"Fixture product" in body
+                    finally:conn.close()
+                try:
+                    t=time.perf_counter()
+                    with ThreadPoolExecutor(max_workers=6) as pool: result=list(pool.map(get,paths))
+                    self.assertEqual(result,[(200,True)]*36);self.assertEqual(validate.call_count,1)
+                    print("local cached 36 product requests elapsed",round(time.perf_counter()-t,3),flush=True)
+                    self.assertTrue(s.lookup_product(paths[0])[1])
+                    expired=(datetime.now(timezone.utc)-timedelta(hours=25)).isoformat()
+                    s._sync_rows["awin"]=[dict(rows[0],checked_at=expired)]
+                    self.assertFalse(s.lookup_product(paths[0])[0])
+                    s._sync_rows["awin"]=[rows[1]];self.assertTrue(s.lookup_product(paths[1])[1]);self.assertIsNone(s.lookup_product(paths[0])[1])
+                    with patch.dict(os.environ,{"AC_CATALOG_APPROVED":"no"}): self.assertFalse(s.lookup_product(paths[1])[0])
+                finally: httpd.shutdown()
 if __name__=="__main__": unittest.main()
