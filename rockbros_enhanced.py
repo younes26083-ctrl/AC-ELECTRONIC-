@@ -13,7 +13,7 @@ ENDPOINT=f"https://api.awin.com/publishers/{PUBLISHER}/awinfeeds/download/{MERCH
 MAX_BYTES=32_000_000
 MAX_LINE=100_000
 MAX_ROWS=15_000
-MAX_ACCEPTED=1000
+MAX_ACCEPTED=3000
 HOSTS={"rockbrosbike.de","www.rockbrosbike.de"}
 
 def safe_destination(value):
