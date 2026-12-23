@@ -337,7 +337,76 @@ def preview_image_list(o):
     if not preview_legal_ready() or not study_mode():
         return images
     allowed={v.strip().lower() for v in os.getenv("AC_PREVIEW_IMAGE_HOSTS","").split(",") if v.strip()}
+    # Do not expose visitors to a newly added third-party host. Serve only the
+    # exact supplier image from the approved AT product via a bounded same-origin path.
+    if getgoods_preview_image_source(o):
+        return [PUBLIC_URL+"getgoods-image/"+product_path(o).rsplit("/",1)[-1]+".jpg"]
     return [v for v in images if urlsplit(v).hostname in allowed]
+
+def getgoods_preview_image_source(o):
+    if o.get("market")!="AT" or o.get("brand")!="Wera" or o.get("shop")!="getgoods DE" or not gtin_ok(o.get("gtin")) or not str(o.get("offer_id","")).startswith("17430:") or not valid_product_link(o.get("url",""),"17430"): return ""
+    for image in image_list(o):
+        try:
+            u=urlsplit(image)
+            if u.hostname!="asset.re-in.de" or u.scheme!="https" or u.username or u.password or u.port not in (None,443) or u.fragment: continue
+            if not re.fullmatch(r"/isa/160267/c1/-/de/([A-Za-z0-9_-]{1,64})/\1\.jpg",u.path): continue
+            if parse_qs(u.query)!= {"y":["500"],"x":["500"],"align":["center"]}: continue
+            return image
+        except ValueError: continue
+    return ""
+
+# Fixed resource budget; no arbitrary URL relay, forwarding of visitor headers,
+# cookies, or redirects. Cache only genuine JPEG bytes, never dynamic content.
+from collections import OrderedDict
+_GETGOODS_IMAGE_CACHE=OrderedDict()
+_GETGOODS_IMAGE_LOCK=threading.Lock()
+_GETGOODS_IMAGE_GATE=threading.BoundedSemaphore(2)
+_GETGOODS_IMAGE_BYTES=0
+_GETGOODS_IMAGE_DAY=""
+_GETGOODS_IMAGE_DAY_BYTES=0
+_GETGOODS_IMAGE_MAX_BYTES=500_000
+_GETGOODS_IMAGE_CACHE_LIMIT=12_000_000
+_GETGOODS_IMAGE_DAY_LIMIT=48_000_000
+
+def getgoods_image_bytes(o):
+    global _GETGOODS_IMAGE_BYTES,_GETGOODS_IMAGE_DAY,_GETGOODS_IMAGE_DAY_BYTES
+    source=getgoods_preview_image_source(o)
+    if not source: return None
+    key=hashlib.sha256(source.encode()).hexdigest()
+    def cached():
+        global _GETGOODS_IMAGE_BYTES
+        with _GETGOODS_IMAGE_LOCK:
+            c=_GETGOODS_IMAGE_CACHE.get(key)
+            if c and time.monotonic()<c[0]:
+                _GETGOODS_IMAGE_CACHE.move_to_end(key); return c[1]
+            if c:
+                del _GETGOODS_IMAGE_CACHE[key]; _GETGOODS_IMAGE_BYTES-=len(c[1])
+    b=cached()
+    if b: return b
+    if not _GETGOODS_IMAGE_GATE.acquire(timeout=.25): return None
+    try:
+        b=cached()
+        if b: return b
+        with _GETGOODS_IMAGE_LOCK:
+            day=datetime.now(timezone.utc).date().isoformat()
+            if day!=_GETGOODS_IMAGE_DAY: _GETGOODS_IMAGE_DAY=day; _GETGOODS_IMAGE_DAY_BYTES=0
+            if _GETGOODS_IMAGE_DAY_BYTES+_GETGOODS_IMAGE_MAX_BYTES>_GETGOODS_IMAGE_DAY_LIMIT: return None
+            _GETGOODS_IMAGE_DAY_BYTES+=_GETGOODS_IMAGE_MAX_BYTES
+        try:
+            with _opener.open(Request(source,headers={"Accept":"image/jpeg","User-Agent":"AC-GlobalShop-Product-Images"}),timeout=6) as response:
+                if response.status!=200 or response.headers.get_content_type()!="image/jpeg": return None
+                b=response.read(_GETGOODS_IMAGE_MAX_BYTES+1)
+            if not 4<=len(b)<=_GETGOODS_IMAGE_MAX_BYTES or not b.startswith(b"\xff\xd8\xff") or not b.endswith(b"\xff\xd9"): return None
+        except (ValueError,HTTPError,OSError): return None
+        with _GETGOODS_IMAGE_LOCK:
+            _GETGOODS_IMAGE_DAY_BYTES-=_GETGOODS_IMAGE_MAX_BYTES-len(b)
+            old=_GETGOODS_IMAGE_CACHE.pop(key,None)
+            if old: _GETGOODS_IMAGE_BYTES-=len(old[1])
+            while _GETGOODS_IMAGE_CACHE and _GETGOODS_IMAGE_BYTES+len(b)>_GETGOODS_IMAGE_CACHE_LIMIT:
+                _,prev=_GETGOODS_IMAGE_CACHE.popitem(last=False);_GETGOODS_IMAGE_BYTES-=len(prev[1])
+            _GETGOODS_IMAGE_CACHE[key]=(time.monotonic()+3600,b);_GETGOODS_IMAGE_BYTES+=len(b)
+        return b
+    finally: _GETGOODS_IMAGE_GATE.release()
 
 def awin_offer_id(link,merchant):
     if not valid_product_link(link,merchant): return ""
@@ -881,6 +950,9 @@ def preview_legal_page(path):
     from html import escape
     title, var = PREVIEW_LEGAL_ROUTES[path]
     canonical = PUBLIC_URL.rstrip("/") + path
+    legal_text=os.environ[var]
+    if path=="/datenschutz" and study_mode():
+        legal_text += "\n\nErgänzung vom 23. Dezember 2026 zu Abschnitt 3: Bei ausgewählten getgoods-Angeboten der Marke Wera werden die bereitgestellten Originalbilder über unseren Website-Server geladen (Quelle asset.re-in.de), nicht direkt über den Browser der Besuchenden. Unser Server übermittelt dem Bilddienst keine IP-Adresse, Cookies oder Referrer der Besuchenden. Der Browser ruft das Bild wie andere Ressourcen von unserer eigenen Domain ab; Abschnitt 2 gilt entsprechend. Die Originalbilder werden unverändert und zeitlich begrenzt zwischengespeichert."
     return ('<!doctype html><html lang="de"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta name="robots" content="index,follow"><title>'+title+' | AC GlobalShop</title>'
@@ -888,7 +960,7 @@ def preview_legal_page(path):
             'body{font:16px/1.6 system-ui;color:#16382d;background:#f7f9f6;margin:0}'
             'main{max-width:850px;margin:auto;padding:24px}article{white-space:pre-wrap;overflow-wrap:anywhere}'
             'a{color:#126044}</style></head><body><main><a href="/">AC GlobalShop</a>'
-            '<h1>'+title+'</h1><article>'+escape(os.environ[var])+'</article></main>'
+            '<h1>'+title+'</h1><article>'+escape(legal_text)+'</article></main>'
             '</body></html>').encode()
 
 def commercial_ready():
@@ -1806,7 +1878,7 @@ class Handler(BaseHTTPRequestHandler):
             return int(time.time())<expiry<=int(time.time())+43200 and hmac.compare_digest(mac,signature(value,password))
         except (KeyError,ValueError,TypeError): return False
     def do_HEAD(self):
-        if urlsplit(self.path).path in ("/","/produkte","/international","/robots.txt","/sitemap.xml","/sitemap-urls.xml",*PREVIEW_LEGAL_ROUTES) or re.fullmatch(r"/product/[a-f0-9]{24}",urlsplit(self.path).path):
+        if urlsplit(self.path).path in ("/","/produkte","/international","/robots.txt","/sitemap.xml","/sitemap-urls.xml",*PREVIEW_LEGAL_ROUTES) or re.fullmatch(r"/(?:product/[a-f0-9]{24}|getgoods-image/[a-f0-9]{24}\.jpg)",urlsplit(self.path).path):
             return self.do_GET()
         if urlsplit(self.path).path[1:] in europe.LANGS and study_mode():
             return self.do_GET()
@@ -1817,7 +1889,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_request(self,code="-",size="-"):
         # Omit query strings, client addresses and paths on the campaign journey.
         path=getattr(self,"path","").split("?",1)[0]
-        if path in ("/international","/produkte") or path.startswith(("/product/","/vergleich/")) or path[1:] in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.LANGS,*('ratgeber/'+k+'.jpg' for k in europe.POSTERS)):
+        if path in ("/international","/produkte") or path.startswith(("/product/","/vergleich/","/getgoods-image/")) or path[1:] in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.LANGS,*('ratgeber/'+k+'.jpg' for k in europe.POSTERS)):
             return
         super().log_request(code,size)
 
@@ -1928,6 +2000,14 @@ class Handler(BaseHTTPRequestHandler):
                 page=page.replace(b"</head>",b'<meta http-equiv="refresh" content="4"></head>',1)
             return self.send_body(200, page, "text/html; charset=utf-8",
                                   {"X-Robots-Tag": "index, follow"})
+        m=re.fullmatch(r"/getgoods-image/([a-f0-9]{24})\.jpg",path)
+        if m:
+            if not (study_mode() and preview_legal_ready()): return self.send_body(404,b"Image unavailable")
+            _,offer,_,_=lookup_product("/product/"+m.group(1))
+            if offer is None or not getgoods_preview_image_source(offer): return self.send_body(404,b"Image unavailable")
+            b=getgoods_image_bytes(offer)
+            if not b: return self.send_body(503,b"Image temporarily unavailable",extra={"Retry-After":"60"})
+            return self.send_body(200,b,"image/jpeg",{"Cache-Control":"public, max-age=3600","X-Robots-Tag":"index, follow"})
         if re.fullmatch(r"/product/[a-f0-9]{24}",path):
             if catalog_pending(timeout=8):
                 return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
