@@ -282,6 +282,37 @@ def feed_product_image(row):
 def verified_text(value,limit=200):
     return " ".join(value.split())[:limit] if isinstance(value,str) else ""
 
+def supplier_description(row):
+    """Bounded, plain-text partner information; never render supplier HTML."""
+    from html.parser import HTMLParser
+    class PlainText(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.parts=[]
+            self.hidden=0
+        def handle_starttag(self,tag,attrs):
+            if tag in ("script","style","noscript","template"): self.hidden+=1
+            elif tag in ("p","br","li","div","h1","h2","h3"): self.parts.append(" ")
+        def handle_endtag(self,tag):
+            if tag in ("script","style","noscript","template"):
+                self.hidden=max(0,self.hidden-1)
+            elif tag in ("p","li","div","h1","h2","h3"): self.parts.append(" ")
+        def handle_data(self,data):
+            if not self.hidden: self.parts.append(data)
+    for field in ("description","product_description","merchant_product_description","description_short"):
+        value=row.get(field)
+        if not isinstance(value,str): continue
+        parser=PlainText()
+        try:
+            parser.feed(value[:12000]); parser.close()
+        except (ValueError,AssertionError): continue
+        text=re.sub(r"https?://[^\s<>]+|www\.[^\s<>]+"," ","".join(parser.parts),flags=re.I)
+        text=" ".join(text.split())
+        if len(text)<40: continue
+        if len(text)>1200: text=text[:1200].rsplit(" ",1)[0].rstrip(" ,;:") + "…"
+        return text
+    return ""
+
 def image_list(o):
     values=o.get("image_urls",[])
     if not isinstance(values,list): values=[]
@@ -443,6 +474,10 @@ def awin_refresh():
             if auto and not images: bump("image_missing"); continue
             seen.add(identity)
             item={"network":"awin","market":feed.get("region","DE"),"merchant_id":merchant,"gtin":g,"offer_id":offer_id,"title":title,"shop":shop,"category":category,"price_cents":p,"shipping_cents":cents(row.get("delivery_cost")),"currency":currency,"url":link,"image_url":images[0] if images else "","image_urls":images,"brand":verified_text(row.get("brand_name") or row.get("brand"),100),"checked_at":dt.isoformat()}
+            # Descriptions are used only from an explicitly approved feed or an
+            # actively joined advertiser. No description is inferred or generated.
+            if not auto or feed.get("membership") in ("active","joined"):
+                item["supplier_description"]=supplier_description(row)
             if foreign:
                 item["_member"]=feed.get("membership") in ("active","joined")
                 international.append(item)
@@ -580,6 +615,7 @@ def approved_offers(query="",scope="eur"):
     auto=awin_merchant()=="auto"
     with _sync_lock:
         live_rows=list(_sync_rows["awin"])
+    live_row_ids={id(row) for row in live_rows}
     rows=live_rows if auto else rows+live_rows
     now=datetime.now(timezone.utc)
     found=[]
@@ -611,7 +647,7 @@ def approved_offers(query="",scope="eur"):
             if u.scheme!="https" or u.hostname not in hosts or u.username or u.password or u.port not in (443,None): continue
         except (ValueError,TypeError,AttributeError): continue
         if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
-        found.append({"gtin":g,"offer_id":offer_id,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":currency,"url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
+        found.append({"gtin":g,"offer_id":offer_id,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":currency,"url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"supplier_description":verified_text(o.get("supplier_description"),1201) if id(o) in live_row_ids and (not auto or o.get("_member") is True) else "","market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
     return sorted(found,key=lambda o:(o["currency"],o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
 
 def international_offers(query=""):
@@ -1135,7 +1171,7 @@ def public_catalog(offers=None):
                 parts.append('<div class="live-image">'+editorial_picture(o)+'</div>')
             else:
                 parts.append('<div class="live-image no-photo">Produktbild nicht verfügbar</div>')
-            parts.append('<span class="product-category">'+escape(CATEGORY_NAMES.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3>'+title+'</h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
+            parts.append('<span class="product-category">'+escape(CATEGORY_NAMES.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3><a href="'+product_path(o)+'">'+title+'</a></h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
             parts.append('<a class="detail-link" href="'+product_path(o)+'">Produktdetails / Details</a><div class="card-actions"><button type="button" class="save-product" aria-pressed="false">♡ Merken</button><label><input type="checkbox" class="compare-check"> Vergleichen</label></div>')
             if live:
                 parts.append('<a class="live-buy" href="'+escape(o["url"],quote=True)+'" target="_blank" rel="sponsored noopener noreferrer">Zum Händler · Werbung</a>')
@@ -1451,6 +1487,13 @@ def public_sitemap(startup_ids=(), include_images=True):
     print("public_sitemap "+json.dumps({"product_urls":len(paths),"total_urls":len(paths)+1+len(guides),"sync_ready":_first_sync_complete.is_set()}),flush=True)
     return tostring(root,encoding="utf-8",xml_declaration=True)
 
+def product_summary(o):
+    title=o["title"]
+    category=CATEGORY_NAMES.get(o["category"],o["category"]).split(" / ",1)[0]
+    market=str(o.get("market","DE"))
+    text=title+" – "+category+". Händler: "+o["shop"]+" ("+market+"). Preis und Versandinformationen."
+    return text
+
 def product_search_metadata(o):
     from html import escape
     canonical=PUBLIC_URL.rstrip("/")+product_path(o)
@@ -1458,7 +1501,7 @@ def product_search_metadata(o):
     # Product snippets can describe third-party merchant prices even when
     # checkout is disabled. Only current, approved catalog rows reach this page.
     # Do not claim stock, ratings, discounts or that AC GlobalShop is the seller.
-    data={"@context":"https://schema.org","@type":"Product","name":o["title"],"url":canonical,"image":images,"category":CATEGORY_NAMES.get(o["category"],o["category"]),"description":o["title"]+" – Produktinformationen und Preis bei "+o["shop"]}
+    data={"@context":"https://schema.org","@type":"Product","name":o["title"],"url":canonical,"image":images,"category":CATEGORY_NAMES.get(o["category"],o["category"]),"description":o.get("supplier_description") or product_summary(o)}
     checked=catalog_timestamp(o.get("checked_at"))
     now=datetime.now(timezone.utc)
     price=o.get("price_cents")
@@ -1476,7 +1519,13 @@ def product_search_metadata(o):
     serialized=json.dumps(data,ensure_ascii=True).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     og='<meta property="og:type" content="website"><meta property="og:title" content="'+escape(o["title"]+" | AC GlobalShop",quote=True)+'"><meta property="og:url" content="'+escape(canonical,quote=True)+'">'
     if images: og+='<meta property="og:image" content="'+escape(images[0],quote=True)+'">'
-    return og+'<script type="application/ld+json">'+serialized+'</script>'
+    catalog_url=PUBLIC_URL+("produkte" if o.get("currency")=="EUR" else "international")
+    breadcrumbs={"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[
+        {"@type":"ListItem","position":1,"name":"AC GlobalShop","item":PUBLIC_URL},
+        {"@type":"ListItem","position":2,"name":"Produktkatalog" if o.get("currency")=="EUR" else "Internationale Angebote","item":catalog_url},
+        {"@type":"ListItem","position":3,"name":o["title"],"item":canonical}]}
+    trail=json.dumps(breadcrumbs,ensure_ascii=True).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    return og+'<script type="application/ld+json">'+serialized+'</script><script type="application/ld+json">'+trail+'</script>'
 
 def verified_offer_costs(o, catalogue):
     from html import escape
@@ -1516,7 +1565,7 @@ def public_product_page(o, catalogue=None, comparable=None):
     region=escape(str(o.get("market","DE")))
     canonical=PUBLIC_URL.rstrip("/")+product_path(o)
     images=preview_image_list(o)
-    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(o["title"]+" – Produktinformationen und Preis bei "+o["shop"],quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><a href="/#produkte">← AC GlobalShop · Alle Produkte</a><article class="product-detail"><div class="gallery">']
+    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(product_summary(o),quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><nav aria-label="Brotkrumennavigation"><a href="/">AC GlobalShop</a> › <a href="/produkte">Produktkatalog</a> › '+title+'</nav><article class="product-detail"><div class="gallery">']
     if images:
         parts.append('<button id="zoom" type="button" style="width:100%;border:0;background:white;cursor:zoom-in" aria-label="Produktbild vergrößern"><img id="main-image" src="'+escape(images[0],quote=True)+'" alt="'+title+'" referrerpolicy="no-referrer"></button><div class="thumbs">')
         for image in images:
@@ -1532,6 +1581,11 @@ def public_product_page(o, catalogue=None, comparable=None):
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
     related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
+    if o.get("supplier_description"):
+        parts.append('<section aria-label="Produktbeschreibung"><h2>Produktbeschreibung laut Händler</h2><p>'+escape(o["supplier_description"])+'</p><p><small>Quelle: '+escape(o["shop"])+', Händlerdaten. Angaben vor einem Kauf beim Händler prüfen.</small></p></section>')
+    for slug,guide in kaufhilfe.GUIDES.items():
+        if o.get("market")=="DE" and re.search(guide[-1],o["title"],flags=re.I):
+            parts.append('<p><strong>Passender Einkaufsratgeber:</strong> <a href="/'+slug+'">'+escape(guide[0])+'</a></p>')
     parts.append(verified_offer_costs(o,catalogue if comparable is None else comparable))
     if related:
         parts.append('<h2>Weitere Angebote dieser Kategorie im selben Markt</h2><ul>')
@@ -1539,7 +1593,7 @@ def public_product_page(o, catalogue=None, comparable=None):
         parts.append('</ul>')
     parts.append("""<script>(function(){const main=document.getElementById('main-image'),d=document.getElementById('photo-dialog'),z=document.getElementById('zoom-image');if(!main)return;document.querySelectorAll('[data-photo]').forEach(b=>b.addEventListener('click',()=>{main.src=b.dataset.photo}));document.getElementById('zoom').addEventListener('click',()=>{z.src=main.src;if(d.showModal)d.showModal()});})();</script></main></body></html>""")
     page=''.join(parts).replace("</head>",product_search_metadata(o)+"</head>",1)
-    if o["currency"]!="EUR": page=page.replace('<a href="/#produkte">','<a href="/international">',1)
+    if o["currency"]!="EUR": page=page.replace('<a href="/produkte">Produktkatalog</a>','<a href="/international">Internationale Angebote</a>',1)
     return page.encode()
 
 def marketing_drafts():
