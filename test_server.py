@@ -135,9 +135,44 @@ class Tests(unittest.TestCase):
             self.assertFalse(s.valid_product_link(wrong))
     def test_awin_mock(self):
         cfg=[dict(approved=True,merchant_id="131974",download_url="https://productdata.awin.com/datafeed/download/example")]
-        payload=("merchant_id,currency,in_stock,product_condition,ean,search_price,aw_deep_link,last_updated,product_name,merchant_name,delivery_cost\n131974,EUR,1,new,"+G+",15.00,https://www.awin1.com/pclick.php?a=3184717&m=131974&p=123,"+datetime.now(timezone.utc).isoformat()+",Pilot,Test seller,3.00\n").encode()
+        payload=("merchant_id,currency,in_stock,product_condition,ean,search_price,aw_deep_link,last_updated,product_name,merchant_name,delivery_cost,description\n131974,EUR,1,new,"+G+",15.00,https://www.awin1.com/pclick.php?a=3184717&m=131974&p=123,"+datetime.now(timezone.utc).isoformat()+",Pilot,Test seller,3.00,Original product dimensions 20 cm with aluminium cover.\n").encode()
         with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_FEEDS_JSON=json.dumps(cfg)),clear=True),patch.object(s,"awin_feed_config",return_value=cfg),patch.object(s,"download",return_value=payload):
-            r=s.awin_refresh(); self.assertEqual(len(r),1); self.assertEqual(r[0]["price_cents"],1500)
+            r=s.awin_refresh(); self.assertEqual(len(r),1); self.assertEqual(r[0]["price_cents"],1500); self.assertIn("aluminium cover",r[0]["supplier_description"])
+    def test_supplier_description_and_crawlable_breadcrumbs(self):
+        raw="<p>Technische Daten: Aluminiumrahmen, Maße 20 x 50 cm. <a href='https://example.com'>Abmessungen</a></p><script>hiddenPayload()</script><style>hiddenStyle</style>"
+        cleaned=s.supplier_description({"description":raw})
+        self.assertIn("Aluminiumrahmen",cleaned)
+        self.assertNotIn("hiddenPayload",cleaned)
+        self.assertNotIn("https://",cleaned)
+        self.assertNotIn("<",cleaned)
+        self.assertEqual(s.supplier_description({"description":"short"}),"")
+        self.assertLessEqual(len(s.supplier_description({"description":"dimension "*5000})),1201)
+        row=offer(title="Tastatur <test>",supplier_description=cleaned)
+        with patch.dict(os.environ,{},clear=True):
+            page=s.public_product_page(row,[row]).decode()
+            import re
+            schemas=[json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>',page)]
+            self.assertEqual(schemas[0]["description"],cleaned)
+            self.assertEqual(schemas[1]["@type"],"BreadcrumbList")
+            self.assertEqual(schemas[1]["itemListElement"][1]["item"],s.PUBLIC_URL+"produkte")
+            self.assertIn('href="/produkte">Produktkatalog',page)
+            self.assertIn('href="/tasten">Tastaturlayout prüfen',page)
+            self.assertIn("Produktbeschreibung laut Händler",page)
+            self.assertIn("Aluminiumrahmen",page)
+            self.assertNotIn('class="buy"',page)
+            self.assertNotIn(row["url"],page)
+            foreign=dict(row,currency="USD",market="US")
+            foreign_page=s.public_product_page(foreign,[foreign]).decode()
+            self.assertIn('href="/international">Internationale Angebote',foreign_page)
+            empty=s.public_product_page(offer(),[]).decode()
+            self.assertNotIn("Produktbeschreibung laut Händler",empty)
+        with patch.dict(os.environ,env([row]),clear=True),patch.dict(s._sync_rows,{"awin":[]}):
+            approved=s.approved_offers()
+            self.assertEqual(approved[0]["supplier_description"],"")
+        with patch.dict(os.environ,env([]),clear=True),patch.dict(s._sync_rows,{"awin":[row]}):
+            approved=s.approved_offers()
+            self.assertEqual(approved[0]["supplier_description"],cleaned)
+
     def test_worker_error_safe(self):
         with patch.dict(os.environ,env(AC_AWIN_ENABLED="yes",AC_AWIN_FEEDS_JSON="[]"),clear=True),patch.object(s,"awin_refresh",side_effect=RuntimeError("secret not logged")):
             s.refresh_cycle(); self.assertEqual(s.sync_status()["networks"]["awin"]["error_type"],"RuntimeError")
