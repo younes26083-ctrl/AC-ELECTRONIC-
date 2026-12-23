@@ -99,6 +99,36 @@ class BoundedPreviewTests(unittest.TestCase):
                     s._sync_rows["awin"]=[rows[1]];self.assertTrue(s.lookup_product(paths[1])[1]);self.assertIsNone(s.lookup_product(paths[0])[1])
                     with patch.dict(os.environ,{"AC_CATALOG_APPROVED":"no"}): self.assertFalse(s.lookup_product(paths[1])[0])
                 finally: httpd.shutdown()
+    def test_simultaneous_sitemaps_reserve_capacity_for_home(self):
+        import http.client, threading, time
+        from concurrent.futures import ThreadPoolExecutor
+        started=threading.Event(); release=threading.Event()
+        def slow_sitemap(*args,**kwargs):
+            started.set()
+            if not release.wait(8): raise AssertionError("fixture timed out")
+            return b'<urlset/>'
+        cfg=env(AC_STUDY_MODE="yes")
+        with patch.dict(os.environ,cfg,clear=True),patch.object(s,"_PUBLIC_HEAVY_REQUESTS",threading.BoundedSemaphore(2)),patch.object(s,"_SITEMAP_REQUESTS",threading.BoundedSemaphore(1),create=True),patch.object(s,"public_sitemap",side_effect=slow_sitemap),patch.object(s,"study_catalog_landing",return_value=b"<html><head></head><body>Preview</body></html>"),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            def get(path):
+                conn=http.client.HTTPConnection(*httpd.server_address,timeout=10)
+                try:
+                    conn.request("GET",path);r=conn.getresponse()
+                    return r.status,r.read()
+                finally:conn.close()
+            try:
+                with ThreadPoolExecutor(max_workers=3) as pool:
+                    first=pool.submit(get,"/sitemap.xml");self.assertTrue(started.wait(3))
+                    second=pool.submit(get,"/sitemap-urls.xml")
+                    time.sleep(0.1)  # allow the second handler to request its gate
+                    try:
+                        # Second sitemap is queued, not consuming the other heavy slot.
+                        self.assertEqual(pool.submit(get,"/").result(timeout=3)[0],200)
+                        self.assertEqual(pool.submit(get,"/health").result(timeout=3)[0],200)
+                    finally:release.set()
+                    self.assertEqual(first.result(timeout=3)[0],200)
+                    self.assertEqual(second.result(timeout=3)[0],200)
+            finally:release.set();httpd.shutdown()
     def test_related_products_do_not_mix_markets_with_same_currency(self):
         active=offer(title="German drill",gtin="",market="DE",currency="EUR",category="tools",offer_id="131974:1",merchant_id="131974")
         other=offer(title="German saw",gtin="",market="DE",currency="EUR",category="tools",offer_id="131974:2",merchant_id="131974")
