@@ -1846,7 +1846,7 @@ class Handler(BaseHTTPRequestHandler):
             # Explicitly authorized public read-only catalogue; commercial_ready() remains false.
             if path=="/":
                 pending=catalog_pending(timeout=8)
-                page=study_catalog_landing()
+                page=study_catalog_landing().replace(b"</head>",b'<meta name="verification" content="f750631445fcf9d151896b6d311170d0" /></head>',1)
                 if pending: page=page.replace(b"</head>",b'<meta http-equiv="refresh" content="5"></head>',1)
                 return self.send_body(200,page,"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow"})
         if path == "/robots.txt":
@@ -1857,7 +1857,7 @@ class Handler(BaseHTTPRequestHandler):
             pending=False
             if os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured():
                 pending=not _first_sync_complete.wait(timeout=8)
-            page=public_landing()
+            page=public_landing().replace(b"</head>",b'<meta name="verification" content="f750631445fcf9d151896b6d311170d0" /></head>',1)
             if pending:
                 page=page.replace(b"</head>",b'<meta http-equiv="refresh" content="4"></head>',1)
             return self.send_body(200, page, "text/html; charset=utf-8",
