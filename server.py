@@ -825,7 +825,7 @@ def approved_offers(query="",scope="eur"):
             if u.scheme!="https" or u.hostname not in hosts or u.username or u.password or u.port not in (443,None): continue
         except (ValueError,TypeError,AttributeError): continue
         if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
-        found.append({"gtin":g,"offer_id":offer_id,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":currency,"url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"supplier_description":verified_text(o.get("supplier_description"),1201) if id(o) in live_row_ids and (not auto or o.get("_member") is True) else "","market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
+        found.append({"gtin":g,"offer_id":offer_id,"merchant_id":str(o.get("merchant_id","")),"_member":id(o) in live_row_ids and o.get("_member") is True,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":currency,"url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"supplier_description":verified_text(o.get("supplier_description"),1201) if id(o) in live_row_ids and (not auto or o.get("_member") is True) else "","market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
     return sorted(found,key=lambda o:(o["currency"],o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
 
 def international_offers(query=""):
@@ -994,6 +994,8 @@ def preview_legal_page(path):
     title, var = PREVIEW_LEGAL_ROUTES[path]
     canonical = PUBLIC_URL.rstrip("/") + path
     legal_text=os.environ[var]
+    if path=="/datenschutz" and affiliate_pilot_enabled():
+        legal_text += "\n\n"+os.environ["AC_AFFILIATE_PRIVACY_TEXT"]
     if path=="/datenschutz" and study_mode():
         legal_text += "\n\nErgänzung vom 23. Dezember 2026 zu Abschnitt 3: Bei ausgewählten getgoods-Angeboten der Marke Wera werden die bereitgestellten Originalbilder über unseren Website-Server geladen (Quelle asset.re-in.de), nicht direkt über den Browser der Besuchenden. Unser Server übermittelt dem Bilddienst keine IP-Adresse, Cookies oder Referrer der Besuchenden. Der Browser ruft das Bild wie andere Ressourcen von unserer eigenen Domain ab; Abschnitt 2 gilt entsprechend. Die Originalbilder werden unverändert und zeitlich begrenzt zwischengespeichert."
     return ('<!doctype html><html lang="de"><head><meta charset="utf-8">'
@@ -1008,6 +1010,42 @@ def preview_legal_page(path):
 
 def commercial_ready():
     return not study_mode() and os.getenv("AC_PUBLIC_COMMERCIAL_APPROVED")=="yes" and bool(os.getenv("AC_IMPRINT_TEXT")) and bool(os.getenv("AC_PRIVACY_TEXT")) and os.getenv("AC_CATALOG_APPROVED")=="yes"
+
+# Narrow affiliate pilot: no Shopify checkout, no unapproved merchant and no implicit consent.
+# Independent of the global commercial flag, and disabled by default.
+_AFFILIATE_PILOT_PARTNERS={("17430","AT"),("122456","DE")}
+def affiliate_pilot_enabled():
+    return (os.getenv("AC_AFFILIATE_PILOT_APPROVED")=="yes"
+            and os.getenv("AC_AFFILIATE_TAX_PAYOUT_CONFIRMED")=="yes"
+            and os.getenv("AC_AFFILIATE_PRIVACY_APPROVED")=="yes"
+            and bool(os.getenv("AC_AFFILIATE_PRIVACY_TEXT","").strip())
+            and preview_legal_ready()
+            and os.getenv("AC_CATALOG_APPROVED")=="yes")
+def affiliate_purchase_allowed(o):
+    if not affiliate_pilot_enabled() or o.get("_member") is not True: return False
+    merchant=str(o.get("merchant_id",""))
+    if (merchant,o.get("market")) not in _AFFILIATE_PILOT_PARTNERS: return False
+    if o.get("currency")!="EUR" or not valid_product_link(o.get("url",""),merchant): return False
+    stamp=catalog_timestamp(o.get("checked_at"))
+    now=datetime.now(timezone.utc)
+    return bool(stamp and now-timedelta(hours=24)<=stamp<=now+timedelta(minutes=5))
+def consent_link(url, choice):
+    from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+    if choice not in (0,1): raise ValueError("invalid consent")
+    u=urlsplit(url)
+    query=[(k,v) for k,v in parse_qsl(u.query,keep_blank_values=True) if k not in ("cons","gdpr","gdpr_consent")]
+    query.append(("cons",str(choice)))
+    return urlunsplit((u.scheme,u.netloc,u.path,urlencode(query),""))
+def affiliate_choice_html(o):
+    from html import escape
+    if not affiliate_purchase_allowed(o): return ""
+    consent=escape(consent_link(o["url"],1),quote=True)
+    declined=escape(consent_link(o["url"],0),quote=True)
+    return ('<section aria-label="Zum Händler" class="affiliate-choice"><p><strong>Werbung · Affiliate-Link</strong><br>'
+            'Kauf, Zahlung, Lieferung und Rückgabe erfolgen beim Händler. AC GlobalShop kann bei einem vermittelten und qualifizierten Kauf eine Provision erhalten.</p>'
+            '<p>Mit deiner Zustimmung darf Awin die Weiterleitung und einen späteren Kauf mittels Tracking zuordnen. Ohne Zustimmung wird kein Awin-Tracking-Cookie gesetzt. Du kannst den Händler auch ohne Tracking besuchen. <a href="/datenschutz">Datenschutz und Informationen zu Awin</a>.</p>'
+            '<p><a class="buy" href="'+consent+'" rel="sponsored noopener noreferrer" target="_blank">Mit Tracking zum Händler</a></p>'
+            '<p><a class="buy" href="'+declined+'" rel="sponsored noopener noreferrer" target="_blank">Ohne Tracking zum Händler</a></p></section>')
 APP_HEAD = """<meta name="theme-color" content="#183c30"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-192.png">"""
 APP_PANEL = r"""<section id="ac-app" class="notice">
 <style>
@@ -1323,7 +1361,9 @@ def public_catalog(offers=None):
     parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><div class="catalog-head"><div><p class="catalog-kicker">AC GLOBALSHOP · MARKTPLATZ</p><h2 id="products-title">Entdecke aktuelle Produkte</h2><p>Aktuelle Preise und Originalbilder aus Händlerdaten.</p></div><strong class="catalog-count">'+str(total)+' Produkte</strong></div>']
     if study_mode():
         parts.append('<p><a class="hero-cta" href="/produkte">Alle '+str(total)+' EUR-Produkte und internationale Angebote durchsuchen →</a><br>Auf der Startseite: ausgewählte Produkte je Kategorie. Im vollständigen Katalog: Suche und Seitenwechsel.</p>')
-    if live:
+    if affiliate_pilot_enabled():
+        parts.append('<p>Ausgewählte Angebote zugelassener Händler: Weiterleitung und Kauf beim Händler. Klicke auf Produktdetails für die freie Tracking-Auswahl.</p>')
+    elif live:
         parts.append('<p>Werbung · Affiliate-Links. Bei einem qualifizierten Kauf können wir eine Provision erhalten. Kauf, Versand und Rückgabe erfolgen beim jeweiligen Händler.</p>')
     else:
         parts.append('<p>Produktvorschau · Noch keine Kaufvermittlung auf dieser Seite. Die kommerzielle Freischaltung steht aus.</p>')
@@ -1354,7 +1394,9 @@ def public_catalog(offers=None):
                 parts.append('<div class="live-image no-photo">Produktbild nicht verfügbar</div>')
             parts.append('<span class="product-category">'+escape(CATEGORY_NAMES.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3><a href="'+product_path(o)+'">'+title+'</a></h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
             parts.append('<a class="detail-link" href="'+product_path(o)+'">Produktdetails / Details</a><div class="card-actions"><button type="button" class="save-product" aria-pressed="false">♡ Merken</button><label><input type="checkbox" class="compare-check"> Vergleichen</label></div>')
-            if live:
+            if affiliate_purchase_allowed(o):
+                parts.append('<a class="live-buy" href="'+product_path(o)+'">Zum Händler · Werbung · Tracking-Auswahl</a>')
+            elif live:
                 parts.append('<a class="live-buy" href="'+escape(o["url"],quote=True)+'" target="_blank" rel="sponsored noopener noreferrer">Zum Händler · Werbung</a>')
             else:
                 parts.append('<small>Produktvorschau · Kauf noch nicht freigeschaltet</small>')
@@ -1446,7 +1488,8 @@ def public_landing():
     page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>EUR € · Deutsch / English</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="#ac-app">Preisrechner</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
     page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN</div><h1>Entdecken.<br>Vergleichen.<br>Auswählen.</h1><p>Eine Welt voller Produkte – entdecke aktuelle Preise und Angebote internationaler Händler an einem Ort.</p><a class="hero-cta" href="#produkte">Jetzt Produkte entdecken <span aria-hidden="true">→</span></a></div><div class="hero-visual">'+hero+'</div></section>'
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Internationale Auswahl</strong><span>Mehrere Händler und Märkte</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Zielmarkt beachten</span></div></div>'
-    if not live: page+='<aside class="editorial-note">Produktvorschau · Kaufvermittlung nach kommerzieller Freischaltung. In Vorbereitung sind ausschließlich die Kauf- und Provisionsfunktionen.</aside>'
+    if affiliate_pilot_enabled(): page+='<aside class="editorial-note">Ausgewählte Partnerangebote: Kauf beim Händler. Andere Produkte bleiben Vorschau.</aside>'
+    elif not live: page+='<aside class="editorial-note">Produktvorschau · Kaufvermittlung nach kommerzieller Freischaltung. In Vorbereitung sind ausschließlich die Kauf- und Provisionsfunktionen.</aside>'
     page+=category_section+international_catalog_link()+public_catalog()
     page+='<section class="utility-zone"><h2>Hilfreich vor dem Kauf</h2><p>Vergleiche den Gesamtpreis einschließlich Versand und nutze unsere Einkaufshilfen.</p>'+APP_PANEL+'</section>'
     # Keep legacy project films accessible in a secondary section; no distracting old ads in the hero.
@@ -1757,7 +1800,8 @@ def public_product_page(o, catalogue=None, comparable=None):
     if o.get("brand"): parts.append('<p>Marke: '+escape(o["brand"])+'</p>')
     parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+escape(price_label(o))+'</p><p>Originalwährung des Händlers · Versand und Verfügbarkeit beim Händler prüfen. Datenstand: '+escape(o["checked_at"])+'</p>')
     if o.get("gtin"): parts.append('<p>GTIN: '+escape(o["gtin"])+'</p>')
-    if commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
+    if affiliate_purchase_allowed(o): parts.append(affiliate_choice_html(o))
+    elif commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
     else: parts.append('<p>Unverbindlicher Händlerpreis laut zugelassenem Datenfeed. AC GlobalShop verkauft dieses Produkt nicht; Kaufvermittlung ist nicht freigeschaltet.</p>')
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
     related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
