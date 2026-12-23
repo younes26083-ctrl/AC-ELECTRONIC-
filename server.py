@@ -569,16 +569,29 @@ def awin_refresh():
             continue
         url=feed.get("download_url","")
         if urlsplit(url).hostname!="productdata.awin.com" or not urlsplit(url).path.startswith("/datafeed/download/"): continue
+        if auto and feed.get("pilot")=="getgoods_at_wera":
+            # Exact official authorized feed: tolerate one transient provider/transport
+            # failure, never retry denials or validation/size failures.
+            for attempt in range(2):
+                try:
+                    payload=download(url,limit=4_000_000)
+                    pilot_rows=getgoods_at_offers(feed,payload)
+                    print("getgoods_at_verified_pilot",len(pilot_rows),flush=True)
+                    break
+                except (ValueError,HTTPError,OSError,EOFError,UnicodeError,csv.Error) as e:
+                    status=e.code if isinstance(e,HTTPError) else None
+                    print("getgoods_feed_diagnostic "+json.dumps({"attempt":attempt+1,"error_type":type(e).__name__,"http_status":status}),flush=True)
+                    transient=(status in (500,502,503,504) if isinstance(e,HTTPError) else isinstance(e,TimeoutError))
+                    if attempt==0 and transient:
+                        time.sleep(2)
+                        continue
+                    bump("feed_download_rejected")
+                    break
+            continue
         try: payload=download(url,limit=4_000_000)
         except (ValueError,HTTPError,OSError) as e:
             if not auto: raise
             bump("feed_download_rejected"); continue
-        if auto and feed.get("pilot")=="getgoods_at_wera":
-            try: pilot_rows=getgoods_at_offers(feed,payload)
-            except (ValueError,OSError,EOFError,UnicodeError,csv.Error):
-                bump("feed_decode_or_size_rejected"); continue
-            print("getgoods_at_verified_pilot",len(pilot_rows),flush=True)
-            continue
         try:
             unpack_limit=12_000_000
             if payload.startswith(b"\x1f\x8b"):
