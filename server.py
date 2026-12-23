@@ -1648,6 +1648,8 @@ h1{font-size:clamp(1.45rem,5vw,2.25rem)}h2{font-size:1.1rem}
 # Four hundred simultaneous image/card requests must not create parallel
 # full catalogue copies. Limit costly handlers without delaying health/legal pages.
 _PUBLIC_HEAVY_REQUESTS=threading.BoundedSemaphore(2)
+# Both sitemap endpoints share one slot; leave capacity for customer/catalog requests.
+_SITEMAP_REQUESTS=threading.BoundedSemaphore(1)
 _PRODUCT_REQUESTS=threading.BoundedSemaphore(6)
 
 class Handler(BaseHTTPRequestHandler):
@@ -1707,10 +1709,19 @@ class Handler(BaseHTTPRequestHandler):
         # Detail lookups are now indexed and bounded independently so a sitemap
         # request or catalog page cannot starve crawler requests for products.
         gate=_PRODUCT_REQUESTS if detail and preview_cache_key() and awin_merchant()=="auto" else _PUBLIC_HEAVY_REQUESTS
-        if not gate.acquire(timeout=0.5 if gate is _PRODUCT_REQUESTS else 0):
-            return self.send_body(503,b"Catalog busy; please retry",extra={"Retry-After":"5"})
-        try: return self._do_GET()
-        finally: gate.release()
+        sitemap=path in ("/sitemap.xml","/sitemap-urls.xml")
+        # Reserve only one of the two expensive-request slots for XML creation.
+        # A second crawler sitemap request cannot block the public front page.
+        # Waiting is short and bounded; never increase the overall concurrency limit.
+        if sitemap and not _SITEMAP_REQUESTS.acquire(timeout=2):
+            return self.send_body(503,b"Sitemap busy; please retry",extra={"Retry-After":"5"})
+        try:
+            if not gate.acquire(timeout=0.5 if gate is _PRODUCT_REQUESTS else 3):
+                return self.send_body(503,b"Catalog busy; please retry",extra={"Retry-After":"5"})
+            try: return self._do_GET()
+            finally: gate.release()
+        finally:
+            if sitemap: _SITEMAP_REQUESTS.release()
 
     def _do_GET(self):
         path=urlsplit(self.path).path
