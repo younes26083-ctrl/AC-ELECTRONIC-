@@ -33,7 +33,7 @@ def eur_cents(value):
 def fields(row):
     # Published publisher API documents meta + product_basic and Google product attributes.
     # Merge only known top-level product sections; conflicting values are rejected.
-    allowed={"id","title","description","link","image_link","additional_image_link","gtin","mpn","brand","availability","condition","price","adult","expiration_date","shipping","product_type","google_product_category"}
+    allowed={"id","title","description","link","image_link","additional_image_link","gtin","mpn","brand","availability","condition","price","adult","expiration_date","shipping","product_type","google_product_category","aw_deep_link"}
     merged={}
     for record in [row]+[v for k,v in row.items() if k.startswith("product_") and isinstance(v,dict)]:
         for key,val in record.items():
@@ -72,8 +72,8 @@ def parse_stream(stream, *, now, directory_updated, helpers):
         if not helpers.gtin_ok(gtin): continue
         key=gtin
         if key in seen: continue
-        # Official Awin documented cread.php link structure; never issue tracking clicks.
-        url="https://www.awin1.com/cread.php?"+urlencode({"awinmid":MERCHANT,"awinaffid":PUBLISHER,"ued":destination})
+        # Use the actual provider-supplied tracking URL; never issue tracking clicks.
+        url=f.get("aw_deep_link","")
         if not helpers.valid_product_link(url,MERCHANT): continue
         ships=f.get("shipping")
         if isinstance(ships,dict): ships=[ships]
@@ -90,7 +90,7 @@ def parse_stream(stream, *, now, directory_updated, helpers):
 
 def retrieve(token, opener, *, now, directory_updated, helpers):
     if not isinstance(token,str) or not 20<=len(token)<=4096 or any(ord(c)<33 or ord(c)>126 for c in token): raise ValueError("missing or invalid authorization")
-    request=Request(ENDPOINT,headers={"Authorization":"Bearer "+token,"Accept":"application/jsonl","User-Agent":"AC-GlobalShop-Feed"})
+    request=Request(ENDPOINT,headers={"Authorization":"Bearer "+token,"User-Agent":"AC-GlobalShop-Feed"})
     # Caller supplies existing no-redirect opener; the credential never leaves the official API host.
     with opener.open(request,timeout=25) as response:
         if response.status!=200: raise ValueError("non-success status")
