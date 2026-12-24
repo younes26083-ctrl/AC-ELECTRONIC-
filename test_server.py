@@ -445,7 +445,7 @@ class Tests(unittest.TestCase):
             finally:
                 conn.close()
                 httpd.shutdown()
-    def test_editorial_home_uses_real_merchant_images(self):
+    def test_editorial_home_separates_illustration_and_real_merchant_images(self):
         image="https://cdn.example.com/full.jpg"
         alternate="https://cdn.example.com/alternate.jpg"
         sample=offer(title="Editorial item",category="fashion",image_url=image,image_urls=[image,alternate])
@@ -454,12 +454,40 @@ class Tests(unittest.TestCase):
             self.assertIn('class="hero-market"',page)
             self.assertIn('id="mast-search"',page)
             self.assertIn('class="department-card"',page)
-            self.assertIn('class="hero-tile" href="'+s.product_path(sample),page)
+            hero=page.split('<section class="hero-market">',1)[1].split('</section>',1)[0]
+            self.assertIn('src="/ratgeber/hero-shopping.webp"',hero)
+            self.assertIn('KI-Illustration · keine Produktdarstellung',hero)
+            self.assertNotIn('class="hero-tile"',hero)
+            self.assertNotIn(s.product_path(sample),hero)
+            self.assertNotIn(image,hero)
+            self.assertIn(s.product_path(sample),page)
             self.assertIn('data-fallbacks=',page)
             self.assertIn(alternate,page)
             self.assertIn('src="'+image+'"',page)
             self.assertNotIn('data:image/webp;base64,',page)
             self.assertNotIn(sample["url"],page)
+    def test_homepage_illustration_asset_public_get_and_head(self):
+        import http.client, threading
+        with patch.dict(os.environ,{},clear=True),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            conn=http.client.HTTPConnection(*httpd.server_address,timeout=3)
+            try:
+                conn.request("GET","/ratgeber/hero-shopping.webp")
+                response=conn.getresponse()
+                self.assertEqual(response.status,200)
+                self.assertEqual(response.getheader("Content-Type"),"image/webp")
+                body=response.read()
+                self.assertEqual(body[:4],b"RIFF")
+                self.assertEqual(body[8:12],b"WEBP")
+                self.assertLess(len(body),250000)
+                conn.request("HEAD","/ratgeber/hero-shopping.webp")
+                response=conn.getresponse()
+                self.assertEqual(response.status,200)
+                self.assertEqual(int(response.getheader("Content-Length")),len(body))
+                self.assertEqual(response.read(),b"")
+            finally:
+                conn.close()
+                httpd.shutdown()
     def test_expanded_catalog_category_order_and_language(self):
         self.assertGreaterEqual(s.CATALOG_LIMIT,400)
         self.assertEqual(s.classify_category("Automotive accessories"),"auto")
@@ -684,6 +712,11 @@ class StartupPartnerTests(unittest.TestCase):
             self.assertIn('name="buy" value="1"',landing)
             self.assertNotIn("A Preview Glove",landing)
             actual=s.study_catalog_landing().decode()
+            hero=actual.split('<section class="hero-market">',1)[1].split('</section>',1)[0]
+            self.assertIn('src="/ratgeber/hero-shopping.webp"',hero)
+            self.assertIn('KI-Illustration · keine Produktdarstellung',hero)
+            self.assertNotIn('class="hero-tile"',hero)
+
             self.assertIn('href="/produkte?buy=1">Kaufbare Angebote ansehen',actual)
             self.assertIn('id="mast-global-search" class="mast-search" method="get" action="/produkte"',actual)
             self.assertIn('name="q"',actual)
