@@ -315,7 +315,7 @@ header>div{padding:14px 0;gap:14px}.logo{color:#142439;font-size:1.45rem;letter-
 .shophero p{color:#dce7f0}.shophero .shopnotice{font-size:.85rem}.shop-primary{background:#f8f3e8;color:#142439;border-radius:8px}.shop-primary:hover,.shop-primary:focus-visible{background:#ffcc9c;color:#142439}
 .shop-search label{color:#fff;min-width:0}.shop-search button{background:#ec602e;color:white}.shop-search button:hover{background:#ba451e}.shop-search input{background:#fff;color:#142439}
 .shophero .hero-illustration{min-width:0;margin:0;border:1px solid #f8f3e824;background:#13253c;border-radius:16px;overflow:hidden;box-shadow:0 12px 28px #10223855}
-.shophero .hero-illustration img{display:block;width:100%;height:auto;aspect-ratio:1672/941;object-fit:contain}.hero-illustration figcaption{padding:6px 11px;font-size:.7rem;color:#dce7f0;text-align:end}
+.shophero .hero-illustration img{display:block;width:100%;height:auto;aspect-ratio:1672/941;object-fit:contain}
 .local-offers{padding:0;border:0;box-shadow:none;margin:30px 0}.local-catalog-head{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap}.local-catalog-head h2{margin:0;font-size:clamp(1.5rem,3vw,2.4rem)}.local-count{border:1px solid #e1e6ec;border-radius:2rem;padding:7px 12px;font-size:.88rem;font-weight:750}
 .local-categories{margin:20px 0}.local-categories h3,.local-samples h3{font-size:clamp(1.1rem,2.4vw,1.65rem);margin:12px 0 6px}.category-photo-notice{font-size:.78rem;color:#58687a;margin:0 0 9px}
 .department-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;max-width:1180px}.department-card{display:flex;flex-direction:column;align-items:center;justify-content:center;background:white;color:#142439;border:1px solid #dce5ec;border-radius:13px;text-align:center;text-decoration:none;padding:16px 10px;gap:8px;font-weight:700;min-width:0;min-height:125px;box-shadow:0 2px 12px #1730470c}
@@ -554,7 +554,7 @@ def render(lang, url, *, buyable=False, storefront=None):
     category_nav=""
     if buyable:
         poster_meta=f'<meta property="og:image" content="{base}ratgeber/hero-shopping.webp">'
-        hero_art='<figure class="hero-illustration"><img src="/ratgeber/hero-shopping.webp" width="1672" height="941" loading="eager" fetchpriority="high" decoding="async" alt="'+escape(ui["hero_art"],quote=True)+'"><figcaption>'+escape(ui["hero_art"])+'</figcaption></figure>'
+        hero_art='<figure class="hero-illustration"><img src="/ratgeber/hero-shopping.webp" width="1672" height="941" loading="eager" fetchpriority="high" decoding="async" alt="'+escape(ui["hero_art"],quote=True)+'"></figure>'
         # Preserve existing localized headings, search and merchant disclosure.
         shopping_hero=shopping_hero.replace('<span class="kicker">','<div class="hero-copy"><span class="kicker">',1).replace('</section>','</div>'+hero_art+'</section>',1)
         # Same full-catalog search at the top header, above the primary category nav.

@@ -194,6 +194,7 @@ class TestGuides(unittest.TestCase):
                     if lang=="ar": self.assertIn('dir="rtl"',page)
                     self.assertIn('property="og:image" content="'+server.PUBLIC_URL+'ratgeber/hero-shopping.webp"',page)
                     self.assertIn('src="/ratgeber/hero-shopping.webp"',page)
+                    self.assertNotRegex(page,r'(?s)<figure class="hero-illustration">[^<]*<img[^>]*>\s*<figcaption')
                     self.assertIn('class="local-resources"',page)
                     self.assertIn('class="local-header-search"',page)
                     self.assertIn('class="local-department-nav"',page)

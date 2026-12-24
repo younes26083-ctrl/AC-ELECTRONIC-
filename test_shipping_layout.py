@@ -186,9 +186,9 @@ function check(f){
           const prices=[...d.querySelectorAll('.local-product')].map(x=>Number(x.dataset.price));const descending=prices.every((p,i)=>!i||prices[i-1]>=p);
           const head=d.querySelector('.local-header-search'),hero=d.querySelector('.hero-illustration'),resources=d.querySelector('.local-resources');
           const product=cards[0],photo=product.querySelector('.local-product-photo'),productImage=photo.querySelector('img'),box=photo.getBoundingClientRect(),pi=productImage.getBoundingClientRect(),price=product.querySelector('.product-price').getBoundingClientRect(),shipping=product.querySelector('.catalog-shipping').getBoundingClientRect(),cta=product.querySelector('.local-buy').getBoundingClientRect();
-          const img=hero.querySelector('img'),caption=hero.querySelector('figcaption'),im=img.getBoundingClientRect(),fr=hero.getBoundingClientRect(),cr=caption.getBoundingClientRect(),section=hero.closest('.shophero').getBoundingClientRect();
+          const img=hero.querySelector('img'),caption=hero.querySelector('figcaption'),im=img.getBoundingClientRect(),fr=hero.getBoundingClientRect(),cr=caption?caption.getBoundingClientRect():{height:0},section=hero.closest('.shophero').getBoundingClientRect();
           results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,
-            hero:hero.getBoundingClientRect().width>0, imageWidth:im.width,imageHeight:im.height,figureHeight:fr.height,captionHeight:cr.height,heroHeight:section.height, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
+            hero:hero.getBoundingClientRect().width>0, imageWidth:im.width,imageHeight:im.height,figureHeight:fr.height,captionHeight:cr.height,captionAbsent:!caption,heroHeight:section.height, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
             resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, shippingLang:product.querySelector(".catalog-shipping").lang, shippingHeight:shipping.height, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
             filtered, favorites, compare, descending, productPhotoHeight:box.height, productImageHeight:pi.height, productPhotoWidth:box.width, productImageWidth:pi.width, fit:w.getComputedStyle(productImage).objectFit==='contain', imageLoaded:productImage.naturalWidth===640&&productImage.naturalHeight===941, order:box.bottom<=price.top&&price.bottom<=shipping.top&&shipping.bottom<=cta.top};
           }catch(error){results[f.id]={error:String(error),stack:String(error.stack),card:f.contentDocument.querySelector(".local-product")?.outerHTML.slice(0,3000),saved:!!f.contentDocument.querySelector("#saved-products")}}document.getElementById('out').textContent=JSON.stringify(results);
@@ -216,7 +216,9 @@ function check(f){
             self.assertEqual(row["products"],8,mode)
             self.assertGreater(row["imageWidth"],100,mode)
             self.assertLessEqual(abs(row["imageHeight"]-row["imageWidth"]*941/1672),2,(mode,row))
-            self.assertLessEqual(abs(row["figureHeight"]-row["imageHeight"]-row["captionHeight"]),3,(mode,row))
+            self.assertTrue(row["captionAbsent"],mode)
+            self.assertEqual(row["captionHeight"],0,mode)
+            self.assertLessEqual(abs(row["figureHeight"]-row["imageHeight"]),3,(mode,row))
             self.assertLessEqual(row["heroHeight"],900 if mode.endswith("-phone") else 680,(mode,row))
             self.assertGreaterEqual(row["productPhotoHeight"],128,mode)
             self.assertLessEqual(row["productPhotoHeight"],160 if mode.endswith("-phone") else 220,(mode,row))
