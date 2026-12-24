@@ -50,13 +50,29 @@ GROUPS = {
     "gutschein": ("Gutscheinrechner", "Wie viel bleibt zu zahlen?", "Probiere einen Warenwert und den Betrag deines Gutscheins aus. Die Rechnung setzt voraus, dass der Gutschein für den Artikel gilt und der Versand separat bezahlt wird. Hier werden keine Gutscheine ausgegeben.")
 }
 
-DATES = 'Preisbeispiele vom 19.12.2026. Versand kommt hinzu, sofern er nicht ausdrücklich enthalten ist. Preise und Verfügbarkeit können sich ändern. Nur zum Vergleich, kein Verkauf.'
+DATES = 'Historische Preisbeispiele vom 19.12.2026. Keine aktuellen Live-Preise oder Verfügbarkeitszusagen. Nur redaktionelle Vorschau, kein Verkauf.'
 SHORT = {"uhren":"Smartwatch", "audio":"Kopfhörer", "zeit":"Erlebnis für zwei"}
 def money(cents):
     return f"{cents//100:,}".replace(",", ".")+f",{cents%100:02d} €"
 
 def source(x):
     return escape(urlsplit(x["src"]).hostname.removeprefix("www."))
+
+def live_catalog_cta():
+    # The editorial pages never hand off to an unapproved merchant, checkout
+    # or tracking URL. The distinct buy=1 catalogue enforces live eligibility.
+    return ('<aside class="accta" aria-label="Aktuelle Partnerangebote"><strong>Vorschau – hier nicht kaufbar</strong>'
+            '<p>Die Beispiele sind redaktionell. Hier sind keine Bestellung, Buchung oder Zahlung möglich.</p>'
+            '<nav class="acnav" aria-label="Zum aktuellen Shop"><a class="accta-primary" href="/produkte?buy=1">Aktuell kaufbare Partnerangebote ansehen →</a>'
+            '<a href="/">Zum aktuellen AC GlobalShop</a></nav></aside>')
+
+def delivery_note(x):
+    if x["slug"]=="dinner-muenchen":
+        return ('<small class="acnote">Anbieterinformation geprüft am 24.12.2026: Der Gutschein ist als PDF per E-Mail '
+                'kostenfrei erhältlich; bei physischem Versand können Versandkosten anfallen. Termine sind beim Veranstalter zu prüfen.</small>')
+    if x["kind"]=="zeit":
+        return '<small class="acnote">Gutscheinzustellung, mögliche Zusatzkosten und Wunschtermin sind beim Anbieter zu prüfen.</small>'
+    return '<small class="acnote">Bei physischen Waren können Versandkosten hinzukommen. Aktuellen Gesamtpreis beim Händler prüfen.</small>'
 
 CSS = """
 .acx{font:16px/1.58 system-ui,-apple-system,sans-serif;color:#132c43;--blue:#133958;--teal:#006a66;--border:#d9e2ea;overflow-wrap:anywhere}
@@ -77,6 +93,9 @@ CSS = """
 .acx .achead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:20px 0;border-bottom:1px solid var(--border)}
 .acx .aclogo{font-size:22px;letter-spacing:-.03em;color:#15334d}.acx .aclogo span{padding:6px 8px;background:var(--blue);color:white;border-radius:9px;margin-right:7px}
 .acx .acintro{padding:clamp(20px,4vw,44px) 0 19px;max-width:840px}.acx .acintro p{max-width:74ch;font-size:17px}
+.acx .accta{padding:16px 20px;border:2px solid #006a66;background:#fff;border-radius:14px;margin:18px 0}
+.acx .accta>strong{font-size:18px;color:#15334d}.acx .accta p{margin:4px 0 0}.acx .accta .acnav{margin:12px 0 0}
+.acx a.accta-primary{display:inline-block;background:#006a66;color:white;padding:10px 16px;border-radius:9px;max-width:100%;white-space:normal;text-align:center}
 .acx .acpanel{padding:22px 24px;border:1px solid #ccdfe5;border-radius:16px;background:#e8f3f5;margin-bottom:16px}
 .acx .acform{display:flex;gap:12px 22px;align-items:end;flex-wrap:wrap}.acx .acform label{font-size:14px;font-weight:650;flex:1 1 145px}
 .acx select,.acx input{display:block;background:white;color:#132c43;min-height:46px;border:1px solid #93abb8;font:inherit;font-size:17px;border-radius:8px;padding:9px 12px;margin-top:5px;width:100%}
@@ -96,8 +115,8 @@ def home():
     tiles=[]
     for k,tag in [("uhren","5 Modelle"),("audio","4 Modelle"),("zeit","3 Erlebnisse")]:
         title,q,_=GROUPS[k]
-        tiles.append(f'<a href="/{k}"><img loading="lazy" src="/ratgeber/{k}.jpg" alt="Symbolbild · {title}"><small>{tag} · {title}</small><strong>{q}</strong><b>Vergleichen →</b></a>')
-    return ('<style>'+CSS+'</style><section class="acx" id="vergleich" style="margin:30px 0"><div class="kicker">Für Deutschland · 12 Beispiele</div><h2>Technik und Erlebnisse im Vergleich</h2><div class="acgrid">'+''.join(tiles)+'</div><nav class="acnav" aria-label="Preisrechner"><a href="/geschenke">Geschenkbudget prüfen →</a><a href="/gutschein">Restbetrag mit Gutschein berechnen →</a></nav><small>Symbolbilder · '+DATES+'</small></section>')
+        tiles.append(f'<a href="/{k}"><img loading="lazy" src="/ratgeber/{k}.jpg" alt="Symbolbild · {title}"><small>{tag} · {title}</small><strong>{q}</strong><b>Preisbeispiele ansehen →</b></a>')
+    return ('<style>'+CSS+'</style><section class="acx" id="vergleich" style="margin:30px 0"><div class="kicker">Redaktionelle Vorschau · keine Kaufangebote</div><h2>Historische Vergleichsbeispiele für Technik und Erlebnisse</h2>'+live_catalog_cta()+'<div class="acgrid">'+''.join(tiles)+'</div><nav class="acnav" aria-label="Preisrechner"><a href="/geschenke">Geschenkbudget prüfen →</a><a href="/gutschein">Restbetrag mit Gutschein berechnen →</a></nav><small>Symbolbilder · '+DATES+'</small></section>')
 
 def card(x,via=""):
     title=escape(x["name"])
@@ -105,11 +124,11 @@ def card(x,via=""):
     label=escape(x["tag"])
     extra="" if via.startswith(("geschenke","gutschein")) else benchmark(x)
     return (f'<a href="{ref}" data-cost="{x["cents"]}" data-group="{label}" data-kind="{x["kind"]}">'
-            f'<small>{SHORT[x["kind"]]} · {label}</small><strong>{title}</strong><span>{escape(x["focus"])}</span>'
-            f'<b>{money(x["cents"])} <i>Details →</i></b><small>{source(x)} · {escape(x["code"])}</small>{extra}</a>')
+            f'<small>Vorschau · {SHORT[x["kind"]]} · {label}</small><strong>{title}</strong><span>{escape(x["focus"])}</span>'
+            f'<b>Preisbeispiel: {money(x["cents"])} <i>Details →</i></b><small>{source(x)} · {escape(x["code"])}</small>{extra}</a>')
 
 def search_results():
-    return ("""<div class="acx" id="acx-suche" hidden><h2>Passende Vergleichsbeispiele</h2><small class="acnote">"""+DATES+
+    return ("""<div class="acx" id="acx-suche" hidden><h2>Passende historische Vergleichsbeispiele – keine Kaufangebote</h2>"""+live_catalog_cta()+'<small class="acnote">'+DATES+
             '</small><div class="acgrid">'+''.join(card(x) for x in ITEMS)+"""</div></div>
 <script>(function(){
 const q=document.getElementById("product-search"),c=document.getElementById("product-category"),box=document.getElementById("acx-suche");
@@ -167,7 +186,7 @@ def layout(path,key,title,desc,body,base):
 <meta property="og:image" content="{base}ratgeber/{key}.jpg"><meta property="og:locale" content="de_DE">
 <style>body{{background:#f5f8fa;margin:0 auto;width:min(92%,1120px)}}{CSS}</style></head>
 <body class="acx"><header class="achead"><a class="aclogo" href="/"><span>AC</span>GlobalShop</a><small>Deutschland · Vorschau ohne Verkauf</small></header>
-{links(key)}<main>{body}</main><footer class="acbottom"><a href="/#vergleich">Alle Themen →</a><small class="acnote">AC GlobalShop · Redaktioneller Vergleich. Hier sind keine Käufe, Buchungen oder Zahlungen möglich.</small></footer></body></html>''').encode()
+{links(key)}<main>{live_catalog_cta()}{body}</main><footer class="acbottom"><a href="/#vergleich">Alle Themen →</a><small class="acnote">AC GlobalShop · Redaktioneller Vergleich. Hier sind keine Käufe, Buchungen oder Zahlungen möglich.</small></footer></body></html>''').encode()
 
 def guide(key,base,tagged=False):
     label,q,desc=GROUPS[key]
@@ -190,7 +209,7 @@ def detail(slug,base,origin=""):
     others=[y for y in ITEMS if y["kind"]==k and y!=x]
     name=escape(x["name"])
     body=(f'<article class="acitem"><div class="kicker">{SHORT[k]} · {escape(x["tag"])}</div><h1>{name}</h1>'
-          f'<small>Artikelpreis · {source(x)}</small><div class="acprice">{money(x["cents"])}</div><small>{DATES}</small>{benchmark(x,True)}<h2>{escape(x["focus"])}</h2><p>{escape(x["note"])}</p>'
+          f'<small>Historischer Artikelpreis · {source(x)} · Stand 19.12.2026</small><div class="acprice">{money(x["cents"])}</div><small>{DATES}</small>{delivery_note(x)}{benchmark(x,True)}<h2>{escape(x["focus"])}</h2><p>{escape(x["note"])}</p>'
           f'<small>Quelle der Preis- und Produktangaben · {source(x)} · Referenz {escape(x["code"])} · 19.12.2026</small>'
           f'<nav class="acnav"><a href="/{back}">← {GROUPS[back][0]}</a></nav></article><h2>Weitere {GROUPS[k][0] if k!="zeit" else "Erlebnisse"}</h2>')
     body+='<div class="acgrid">'+''.join(card(y) for y in others)+'</div>'
