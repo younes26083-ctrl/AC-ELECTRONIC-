@@ -1021,6 +1021,7 @@ def study_info_page():
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification):
         page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
+    if affiliate_pilot_enabled(): page=page.replace('</head>','<style>'+europe.SHOP_BACKDROP_CSS+'</style></head>',1)
     return home_language_navigation(page).replace("__SITE__",PUBLIC_URL).encode()
 
 def study_info_sitemap():
@@ -1581,11 +1582,7 @@ def international_catalog_page(params,pending=False,full=False):
 
 PUBLIC_HOME_PRODUCTS_PER_CATEGORY=12
 
-def public_catalog(offers=None, *, category_section=""):
-    from html import escape
-    offers=approved_offers() if offers is None else offers
-    if affiliate_pilot_enabled():
-        offers=[o for o in offers if affiliate_purchase_allowed(o)]
+def public_catalog_sample(offers):
     offers=sorted(offers[:PUBLIC_CATALOG_LIMIT],key=lambda o:(CATEGORY_NAMES.get(o.get("category","other"),"Weitere Produkte"),o["price_cents"]))
     total=len(offers)
     if study_mode():
@@ -1599,6 +1596,38 @@ def public_catalog(offers=None, *, category_section=""):
             per_category[category]=per_category.get(category,0)+1
             sample.append(offer)
         offers=sample
+
+    return offers,total
+
+def localized_storefront_data():
+    # Exact same active-gate group counts and representative home catalog as
+    # German landing. Cache-only approved_offers; no network fetch or tracking.
+    eligible=eligible_catalog_offers(approved_offers(scope="all"))
+    counts={}
+    for o in eligible:
+        key=catalog_group(o)
+        counts[key]=counts.get(key,0)+1
+    asset_exists=Path(__file__).with_name("ratgeber").joinpath(CATEGORY_PHOTO_ASSET).is_file()
+    groups=[dict(key=k,count=n,href=department_group_href(k),
+                 crop=CATEGORY_PHOTO_CROPS[k][0] if asset_exists and k in CATEGORY_PHOTO_CROPS else "")
+            for k,n in sorted(counts.items(),key=lambda pair:(-pair[1],pair[0]))]
+    # Same source, EUR scope and pre-filter bounded snapshot as study homepage.
+    home=[o for o in approved_offers()[:PUBLIC_CATALOG_LIMIT] if affiliate_purchase_allowed(o)]
+    sample,total=public_catalog_sample(home)
+    products=[]
+    for o in sample:
+        images=preview_image_list(o)
+        products.append(dict(title=o["title"],shop=o["shop"],market=o["market"],category=o.get("category","other") if o.get("category","other") in CATEGORY_NAMES else "other",path=product_path(o),
+                             price_cents=o["price_cents"],image=images[0] if images else "",stamp=o["checked_at"],
+                             shipping_html=shipping_card_html(o)))
+    return dict(groups=groups,products=products,home_total=total)
+
+def public_catalog(offers=None, *, category_section=""):
+    from html import escape
+    offers=approved_offers() if offers is None else offers
+    if affiliate_pilot_enabled():
+        offers=[o for o in offers if affiliate_purchase_allowed(o)]
+    offers,total=public_catalog_sample(offers)
     live=commercial_ready()
     parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><div class="catalog-head"><div><p class="catalog-kicker">AC GLOBALSHOP · MARKTPLATZ</p><h2 id="products-title">Entdecke aktuelle Produkte</h2><p>Aktuelle Preise und Originalbilder aus Händlerdaten.</p></div><strong class="catalog-count">'+str(total)+' Produkte</strong></div>']
     if affiliate_pilot_enabled(): parts.append(category_section)
@@ -1872,6 +1901,7 @@ def study_catalog_landing():
     page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Produktbilder stammen aus zugelassenen Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification): page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
+    if pilot: page=page.replace("</head>","<style>"+europe.SHOP_BACKDROP_CSS+"</style></head>",1)
     return home_language_navigation(page).replace("</head>",PREVIEW_CAMPAIGN_CSS+"</head>",1).replace("__SITE__",PUBLIC_URL).encode()
 
 # The sitemap must never block on the external catalogue's initial download.
@@ -2497,7 +2527,8 @@ class Handler(BaseHTTPRequestHandler):
             if path[1:] in europe.LANGS:
                 lang=path[1:]
                 if self.command=="GET": europe.record(lang,urlsplit(self.path).query)
-                return self.send_body(200,europe.render(lang,PUBLIC_URL,buyable=affiliate_pilot_enabled()),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
+                pilot=affiliate_pilot_enabled()
+                return self.send_body(200,europe.render(lang,PUBLIC_URL,buyable=pilot,storefront=localized_storefront_data() if pilot else None),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
             if path[1:] in auswahl.GROUPS:
                 slug=path[1:]
                 tagged=kaufhilfe.tagged(urlsplit(self.path).query,slug)
