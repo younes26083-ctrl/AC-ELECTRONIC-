@@ -61,10 +61,10 @@ def source(x):
 def live_catalog_cta():
     # The editorial pages never hand off to an unapproved merchant, checkout
     # or tracking URL. The distinct buy=1 catalogue enforces live eligibility.
-    return ('<aside class="accta" aria-label="Aktuelle Partnerangebote"><strong>Vorschau – hier nicht kaufbar</strong>'
-            '<p>Die Beispiele sind redaktionell. Hier sind keine Bestellung, Buchung oder Zahlung möglich.</p>'
-            '<nav class="acnav" aria-label="Zum aktuellen Shop"><a class="accta-primary" href="/produkte?buy=1">Aktuell kaufbare Partnerangebote ansehen →</a>'
-            '<a href="/">Zum aktuellen AC GlobalShop</a></nav></aside>')
+    return ('<aside class="accta" aria-label="Aktuelle Angebote"><strong>Aktuelle Angebote entdecken</strong>'
+            '<p>Dieses Preisbeispiel dient der Orientierung und ist kein Kaufangebot.</p>'
+            '<nav class="acnav" aria-label="Zum aktuellen Shop"><a class="accta-primary" href="/produkte?buy=1">Kaufbare Angebote ansehen →</a>'
+            '<a href="/">Zur Startseite</a></nav></aside>')
 
 def delivery_note(x):
     if x["slug"]=="dinner-muenchen":
@@ -93,8 +93,8 @@ CSS = """
 .acx .achead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:20px 0;border-bottom:1px solid var(--border)}
 .acx .aclogo{font-size:22px;letter-spacing:-.03em;color:#15334d}.acx .aclogo span{padding:6px 8px;background:var(--blue);color:white;border-radius:9px;margin-right:7px}
 .acx .acintro{padding:clamp(20px,4vw,44px) 0 19px;max-width:840px}.acx .acintro p{max-width:74ch;font-size:17px}
-.acx .accta{padding:16px 20px;border:2px solid #006a66;background:#fff;border-radius:14px;margin:18px 0}
-.acx .accta>strong{font-size:18px;color:#15334d}.acx .accta p{margin:4px 0 0}.acx .accta .acnav{margin:12px 0 0}
+.acx .accta{padding:12px 16px;border:1px solid #a8c9c5;background:#f7fbfa;border-radius:12px;margin:14px 0}
+.acx .accta>strong{font-size:16px;color:#15334d}.acx .accta p{margin:4px 0 0}.acx .accta .acnav{margin:8px 0 0}
 .acx a.accta-primary{display:inline-block;background:#006a66;color:white;padding:10px 16px;border-radius:9px;max-width:100%;white-space:normal;text-align:center}
 .acx .acpanel{padding:22px 24px;border:1px solid #ccdfe5;border-radius:16px;background:#e8f3f5;margin-bottom:16px}
 .acx .acform{display:flex;gap:12px 22px;align-items:end;flex-wrap:wrap}.acx .acform label{font-size:14px;font-weight:650;flex:1 1 145px}
