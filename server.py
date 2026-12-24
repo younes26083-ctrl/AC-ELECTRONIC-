@@ -1320,7 +1320,7 @@ def preview_campaign(total=None, compact=False):
         cards.append('<a class="ac-motif '+cls+'" href="/'+slug+'"><span class="ac-motif-art"><img width="941" height="1672" loading="lazy" decoding="async" src="/ratgeber/'+slug+'.jpg" alt="'+escape(alt,quote=True)+'"></span><span>'+escape(title)+' →</span><small>Symbolbild · Ratgeber</small></a>')
     count=(str(total)+' Händlerangebote · ' if isinstance(total,int) and total>0 else '')
     pilot=affiliate_pilot_enabled()
-    primary=('<a class="primary" href="/produkte?buy=1">Jetzt beim Partner kaufen →</a>' if pilot else '<a class="primary" href="/produkte">Alle Produkte entdecken →</a>')
+    primary=('<a class="primary" href="/produkte?buy=1">Jetzt kaufen →</a>' if pilot else '<a class="primary" href="/produkte">Alle Produkte entdecken →</a>')
     disclosure=('Illustrative Produktmotive. Ausgewählte Partnerangebote mit Kauf beim Händler; andere Produkte bleiben Vorschau.' if pilot else 'Illustrative Produktmotive zur Inspiration. Produktvorschau ohne Verkauf oder Kaufvermittlung.')
     return ('<section class="ac-campaign'+(' ac-campaign-compact' if compact else '')+'" aria-label="Einkaufsinspiration">'
             '<div class="ac-campaign-copy"><p class="ac-campaign-kicker">AC GLOBALSHOP · ENTDECKEN &amp; VERGLEICHEN</p>'
@@ -1401,7 +1401,10 @@ def international_catalog_page(params,pending=False,full=False):
         parts.append('<small>'+escape(o["market"])+' · '+escape(o["shop"])+'</small><h2>'+title+'</h2><strong class="price">'+escape(price_label(o))+'</strong><small>Preis laut Händlerdaten</small>')
         if affiliate_pilot_enabled() and not eligible:
             parts.append('<small><strong>Produktvorschau · kein Kauflink verfügbar</strong></small>')
-        parts.append('<a class="detail" href="'+path+'">'+('Zum Kauf beim Partner · Werbung' if eligible else ('Vorschau ansehen' if affiliate_pilot_enabled() else 'Produktdetails / Details'))+'</a></article>')
+        if eligible:
+            parts.append('<small>Werbung · Kauf beim Händler</small><a class="detail" href="'+path+'">Jetzt kaufen</a></article>')
+        else:
+            parts.append('<a class="detail" href="'+path+'">'+('Vorschau ansehen' if affiliate_pilot_enabled() else 'Produktdetails / Details')+'</a></article>')
     parts.append('</section><nav class="pagination" aria-label="Ergebnisseiten">')
     if page>1: parts.append('<a href="'+escape(href(page-1),quote=True)+'">Zurück</a>')
     parts.append('<span>'+str(page)+' / '+str(total_pages)+'</span>')
@@ -1482,7 +1485,7 @@ def public_catalog(offers=None):
             parts.append('<span class="product-category">'+escape(CATEGORY_NAMES.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3><a href="'+product_path(o)+'">'+title+'</a></h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
             parts.append('<a class="detail-link" href="'+product_path(o)+'">Produktdetails / Details</a><div class="card-actions"><button type="button" class="save-product" aria-pressed="false">♡ Merken</button><label><input type="checkbox" class="compare-check"> Vergleichen</label></div>')
             if affiliate_purchase_allowed(o):
-                parts.append('<a class="live-buy" href="'+product_path(o)+'">Zum Händler · Werbung · Tracking-Auswahl</a>')
+                parts.append('<small>Werbung · Kauf beim Händler</small><a class="live-buy" href="'+product_path(o)+'">Jetzt kaufen</a>')
             elif live:
                 parts.append('<a class="live-buy" href="'+escape(o["url"],quote=True)+'" target="_blank" rel="sponsored noopener noreferrer">Zum Händler · Werbung</a>')
             else:
