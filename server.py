@@ -1040,6 +1040,23 @@ def preview_legal_links(body):
     marker = b"</footer>" if b"</footer>" in body else b"</body>"
     return body.replace(marker, links + marker, 1)
 
+def customer_support_links(body):
+    """Plain links only: no external SDK, embedded resource, cookies or automatic requests."""
+    links = ('<aside aria-label="Kundenservice" lang="de" style="box-sizing:border-box;'
+             'max-width:1070px;margin:1rem auto;padding:1rem;display:block;'
+             'background:#f1f6f2;color:#16382d;border:1px solid #dce6de;border-radius:12px;'
+             'overflow-wrap:anywhere;line-height:1.55;font:inherit">'
+             '<strong>Kundenservice:</strong> '
+             '<a href="https://wa.me/491746565087" rel="noopener noreferrer" '
+             'target="_blank" style="color:#126044;text-decoration:underline">WhatsApp (externer Dienst)</a>'
+             ' · <a href="mailto:ac.engeneering@outlook.com" style="color:#126044;text-decoration:underline">ac.engeneering@outlook.com</a>'
+             '<p style="margin:.4rem 0 0;font-size:.9em">Beim Öffnen von WhatsApp verlassen Sie diese Website; '
+             'der externe Dienst kann Ihre Daten verarbeiten. Alternativ können Sie uns direkt per E-Mail kontaktieren. '
+             'Bitte senden Sie keine Zahlungsdaten oder Passwörter.</p></aside>').encode()
+    if b'href="https://wa.me/491746565087"' in body:
+        return body
+    return body.replace(b"</body>", links + b"</body>", 1)
+
 def preview_legal_page(path):
     from html import escape
     title, var = PREVIEW_LEGAL_ROUTES[path]
@@ -2107,6 +2124,8 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if status in (200, 400) and typ.startswith("text/html") and preview_public_path(path):
             body=preview_legal_links(body)
+            if status == 200 and path != "/study" and preview_legal_ready():
+                body=customer_support_links(body)
         self.send_response(status)
         if status == 200 and len(body) >= 65536 and path in ("/", "/sitemap.xml", "/sitemap-urls.xml"):
             self.send_header("Vary", "Accept-Encoding")
