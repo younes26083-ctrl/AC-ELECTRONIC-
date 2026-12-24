@@ -456,7 +456,8 @@ class Tests(unittest.TestCase):
             self.assertIn('class="department-card"',page)
             hero=page.split('<section class="hero-market">',1)[1].split('</section>',1)[0]
             self.assertIn('src="/ratgeber/hero-shopping.webp"',hero)
-            self.assertIn('KI-Illustration · keine Produktdarstellung',hero)
+            self.assertIn("keine Produktdarstellung",hero)
+            self.assertNotIn("<figcaption",hero)
             self.assertNotIn('class="hero-tile"',hero)
             self.assertNotIn(s.product_path(sample),hero)
             self.assertNotIn(image,hero)
@@ -830,7 +831,8 @@ class StartupPartnerTests(unittest.TestCase):
             actual=s.study_catalog_landing().decode()
             hero=actual.split('<section class="hero-market">',1)[1].split('</section>',1)[0]
             self.assertIn('src="/ratgeber/hero-shopping.webp"',hero)
-            self.assertIn('KI-Illustration · keine Produktdarstellung',hero)
+            self.assertIn("keine Produktdarstellung",hero)
+            self.assertNotIn("<figcaption",hero)
             self.assertNotIn('class="hero-tile"',hero)
 
             self.assertIn('href="/produkte?buy=1">Kaufbare Angebote ansehen',actual)

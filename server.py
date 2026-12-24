@@ -1744,8 +1744,7 @@ def homepage_illustration():
     return ('<figure class="hero-visual hero-illustration">'
             '<img src="/ratgeber/hero-shopping.webp" width="1672" height="941" '
             'loading="eager" fetchpriority="high" decoding="async" '
-            'alt="Illustration eines blauen Einkaufswagens mit bunten Einkaufstaschen">'
-            '<figcaption>KI-Illustration · keine Produktdarstellung</figcaption></figure>')
+            'alt="Illustration eines blauen Einkaufswagens mit bunten Einkaufstaschen · keine Produktdarstellung"></figure>')
 
 def editorial_picture(o, eager=False):
     from html import escape
