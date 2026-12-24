@@ -34,6 +34,13 @@ class LegalPreviewTests(unittest.TestCase):
                         self.assertIn(b'href="/impressum"',body,path)
                         self.assertIn(b'href="/datenschutz"',body,path)
                         self.assertNotIn(b'rel="sponsored',body,path)
+                        if path == "/study":
+                            self.assertNotIn(b'https://wa.me/', body, path)
+                        else:
+                            self.assertEqual(body.count(b'href="https://wa.me/491746565087"'),1,path)
+                            self.assertIn(b'href="mailto:ac.engeneering@outlook.com"',body,path)
+                            self.assertIn(b'rel="noopener noreferrer" target="_blank"', body,path)
+                            self.assertNotIn(b'src="https://wa.me/',body,path)
                     client.request("HEAD","/impressum")
                     response=client.getresponse()
                     self.assertEqual(response.status,200)
@@ -50,6 +57,13 @@ class LegalPreviewTests(unittest.TestCase):
                     self.assertNotIn("image:image",ET.tostring(xml).decode())
                 finally:
                     client.close();httpd.shutdown()
+    def test_customer_support_link_is_additive_and_idempotent(self):
+        page=b"<html><body><main>Fixture</main><footer>Legal</footer></body></html>"
+        updated=s.customer_support_links(page)
+        self.assertIn(b"<main>Fixture</main><footer>Legal</footer>", updated)
+        self.assertIn(b"externer Dienst", updated)
+        self.assertEqual(s.customer_support_links(updated),updated)
+        self.assertEqual(s.customer_support_links(b"not HTML"),b"not HTML")
     def test_image_allowlist_filters_unreviewed_hosts_from_html_and_sitemap(self):
         sample=offer(image_url="https://unknown.example/one.png",
                      image_urls=["https://approved.example/two.png","https://unknown.example/three.png"])
