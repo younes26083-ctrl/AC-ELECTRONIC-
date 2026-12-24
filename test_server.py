@@ -664,6 +664,66 @@ class StartupPartnerTests(unittest.TestCase):
         data=dict(merchant_id="122456",_member=True,offer_id="122456:123",shop="ROCKBROS",title="Glove",url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p=123")
         data.update(overrides)
         return offer(**data)
+    def test_department_groups_are_exact_unique_eligible_and_filterable(self):
+        import re
+        def member(i,title,category="sports",**extra):
+            return self.member(gtin="",offer_id="122456:"+str(i),title=title,category=category,
+                url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(i),**extra)
+        bags=[member(1000+i,"Rennrad Lenkertasche Modell "+str(i)) for i in range(52)]
+        rows=bags+[member(2000,"Fahrradhelm Visier"),member(2001,"Fahrradhandschuhe für Rennrad"),
+              member(2002,"MINI Fahrradpumpe"),member(2003,"GPS Fahrradcomputer-Halterung"),
+              member(2004,"Rennrad Fahrradpedale"),member(2005,"Darwin Kinderfahrrad"),
+              member(2006,"Yoga Matte"),member(2007,"Bohrmaschine",category="tools"),
+              dict(bags[0]),member(3000,"Rennrad Lenkertasche Vorschau",_member=False)]
+        with patch.dict(os.environ,self.config(),clear=True):
+            s._sync_rows["awin"]=rows
+            s._sync_state["awin"]={"state":"ready"};s._first_sync_complete.set()
+            offers=s.approved_offers(scope="all")
+            self.assertEqual(len(s.eligible_catalog_offers(offers)),60)
+            for home in (s.public_landing().decode(),s.study_catalog_landing().decode()):
+                section=home.split('<section id="kategorien"',1)[1].split('</section>',1)[0]
+                cards=re.findall(r'data-group="([^"]+)".*?<small>([0-9]+) Angebote</small>',section)
+                self.assertEqual(dict(cards),{"sport-bags":"52","sport-protection":"1","sport-clothing":"1","sport-tools":"1","sport-tech":"1","sport-parts":"1","sport-bikes":"1","sport-other":"1","tools":"1"})
+                self.assertNotIn("<img",section)
+                self.assertIn('/produkte?buy=1&amp;group=sport-bags',section)
+                self.assertIn('/produkte?buy=1">Alle ansehen',section)
+                nav=home.split('<nav class="department-nav"',1)[1].split('</nav>',1)[0]
+                self.assertIn('href="/produkte?buy=1">Alle Produkte',nav)
+                for group,count in cards:
+                    self.assertIn('href="/produkte?buy=1&amp;group='+group+'"',nav)
+                self.assertNotIn('data-department="sports"',nav)
+            for group,count in cards:
+                page=s.international_catalog_page({"buy":["1"],"group":[group]},full=True).decode()
+                self.assertIn('<p id="international-results">'+count+' Treffer',page)
+                self.assertIn('name="group" value="'+group+'"',page)
+                self.assertNotIn("Vorschau ansehen",page)
+            page=s.international_catalog_page({"buy":["1"],"group":["sport-bags"]},full=True).decode()
+            self.assertIn("52 Treffer · Seite 1 von 2",page)
+            self.assertEqual(page.count('class="product"'),48)
+            self.assertIn("group=sport-bags&amp;buy=1&amp;page=2",page)
+            self.assertNotIn("Rennrad Fahrradpedale",page)
+            second=s.international_catalog_page({"buy":["1"],"group":["sport-bags"],"page":["2"]},full=True).decode()
+            self.assertIn("52 Treffer · Seite 2 von 2",second)
+            self.assertEqual(second.count('class="product"'),4)
+            self.assertNotIn("?page=2",second.split("</head>",1)[0])
+            query=s.international_catalog_page({"buy":["1"],"group":["sport-bags"],"q":["Modell 51"]},full=True).decode()
+            self.assertIn("1 Treffer · Seite 1 von 1",query)
+            self.assertIn("Rennrad Lenkertasche Modell 51",query)
+            self.assertNotIn("Rennrad Lenkertasche Vorschau",query)
+            invalid=s.international_catalog_page({"buy":["1"],"group":["<script>"]},full=True).decode()
+            self.assertNotIn('name="group"',invalid)
+            self.assertEqual(s.catalog_group(member(9999,"Rennrad Lenker Griff")),"sport-parts")
+            self.assertEqual(s.catalog_group(member(9998,"Rennrad Trikot")),"sport-clothing")
+    def test_department_nonpilot_keeps_preview_anchors_and_counts(self):
+        row=self.member(title="Fahrradlicht",category="sports")
+        with patch.dict(os.environ,{},clear=True),patch.object(s,"approved_offers",return_value=[row]):
+            home=s.public_landing().decode()
+            section=home.split('<section id="kategorien"',1)[1].split('</section>',1)[0]
+            self.assertIn('href="#produkte" data-department="sports"',section)
+            self.assertNotIn('buy=1',section)
+            self.assertIn("Sport &amp; Freizeit",section)
+            self.assertIn("1 Produkte",section)
+            self.assertNotIn("<img",section)
     def test_only_validated_startup_member_is_purchasable(self):
         cached=dict(self.member(),_member=False)
         stale=self.member(checked_at=(datetime.now(timezone.utc)-timedelta(hours=25)).isoformat(),offer_id="122456:99")
