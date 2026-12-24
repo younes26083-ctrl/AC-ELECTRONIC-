@@ -20,20 +20,31 @@ class ShippingLayoutTests(unittest.TestCase):
         fixture=test_server.StartupPartnerTests()
         row=fixture.member(title="ROCKBROS Ersatzkrempe Krempe für Kinderhelm BMX MTB Downhill",gtin="17841898469599",price_cents=990,shipping_cents=None,brand="ROCKBROS",stock_status="in_stock")
         with patch.dict(os.environ,fixture.config(),clear=True):
-            page=s.public_product_page(row,[row]).decode()
+            page=s.awin_consent.decorate(s.public_product_page(row,[row]),"de").decode()
         page=html.escape(page,quote=True)
         script="""<script>
 const results={};
 function check(f){
  const d=f.contentDocument,w=f.contentWindow;
  const s=d.querySelector('.shipping-summary'), b=[...d.querySelectorAll('.affiliate-actions .buy')];
- const link=b[0],c=d.getElementById('affiliate-consent'),label=d.getElementById('affiliate-opt-in'),a=link.getBoundingClientRect(),r=label.getBoundingClientRect(),ca=w.getComputedStyle(link);
- const before=link.href,initial=!c.checked&&new URL(before).searchParams.get('cons')==='0';
- c.click();const opted=c.checked&&new URL(link.href).searchParams.get('cons')==='1';
- const u0=new URL(before),u1=new URL(link.href);u0.searchParams.delete('cons');u1.searchParams.delete('cons');const sameDestination=u0.href===u1.href;
- c.click();const declined=!c.checked&&link.href===before;
- c.click();w.dispatchEvent(new w.Event('pageshow'));const reset=!c.checked&&link.href===before;
- results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,before:s.getBoundingClientRect().bottom<a.top,count:b.length,width:a.width,full:Math.abs(a.width-d.querySelector('.affiliate-actions').getBoundingClientRect().width)<1,touch:a.height>=44&&r.height>=44,arrangement:r.bottom<=a.top,enabled:!label.hidden&&!c.disabled,text:link.textContent.trim()==='Zum Angebot →',initial,opted,declined,reset,sameDestination,contrast:ca.color==='rgb(255, 255, 255)'};
+ const link=b[0],panel=d.getElementById('ac-awin-panel'),yes=d.getElementById('ac-awin-accept'),no=d.getElementById('ac-awin-decline'),settings=d.getElementById('ac-awin-settings'),key='ac-awin-preference-v1';
+ const initialURL=link.dataset.optOutUrl,init=()=>new URL(link.href).searchParams.get('cons');
+ w.localStorage.removeItem(key);w.dispatchEvent(new w.StorageEvent('storage',{key}));
+ const initial=!panel.hidden&&init()==='0';
+ const a=link.getBoundingClientRect(),y=yes.getBoundingClientRect(),n=no.getBoundingClientRect(),ca=w.getComputedStyle(link),cy=w.getComputedStyle(yes),cn=w.getComputedStyle(no);
+ const equal=Math.abs(y.width-n.width)<1&&Math.abs(y.height-n.height)<1&&cy.backgroundColor===cn.backgroundColor&&cy.color===cn.color;
+ const arrangement=w.innerWidth>720?Math.abs(y.top-n.top)<1:n.top>=y.bottom;
+ yes.click();const opted=panel.hidden&&init()==='1';
+ const record=JSON.parse(w.localStorage.getItem(key));const saved=record.choice===true&&record.expiresAt-record.chosenAt===30*86400000;
+ const u0=new URL(initialURL),u1=new URL(link.href);u0.searchParams.delete('cons');u1.searchParams.delete('cons');const sameDestination=u0.href===u1.href;
+ w.dispatchEvent(new w.Event('pageshow'));const persisted=panel.hidden&&init()==='1';
+ settings.click();const reopened=!panel.hidden;no.click();const declined=panel.hidden&&init()==='0';
+ w.dispatchEvent(new w.Event('pageshow'));const declinedPersisted=panel.hidden&&init()==='0';
+ w.localStorage.setItem(key,JSON.stringify({version:1,choice:true,chosenAt:Date.now()-31*86400000,expiresAt:Date.now()-86400000}));
+ w.dispatchEvent(new w.StorageEvent('storage',{key}));const expired=!panel.hidden&&init()==='0';
+ w.localStorage.setItem(key,'corrupt');w.dispatchEvent(new w.StorageEvent('storage',{key}));const corrupt=!panel.hidden&&init()==='0';
+ w.localStorage.removeItem(key);w.dispatchEvent(new w.StorageEvent('storage',{key}));
+ results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,before:s.getBoundingClientRect().bottom<a.top,count:b.length,full:Math.abs(a.width-d.querySelector('.affiliate-actions').getBoundingClientRect().width)<1,touch:a.height>=44&&y.height>=44&&n.height>=44,arrangement,equal,enabled:!yes.disabled&&!no.disabled&&!settings.hidden,text:link.textContent.trim()==='Zum Angebot →',initial,opted,saved,persisted,reopened,declined,declinedPersisted,expired,corrupt,sameDestination,contrast:ca.color==='rgb(19, 38, 62)'&&ca.backgroundColor==='rgb(243, 106, 50)'};
 
  document.getElementById('out').textContent=JSON.stringify(results);
 }
@@ -54,7 +65,7 @@ function check(f){
             self.assertLessEqual(result["scroll"],result["inner"],size)
             self.assertTrue(result["before"],size)
             self.assertEqual(result["count"],1)
-            for key in ("full","touch","arrangement","enabled","text","initial","opted","declined","reset","sameDestination","contrast"):self.assertTrue(result[key],(size,key,result))
+            for key in ("full","touch","arrangement","equal","enabled","text","initial","opted","saved","persisted","reopened","declined","declinedPersisted","expired","corrupt","sameDestination","contrast"):self.assertTrue(result[key],(size,key,result))
     def test_mobile_and_desktop_catalog_shipping_before_purchase(self):
         chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
         if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
@@ -194,7 +205,8 @@ function check(f){
           const head=d.querySelector('.local-header-search'),hero=d.querySelector('.hero-illustration'),resources=d.querySelector('.local-resources');
           const product=cards[0],photo=product.querySelector('.local-product-photo'),productImage=photo.querySelector('img'),box=photo.getBoundingClientRect(),pi=productImage.getBoundingClientRect(),price=product.querySelector('.product-price').getBoundingClientRect(),shipping=product.querySelector('.catalog-shipping').getBoundingClientRect(),cta=product.querySelector('.local-buy').getBoundingClientRect();
           const img=hero.querySelector('img'),caption=hero.querySelector('figcaption'),im=img.getBoundingClientRect(),fr=hero.getBoundingClientRect(),cr=caption?caption.getBoundingClientRect():{height:0},section=hero.closest('.shophero').getBoundingClientRect();
-          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,
+          const cp=d.getElementById('ac-awin-panel'),cy=d.getElementById('ac-awin-accept'),cn=d.getElementById('ac-awin-decline'),cs=d.getElementById('ac-awin-settings');
+          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,consentLang:cp.lang,consentDir:cp.dir,consentControls:!!(cy&&cn&&cs),
             hero:hero.getBoundingClientRect().width>0, imageWidth:im.width,imageHeight:im.height,figureHeight:fr.height,captionHeight:cr.height,captionAbsent:!caption,heroHeight:section.height, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
             resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, shippingLang:product.querySelector(".catalog-shipping").lang, shippingHeight:shipping.height, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
             filtered, favorites, compare, descending, productPhotoHeight:box.height, productImageHeight:pi.height, productPhotoWidth:box.width, productImageWidth:pi.width, fit:w.getComputedStyle(productImage).objectFit==='contain', imageLoaded:productImage.naturalWidth===640&&productImage.naturalHeight===941, order:box.bottom<=price.top&&price.bottom<=shipping.top&&shipping.bottom<=cta.top};
@@ -203,7 +215,7 @@ function check(f){
         wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
         fixture_image="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='640'%20height='941'%3E%3Crect%20width='640'%20height='941'%20fill='gray'/%3E%3C/svg%3E"
         for lang in europe.LANGS:
-            page=html.escape(europe.render(lang,s.PUBLIC_URL,buyable=True,storefront=data).decode().replace("https://approved.example/product.png",fixture_image).replace('loading="lazy"','loading="eager"'),quote=True)
+            page=html.escape(s.awin_consent.decorate(europe.render(lang,s.PUBLIC_URL,buyable=True,storefront=data),lang).decode().replace("https://approved.example/product.png",fixture_image).replace('loading="lazy"','loading="eager"'),quote=True)
             for mode,width in (("phone",390),("desktop",1836)):
                 wrapper+='<iframe id="'+lang+'-'+mode+'" style="width:'+str(width)+'px;height:720px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe>'
         wrapper+='</body></html>'
@@ -233,6 +245,9 @@ function check(f){
             self.assertLessEqual(row["productImageWidth"],row["productPhotoWidth"],(mode,row))
             self.assertEqual(row["direction"],"rtl" if mode.startswith("ar-") else "ltr",mode)
             self.assertEqual(row["shippingLang"],mode.split("-")[0],mode)
+            self.assertEqual(row["consentLang"],mode.split("-")[0],mode)
+            self.assertEqual(row["consentDir"],"rtl" if mode.startswith("ar-") else "ltr",mode)
+            self.assertTrue(row["consentControls"],mode)
             self.assertLessEqual(row["shippingHeight"],220 if mode.endswith("-phone") else 185,(mode,row))
             self.assertEqual(row["filtered"],1,mode)
             self.assertEqual(row["favorites"],1,mode)
