@@ -1654,8 +1654,10 @@ def public_landing():
 def study_catalog_landing():
     """Public, read-only preview using approved feed rows; study and payment locks stay active."""
     from html import escape
-    offers=approved_offers()[:PUBLIC_CATALOG_LIMIT]
-    if not offers:
+    all_offers=approved_offers()[:PUBLIC_CATALOG_LIMIT]
+    pilot=affiliate_pilot_enabled()
+    offers=[o for o in all_offers if affiliate_purchase_allowed(o)] if pilot else all_offers
+    if not all_offers and not pilot:
         fallback=study_info_page()
         fallback=re.sub(rb'<section class="hero-market">.*?</section>',lambda _:preview_campaign().encode(),fallback,count=1,flags=re.S)
         fallback=fallback.replace(b'</head>',PREVIEW_CAMPAIGN_CSS.encode()+b'</head>',1)
@@ -1672,18 +1674,27 @@ def study_catalog_landing():
         tiles.append('<a href="#produkte" class="department-card" data-department="'+escape(k,quote=True)+'">'+(editorial_picture(sample) if sample else '')+'<span>'+escape(label(k))+'</span><small>'+str(len(items))+' Produkte</small></a>')
     page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – Produktvorschau und Preisvergleich</title><meta name="description" content="AC GlobalShop: unverbindliche Produktvorschau mit Informationen aus zugelassenen Händlerdaten. Konzeptstudie ohne Kaufvermittlung, Bestellungen oder Zahlungen."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:title" content="AC GlobalShop – Produktvorschau"><meta property="og:url" content="__SITE__"><meta name="theme-color" content="#13253c">'+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
     page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>Deutschland · Produktvorschau / Konzeptstudie</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
-    page+=europe.home()
-    if affiliate_pilot_enabled():
-        page=page.replace('Produktvorschau und Preisvergleich','Partnerangebote und Preisvergleich',1).replace('Konzeptstudie ohne Kaufvermittlung, Bestellungen oder Zahlungen.','Ausgewählte Produkte beim Partner kaufen. Keine Bestellungen oder Zahlungen bei AC GlobalShop.',1).replace('Deutschland · Produktvorschau / Konzeptstudie','Deutschland · Partnerangebote',1)
-        page+='<aside class="editorial-note"><strong>Jetzt bei unseren Partnern einkaufen.</strong> Werbung · AC GlobalShop kann bei einem qualifizierten Kauf eine Provision erhalten. Kauf, Zahlung, Versand und Rückgabe erfolgen beim Händler. Andere Produkte bleiben Vorschau. <a class="hero-cta" href="/produkte?buy=1">Kaufbare Angebote ansehen →</a></aside>'
+    if pilot:
+        page=page.replace('Produktvorschau und Preisvergleich','Produkte entdecken und Preise vergleichen',1).replace('AC GlobalShop: unverbindliche Produktvorschau mit Informationen aus zugelassenen Händlerdaten. Konzeptstudie ohne Kaufvermittlung, Bestellungen oder Zahlungen.','Entdecke aktuelle Angebote, vergleiche Preise und Lieferinformationen. Kauf und Zahlung erfolgen beim jeweiligen Händler.',1).replace('Deutschland · Produktvorschau / Konzeptstudie','International shoppen · Angebote vergleichen',1).replace('AC GlobalShop – Produktvorschau','AC GlobalShop – Angebote vergleichen',1)
+        page=page.replace('id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search"','id="mast-global-search" class="mast-search" method="get" action="/produkte"><input type="hidden" name="buy" value="1"><input id="mast-query" name="q" type="search"',1)
+        page=page.replace('<div class="mast-actions"><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></div>','<div class="mast-actions"><a href="/produkte?buy=1">Angebote</a><a href="#kategorien">Kategorien</a></div>',1)
+        featured=editorial_selection(offers)
+        hero=''.join('<a class="hero-tile" href="'+product_path(o)+'">'+editorial_picture(o,True)+'<span class="hero-tag"><span>'+escape(o["title"])+'</span><strong>'+f'{o["price_cents"]//100},{o["price_cents"]%100:02d} €'+'</strong></span></a>' for o in featured)
+        page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN</div><h1>Finden.<br>Vergleichen.<br>Kaufen.</h1><p>Entdecke die passenden Produkte, aktuelle Preise und Lieferinformationen. Wähle dein Angebot und bestelle beim Händler.</p><a class="hero-cta" href="/produkte?buy=1">Kaufbare Angebote ansehen <span aria-hidden="true">→</span></a><p style="font-size:.82rem;margin:14px 0 0">Werbung · Bei einem qualifizierten Kauf können wir eine Provision erhalten. Kauf und Zahlung beim jeweiligen Händler.</p></div><div class="hero-visual">'+hero+'</div></section>'
     else:
-        page+='<aside class="editorial-note"><strong>Unverbindliche Produktvorschau · Nichtkommerzielle Konzeptstudie.</strong> Produktinformationen und Preise dienen ausschließlich der Ansicht und dem Vergleich. Keine Kaufangebote durch AC GlobalShop, Bestellungen, Händlerweiterleitungen, Affiliate-Links oder Zahlungen.</aside>' 
-    page+=preview_campaign(len(offers))
+        page+=europe.home()
+        page+='<aside class="editorial-note"><strong>Unverbindliche Produktvorschau · Nichtkommerzielle Konzeptstudie.</strong> Produktinformationen und Preise dienen ausschließlich der Ansicht und dem Vergleich. Keine Kaufangebote durch AC GlobalShop, Bestellungen, Händlerweiterleitungen, Affiliate-Links oder Zahlungen.</aside>'
+        page+=preview_campaign(len(offers))
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>'+('Kauf beim Partner' if affiliate_pilot_enabled() else 'Produktvorschau')+'</strong><span>'+('Bestellung und Versand beim Händler' if affiliate_pilot_enabled() else 'Keine Bestellungen')+'</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Datenstand beachten</span></div></div>'
-    page+=auswahl.home()
+    if not pilot: page+=auswahl.home()
     page+='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div><a href="#produkte" data-department="all">Alle ansehen →</a></div><div class="department-grid">'+''.join(tiles)+'</div></section>'
-    page+=kaufhilfe.nav()
-    page+=international_catalog_link()+public_catalog(offers).replace('<div class="live-product-grid" id="product-grid">',auswahl.search_results()+'<div class="live-product-grid" id="product-grid">',1)
+    if pilot:
+        page+=public_catalog(offers).replace('<h2 id="products-title">Entdecke aktuelle Produkte</h2>','<h2 id="products-title">Aktuelle Angebote</h2>',1).replace(' EUR-Produkte und internationale Angebote durchsuchen →',' kaufbaren Angebote durchsuchen →',1)
+        page+=international_catalog_link()+kaufhilfe.nav()+europe.home()+auswahl.home()+preview_campaign(len(all_offers))
+        page=page.replace('Produktkategorien zur unverbindlichen Ansicht.','Finde aktuell kaufbare Produkte nach Kategorie.',1)
+    else:
+        page+=kaufhilfe.nav()
+        page+=international_catalog_link()+public_catalog(offers).replace('<div class="live-product-grid" id="product-grid">',auswahl.search_results()+'<div class="live-product-grid" id="product-grid">',1)
     page+='<section class="utility-zone"><h2>Freiwillige Konzeptstudie</h2><p>Die Befragung bleibt separat und ist nur mit Einladungscode zugänglich.</p><a class="hero-cta" href="/study" rel="nofollow">Zur Befragung →</a></section>'
     page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Produktbilder stammen aus zugelassenen Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
