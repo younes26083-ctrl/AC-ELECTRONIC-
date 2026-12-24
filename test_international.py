@@ -67,6 +67,42 @@ class InternationalCatalogTests(unittest.TestCase):
 
 
 class DeliveryDestinationTests(unittest.TestCase):
+    def test_delivery_filter_requires_explicit_scoped_price_and_preserves_current_count_all_languages(self):
+        fx=test_server.StartupPartnerTests()
+        def member(i, **kw):
+            return fx.member(gtin="",title="Synthetic fixture item "+str(i),offer_id="122456:"+str(i),
+                url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(i),**kw)
+        rows=[member(i,shipping_country="",shipping_cents=None) for i in range(1,2995)]
+        rows.extend([member(2995,shipping_country="DE",shipping_cents=0), 
+                     member(2996,shipping_country="AT",shipping_cents=1500),
+                     member(2997,shipping_country="DE",shipping_cents=None)])
+        # Test-only synthetic count matching the last observed live eligible count;
+        # never infer destination from that count or fixture data.
+        self.assertEqual(len(rows),2997)
+        ready=threading.Event();ready.set()
+        with patch.dict(os.environ,fx.config(),clear=True),patch.dict(s._sync_rows,{"awin":rows}),patch.object(s,"_first_sync_complete",ready):
+            with s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start()
+                c=http.client.HTTPConnection(*httpd.server_address,timeout=10)
+                try:
+                    for lang in s.europe.LANGS:
+                        for delivery,expected in (("",2997),("DE",1),("AT",1),("US",0)):
+                            with self.subTest(lang=lang,delivery=delivery):
+                                route="/produkte?buy=1&market=DE&currency=EUR&lang="+lang
+                                if delivery:route+="&delivery="+delivery
+                                c.request("GET",route);r=c.getresponse();body=r.read().decode()
+                                self.assertEqual(r.status,200)
+                                self.assertEqual(r.getheader("X-Robots-Tag"),"noindex, follow")
+                                results=s.CATALOG_PAGE_I18N[lang]["results"].format(n=expected,page=1,pages=63 if not delivery else 1)
+                                self.assertIn('id="international-results">'+results,body)
+                                self.assertEqual(body.count('class="product" data-currency='),min(expected,48))
+                                if expected==1:
+                                    self.assertIn('data-market="DE" data-delivery="'+delivery+'"',body)
+                                    self.assertNotIn("Synthetic fixture item 2997",body)
+                                if delivery=="US":self.assertIn('id="delivery-no-match"',body)
+                                self.assertIn('id="ac-awin-panel"',body)
+                finally:c.close();httpd.shutdown()
+
     def test_real_http_route_keeps_merchant_market_separate_from_delivery(self):
         fx=test_server.StartupPartnerTests()
         config=fx.config()

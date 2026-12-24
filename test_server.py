@@ -1005,6 +1005,49 @@ class StartupPartnerTests(unittest.TestCase):
         self.assertEqual(rows[0]["shipping_country"],"DE")
         self.assertEqual(rows[0]["shipping_method"],"Paket")
         self.assertEqual(rows[0]["stock_status"],"in_stock")
+    def test_enhanced_shipping_evidence_rejects_regional_or_currency_inference(self):
+        import io,rockbros_enhanced as re_feed
+        now=datetime.now(timezone.utc)
+        fixture={"meta":{"advertiser_id":"122456"},"product_basic":{"id":"fixture","title":"Fahrrad Handschuhe","link":"https://rockbrosbike.de/products/fixture","condition":"new","availability":"in_stock","price":"10.00 EUR","image_link":"https://rockbrosbike.de/image.png","gtin":G,"aw_deep_link":"https://www.awin1.com/pclick.php?a=3184717&m=122456&p=123"}}
+        cases=[
+            (None,("",None,""),"shipping_missing"),
+            ("DE:4.99 EUR",("",None,""),"invalid_shape"),
+            ([{"country":"DE","price":"0.00 EUR","region":"BE"}],("",None,""),"restricted_area"),
+            ([{"country":"DE","price":"0.00 EUR","postal_code":"44627"}],("",None,""),"restricted_area"),
+            ([{"country":"DE","price":"0.00 EUR","location_id":0}],("",None,""),"restricted_area"),
+            ([{"country":"DE","price":"0.00 EUR","location_group_name":"group"}],("",None,""),"restricted_area"),
+            ([{"price":"0.00 EUR","service":"SECRET_SAMPLE"}],("",None,""),"invalid_country"),
+            ([{"country":"DE","price":"0.00 GBP"}],("",None,""),"unpriced_or_wrong_currency"),
+            ([{"country":"AT","service":"Paket"}],("",None,""),"unpriced_or_wrong_currency"),
+            ([{"country":"US","price":"0.00 EUR"}],("",None,""),"unknown_country_scope"),
+            ({"country":"AT","price":"4.99 EUR","service":"Paket"},("AT",499,"Paket"),"selected_at"),
+            ({"country":"DE","price":"0.00 EUR","service":"Paket"},("DE",0,"Paket"),"selected_de"),
+            ([{"country":"DE","price":"0.00 EUR","postal_code":"44627"},{"country":"DE","price":"9.00 EUR","service":"Standard"}],("DE",900,"Standard"),"restricted_area"),
+            ([{"country":"DE","price":"0.00 EUR","region":"BE"},{"country":"AT","price":"15.00 EUR","service":"Paket"}],("AT",1500,"Paket"),"selected_at"),
+            ([{"country":"DE","price":"4.99 EUR","service":"A"},{"country":"DE","price":"4.99 EUR","service":"B"}],("DE",499,""),"selected_de"),
+            ([{"country":"DE","price":"4.99 EUR","service":"A"},{"country":"AT","price":"15.00 EUR","service":"B"}],("DE",499,"A"),"both_supported_countries"),
+            ([{"country":"DE","price":"1000001.00 EUR"},{"country":"AT","price":"0.00 EUR"}],("",100000100,""),"out_of_range_cost"),
+        ]
+        for payload,expected,diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic,payload=payload):
+                data=dict(fixture,product_basic=dict(fixture["product_basic"],shipping=payload))
+                rows,stats=re_feed.parse_stream(io.BytesIO((json.dumps(data)+"\n").encode()),now=now,directory_updated=now,helpers=s)
+                self.assertEqual(stats["accepted"],1)
+                self.assertEqual(len(rows),1)
+                self.assertEqual((rows[0]["shipping_country"],rows[0]["shipping_cents"],rows[0]["shipping_method"]),expected)
+                self.assertEqual(stats["shipping_evidence_rows"][diagnostic],1)
+                self.assertEqual(stats["shipping_evidence_rows"]["accepted_rows"],1)
+                self.assertEqual(sum(stats["shipping_evidence_rows"][k] for k in ("selected_de","selected_at","no_verified_destination")),1)
+                self.assertEqual(set(stats["shipping_evidence_rows"]),set(re_feed.SHIPPING_COUNTER_KEYS))
+                self.assertNotIn("SECRET_SAMPLE",str(stats))
+                self.assertNotIn("fixture",str(stats))
+                with patch.dict(os.environ,self.config(),clear=True),patch.dict(s._sync_rows,{"awin":rows}):
+                    approved=s.approved_offers(scope="all")
+                    self.assertEqual(len(approved),0 if expected[1] is not None and expected[1]>100000000 else 1)
+                    if approved:
+                        self.assertTrue(s.affiliate_purchase_allowed(approved[0]))
+                        self.assertEqual(s.verified_delivery_country(approved[0]),expected[0] or None)
+
     def test_startup_never_promotes_without_legal_gate(self):
         cfg=self.config();cfg.pop("AC_AFFILIATE_PRIVACY_APPROVED")
         with patch.dict(os.environ,cfg,clear=True):
