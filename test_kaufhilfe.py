@@ -116,8 +116,9 @@ class TestGuides(unittest.TestCase):
                         self.assertIn(localized["preview_cta"],page)
                         self.assertIn(localized["preview_notice"],page)
                         self.assertIn(localized["merchant_notice"],page)
-                        self.assertIn('href="/produkte?buy=0"',page)
-                        self.assertNotIn('href="/produkte?buy=1"',page)
+                        self.assertIn('href="/produkte?buy=0'+('&amp;lang='+lang if lang!='de' else '')+'"',page)
+                        self.assertNotIn('href="/produkte?buy=1'+('&amp;lang='+lang if lang!='de' else '')+'"',page)
+                        if lang!='de': self.assertIn('name="lang" value="'+lang+'"',page)
                         self.assertIn('method="get" action="/produkte"',page)
                         self.assertIn('name="buy" value="0"',page)
                         self.assertIn('name="q" maxlength="160"',page)
@@ -179,7 +180,8 @@ class TestGuides(unittest.TestCase):
                     self.assertIn(text["active_notice"],page)
                     self.assertIn(text["merchant_notice"],page)
                     self.assertNotIn(text["preview_notice"],page)
-                    self.assertIn('href="/produkte?buy=1"',page)
+                    self.assertIn('href="/produkte?buy=1'+('&amp;lang='+lang if lang!='de' else '')+'"',page)
+                    if lang!='de': self.assertIn('name="lang" value="'+lang+'"',page)
                     self.assertIn('method="get" action="/produkte"',page)
                     self.assertIn('name="buy" value="1"',page)
                     self.assertIn('name="q" maxlength="160"',page)
@@ -264,7 +266,7 @@ class TestGuides(unittest.TestCase):
                 for key in ("product-search","product-category","product-market","product-sort","saved-products","compare-result"):
                     self.assertIn('id="'+key+'"',page)
                 for row in data["groups"]:
-                    self.assertIn('href="'+row["href"].replace("&","&amp;")+'"',page)
+                    self.assertIn('href="'+row["href"].replace("&","&amp;")+('&amp;lang='+lang if lang!='de' else '')+'"',page)
                     self.assertIn(html.escape(europe.LOCAL_GROUPS[lang][row["key"]]),page)
                 self.assertNotIn("Ineligible",page)
                 self.assertNotIn('href="https://www.awin',page)
@@ -275,7 +277,7 @@ class TestGuides(unittest.TestCase):
             self.assertNotIn('class="department-photo"',nonpilot)
             self.assertNotIn(europe.SHOP_BACKDROP_CSS,nonpilot)
             self.assertNotIn('class="local-product"',nonpilot)
-            self.assertIn('href="/produkte?buy=0"',nonpilot)
+            self.assertIn('href="/produkte?buy=0&amp;lang=en"',nonpilot)
             self.assertNotIn('href="/produkte?buy=1"',nonpilot)
 
     def test_support_card_is_localized_idempotent_plain_links(self):
