@@ -3,12 +3,16 @@ on:
   push:
     branches: [main]
     paths:
-      - 'server.py'
-      - 'owner_dashboard.py'
-      - 'europe.py'
-      - 'kaufhilfe.py'
-      - 'auswahl.py'
-      - 'test_*.py'
+      - '**/*.py'
+      - 'index.html'
+      - 'Dockerfile'
+      - '.github/workflows/ac-group-checks.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '**/*.py'
+      - 'index.html'
+      - 'Dockerfile'
       - '.github/workflows/ac-group-checks.yml'
   schedule:
     - cron: '23 5 * * *'
@@ -16,7 +20,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ac-globalshop-regression
+  group: ac-globalshop-regression-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   storefront:
@@ -26,5 +30,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Run bounded storefront tests
-        run: python3 -m unittest test_server test_match test_international -q
+      - name: Run core storefront tests outside pull requests
+        if: github.event_name != 'pull_request'
+        run: python3 -m unittest test_server -q
+      - name: Run bounded catalog, market, legal and guide regression tests
+        # Local fixture tests; no production credentials or uptime keepalive probes.
+        run: python3 -m unittest test_match test_international test_catalog_bounded test_preview_legal test_kaufhilfe -q
