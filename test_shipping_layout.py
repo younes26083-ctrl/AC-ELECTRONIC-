@@ -81,4 +81,35 @@ function check(f){
             self.assertLessEqual(result["scroll"],result["inner"],size)
             self.assertTrue(result["before"],size)
             self.assertTrue(result["text"],size)
+    def test_department_cards_are_compact_despite_intrinsic_image_size(self):
+        chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
+        self.assertIn("height:clamp(64px,6vw,100px)",s.EDITORIAL_STYLE)
+        self.assertIn(".department-card img{height:70px;max-height:70px}",s.EDITORIAL_STYLE)
+        if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
+            if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
+            self.skipTest("Local browser binary unavailable")
+        svg="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='640'%20height='640'%3E%3Crect%20width='640'%20height='640'%20fill='gray'/%3E%3C/svg%3E"
+        cards=''.join('<a class="department-card"><img width="640" height="640" src="'+svg+'" alt=""><span>'+name+'</span><small>123 Produkte</small></a>' for name in ["Sport & Freizeit","Mode & Accessoires","Elektronik","Werkzeug & DIY","Weitere Produkte","Garten","Bücher & Medien","Beauty & Pflege"])
+        page='<!doctype html><html><head>'+s.PUBLIC_CATALOG_STYLE+s.EDITORIAL_STYLE+'</head><body><div class="wrap"><div class="department-grid">'+cards+'</div></div></body></html>'
+        page=html.escape(page,quote=True)
+        script="""<script>const result={};function check(f){
+        const d=f.contentDocument, boxes=[...d.querySelectorAll('.department-card')], imgs=[...d.querySelectorAll('.department-card img')];
+        result[f.id]={width:f.contentWindow.innerWidth,scroll:d.documentElement.scrollWidth,card:Math.max(...boxes.map(x=>x.getBoundingClientRect().height)),image:Math.max(...imgs.map(x=>x.getBoundingClientRect().height)),cards:boxes.length};
+        document.getElementById('out').textContent=JSON.stringify(result);
+        }</script>"""
+        wrapper='<!doctype html><html><body><pre id="out"></pre>'+script+'<iframe id="phone" style="width:390px;height:844px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe><iframe id="desktop" style="width:1836px;height:950px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe></body></html>'
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"layout.html";path.write_text(wrapper)
+            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1900,1000","--user-data-dir="+str(Path(td)/"profile"),"--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=40,check=True)
+        import re
+        match=re.search(r'<pre id="out">(.*?)</pre>',result.stdout,re.S)
+        self.assertIsNotNone(match)
+        data=json.loads(html.unescape(match.group(1)))
+        self.assertEqual(set(data),{"phone","desktop"})
+        for mode,value in data.items():
+            self.assertEqual(value["cards"],8)
+            self.assertLessEqual(value["scroll"],value["width"],mode)
+            self.assertLessEqual(value["card"],220,mode)
+            self.assertLessEqual(value["image"],100,mode)
+
 if __name__=="__main__": unittest.main()
