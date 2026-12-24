@@ -1509,23 +1509,83 @@ def department_cards(offers,pilot=False,groups=None):
         cards.append('<a class="department-card" '+attrs+'>'+illustration+'<span class="department-name">'+escape(label)+'</span><small>'+str(count)+(' Angebote' if pilot else ' Produkte')+'</small></a>')
     return cards
 
+# A merchant/feed market is not evidence of delivery. Keep existing pilot
+# rules and country scope; never infer a destination from market or currency.
+_CATALOG_COUNTRY_LABELS = {
+    "DE":"Deutschland / Germany","AT":"Österreich / Austria","FR":"Frankreich / France",
+    "GB":"Vereinigtes Königreich / United Kingdom","US":"USA / United States",
+    "CA":"Kanada / Canada","AU":"Australien / Australia","CH":"Schweiz / Switzerland",
+    "ES":"Spanien / Spain","IT":"Italien / Italy","NL":"Niederlande / Netherlands",
+    "BE":"Belgien / Belgium","PL":"Polen / Poland","PT":"Portugal","IE":"Irland / Ireland",
+    "DK":"Dänemark / Denmark","SE":"Schweden / Sweden","NO":"Norwegen / Norway",
+    "FI":"Finnland / Finland","CZ":"Tschechien / Czechia","GR":"Griechenland / Greece",
+    "BR":"Brasilien / Brazil","MX":"Mexiko / Mexico","IN":"Indien / India","CN":"China",
+    "JP":"Japan","AE":"VAE / UAE","SA":"Saudi-Arabien / Saudi Arabia","ZA":"Südafrika / South Africa",
+    "NZ":"Neuseeland / New Zealand","MA":"Marokko / Morocco","TR":"Türkei / Türkiye",
+    "HK":"Hongkong / Hong Kong","SG":"Singapur / Singapore","TH":"Thailand",
+    "TW":"Taiwan","LU":"Luxemburg / Luxembourg","HU":"Ungarn / Hungary",
+    "RO":"Rumänien / Romania","SK":"Slowakei / Slovakia","SI":"Slowenien / Slovenia",
+    "HR":"Kroatien / Croatia","CY":"Zypern / Cyprus","EE":"Estland / Estonia",
+    "LT":"Litauen / Lithuania","LV":"Lettland / Latvia","MT":"Malta","IL":"Israel",
+}
+def catalog_country_label(code):
+    name=_CATALOG_COUNTRY_LABELS.get(code)
+    return code+" · "+name if name else code
+
+def verified_delivery_country(o):
+    # Source-approved member row only. Published general policy estimates,
+    # market/currency and unscoped shipping amounts are deliberately excluded.
+    destination=shipping_destination(o)
+    return destination if o.get("_member") is True and destination else None
+
+_MARKET_FILTER_KEYS=("market","delivery","currency","all_markets","all_offers","all_currencies","verified","unconfirmed","market_card","delivery_card","notice","delivery_empty","empty")
+MARKET_FILTER_COPY={'de': ['Händlermarkt / Merchant market', 'Belegtes Lieferziel / Verified delivery destination', 'Originalwährung / Currency', 'Alle Märkte / All markets', 'Alle Angebote / All offers', 'Alle Währungen', 'Händlerdaten / merchant data', 'nicht bestätigt / unconfirmed', 'Händlermarkt / Market', 'Lieferziel / Delivery', 'Ein Lieferziel-Filter zeigt nur Angebote mit ausdrücklich zugeordnetem Lieferland in den Händlerdaten; allgemeine Versandtarife oder Länder des Feeds gelten nicht als Liefernachweis. Versand, Einfuhrabgaben und Verfügbarkeit beim Händler prüfen. Original merchant currency; no conversion or cross-currency price comparison. Delivery filter uses only offer-specific destination evidence, not seller market or general shipping estimates. Confirm delivery and availability with the merchant.', 'Keine passenden Angebote mit belegtem Lieferziel {country} in dieser Auswahl. Das ist kein Nachweis, dass Händler nicht dorthin liefern. No matching offer has verified delivery data for this destination; confirm directly with the merchant or change the filter.', 'Keine passenden aktuellen Angebote. Bitte ändern Sie Ihre Suche. / No matching current offers.'], 'en': ['Merchant market', 'Verified delivery destination', 'Original currency', 'All markets', 'All offers', 'All currencies', 'merchant data', 'unconfirmed', 'Merchant market', 'Delivery destination', 'The merchant market is not the delivery destination. The delivery filter uses only offer-specific evidence, not general shipping estimates. Prices remain in the original currency. Confirm shipping, duties and availability with the merchant.', 'No matching offer has verified delivery data for {country}. This does not establish that merchants cannot deliver there; check with the merchant or change the filter.', 'No matching current offers. Change the search.'], 'fr': ['Marché du marchand', 'Destination de livraison vérifiée', 'Devise d’origine', 'Tous les marchés', 'Toutes les offres', 'Toutes les devises', 'données du marchand', 'non confirmée', 'Marché du marchand', 'Destination de livraison', 'Le marché du marchand n’est pas la destination de livraison. Le filtre utilise uniquement les données propres à l’offre, pas les tarifs d’expédition généraux. Les prix restent dans la devise d’origine. Vérifiez livraison, droits et disponibilité auprès du marchand.', 'Aucune offre correspondante ne dispose de données de livraison vérifiées pour {country}. Cela ne signifie pas que le marchand ne livre pas dans ce pays ; vérifiez auprès de lui ou modifiez le filtre.', 'Aucune offre actuelle correspondante. Modifiez la recherche.'], 'es': ['Mercado del comercio', 'Destino de entrega verificado', 'Moneda original', 'Todos los mercados', 'Todas las ofertas', 'Todas las monedas', 'datos del comercio', 'sin confirmar', 'Mercado del comercio', 'Destino de entrega', 'El mercado del comercio no es el destino de entrega. El filtro utiliza únicamente datos específicos de la oferta, no tarifas generales de envío. Los precios se mantienen en la moneda original. Confirma envío, aranceles y disponibilidad con el comercio.', 'No hay ofertas coincidentes con datos de entrega verificados para {country}. Esto no demuestra que no puedan enviar allí; consulta al comercio o cambia el filtro.', 'No hay ofertas actuales que coincidan. Cambia la búsqueda.'], 'it': ['Mercato del negozio', 'Destinazione di consegna verificata', 'Valuta originale', 'Tutti i mercati', 'Tutte le offerte', 'Tutte le valute', 'dati del negozio', 'non confermata', 'Mercato del negozio', 'Destinazione di consegna', 'Il mercato del negozio non è la destinazione di consegna. Il filtro usa solo dati specifici dell’offerta, non tariffe generali di spedizione. I prezzi restano nella valuta originale. Verifica spedizione, dazi e disponibilità presso il negozio.', 'Nessuna offerta corrispondente ha dati di consegna verificati per {country}. Ciò non significa che i negozi non possano consegnarvi; verifica presso il negozio o cambia il filtro.', 'Nessuna offerta attuale corrispondente. Modifica la ricerca.'], 'nl': ['Winkelmarkt', 'Geverifieerde bezorgbestemming', 'Oorspronkelijke valuta', 'Alle markten', 'Alle aanbiedingen', 'Alle valuta’s', 'winkelgegevens', 'niet bevestigd', 'Winkelmarkt', 'Bezorgbestemming', 'De winkelmarkt is niet de bezorgbestemming. Het filter gebruikt alleen gegevens voor de specifieke aanbieding, geen algemene verzendtarieven. Prijzen blijven in de oorspronkelijke valuta. Controleer bezorging, invoerrechten en beschikbaarheid bij de winkel.', 'Geen passende aanbieding met geverifieerde bezorggegevens voor {country}. Dit bewijst niet dat winkels daar niet leveren; controleer het bij de winkel of wijzig het filter.', 'Geen passende actuele aanbiedingen. Wijzig de zoekopdracht.'], 'pl': ['Rynek sprzedawcy', 'Potwierdzony kraj dostawy', 'Waluta oryginalna', 'Wszystkie rynki', 'Wszystkie oferty', 'Wszystkie waluty', 'dane sprzedawcy', 'niepotwierdzony', 'Rynek sprzedawcy', 'Kraj dostawy', 'Rynek sprzedawcy nie jest krajem dostawy. Filtr uwzględnia tylko informacje dotyczące konkretnej oferty, nie ogólne stawki wysyłki. Ceny pozostają w oryginalnej walucie. Sprawdź dostawę, cło i dostępność u sprzedawcy.', 'Brak pasujących ofert z potwierdzonymi danymi dostawy do {country}. Nie oznacza to, że sprzedawcy tam nie dostarczają; sprawdź u sprzedawcy lub zmień filtr.', 'Brak pasujących aktualnych ofert. Zmień wyszukiwanie.'], 'pt': ['Mercado do comerciante', 'Destino de entrega verificado', 'Moeda original', 'Todos os mercados', 'Todas as ofertas', 'Todas as moedas', 'dados do comerciante', 'não confirmado', 'Mercado do comerciante', 'Destino de entrega', 'O mercado do comerciante não é o destino de entrega. O filtro usa apenas dados específicos da oferta, não tarifas gerais de envio. Os preços mantêm a moeda original. Confirme envio, direitos aduaneiros e disponibilidade com o comerciante.', 'Não há ofertas correspondentes com dados de entrega verificados para {country}. Isto não significa que os comerciantes não entreguem nesse país; confirme com o comerciante ou altere o filtro.', 'Não há ofertas atuais correspondentes. Altere a pesquisa.'], 'ar': ['سوق التاجر', 'وجهة التوصيل الموثَّقة', 'العملة الأصلية', 'كل الأسواق', 'كل العروض', 'كل العملات', 'بيانات التاجر', 'غير مؤكدة', 'سوق التاجر', 'وجهة التوصيل', 'سوق التاجر لا يحدد وجهة التوصيل. يعرض مرشح التوصيل فقط الأدلة الخاصة بالعرض، وليس تعريفات الشحن العامة. تبقى الأسعار بعملتها الأصلية. أكّد الشحن والرسوم الجمركية والتوفر مع التاجر.', 'لا توجد عروض مطابقة تتضمن بيانات توصيل موثَّقة إلى {country}. لا يعني ذلك أن التجار لا يوصلون إليها؛ تحقق من التاجر أو غيّر المرشح.', 'لا توجد عروض حالية مطابقة. غيّر البحث.'], 'hi': ['विक्रेता का बाज़ार', 'सत्यापित डिलीवरी गंतव्य', 'मूल मुद्रा', 'सभी बाज़ार', 'सभी ऑफ़र', 'सभी मुद्राएँ', 'विक्रेता डेटा', 'अपुष्ट', 'विक्रेता का बाज़ार', 'डिलीवरी गंतव्य', 'विक्रेता का बाज़ार डिलीवरी गंतव्य नहीं है। फ़िल्टर केवल विशिष्ट ऑफ़र के डिलीवरी प्रमाण का उपयोग करता है, सामान्य शिपिंग अनुमान का नहीं। कीमतें मूल मुद्रा में रहती हैं। शिपिंग, शुल्क और उपलब्धता विक्रेता से जाँचें।', '{country} के लिए सत्यापित डिलीवरी डेटा वाला कोई मेल खाता ऑफ़र नहीं है। इसका मतलब यह नहीं है कि विक्रेता वहाँ डिलीवरी नहीं करते; विक्रेता से जाँचें या फ़िल्टर बदलें।', 'कोई मेल खाता वर्तमान ऑफ़र नहीं है। खोज बदलें।']}
+MARKET_FILTER_I18N={key:dict(zip(_MARKET_FILTER_KEYS,value,strict=True)) for key,value in MARKET_FILTER_COPY.items()}
+
+def catalog_language(params):
+    values=params.get("lang",["de"])
+    lang=str(values[0]).lower() if values else "de"
+    return lang if lang in europe.LANGS else "de"
+
+def country_ui_label(code,lang):
+    if lang=="de": return catalog_country_label(code)
+    # The two currently evidence-backed shipping countries are named in every
+    # locale; other source markets retain their exact ISO code, never inferred.
+    if code in ("DE","AT"):return code+" · "+europe.SHIP_CARD_I18N[lang][code]
+    return code
+
 def international_catalog_page(params,pending=False,full=False):
     from html import escape
     from urllib.parse import urlencode
     def param(key,default=""):
         values=params.get(key,[default])
         return str(values[0])[:160] if values else default
+    lang=catalog_language(params)
+    direction="rtl" if lang=="ar" else "ltr"
+    copy=MARKET_FILTER_I18N[lang]
+    storefront=europe.STORE_I18N[lang]
+    controls=europe.CONTROL_I18N[lang]
+    shop=europe.SHOPPING_I18N[lang]
+    language_field='<input type="hidden" name="lang" value="'+lang+'">' if lang!="de" else ""
     query=param("q").strip()
     group=param("group") if full else ""
     if group not in GROUP_LABELS: group=""
-    market=param("market")
-    currency=param("currency")
+    market=param("market").upper()
+    delivery=param("delivery").upper()
+    currency=param("currency").upper()
     if market and not re.fullmatch(r"[A-Z]{2}",market): market=""
-    if currency not in (INTERNATIONAL_CURRENCIES | {"EUR"} if full else INTERNATIONAL_CURRENCIES): currency=""
+    if delivery and not re.fullmatch(r"[A-Z]{2}",delivery): delivery=""
+    if currency and not re.fullmatch(r"[A-Z]{3}",currency): currency=""
     raw_page=param("page","1")
     page=int(raw_page) if re.fullmatch(r"[0-9]{1,4}",raw_page) else 1
     partner_only=full and (param("buy")=="1" or (affiliate_pilot_enabled() and param("buy")!="0"))
     offers=approved_offers(scope="all") if full else international_offers()
+    # Populate controls from the actually visible source catalogue even when
+    # purchase eligibility narrows the result set. A selected absent market is
+    # kept as a zero-result filter, never silently widened.
+    source_markets={o["market"] for o in offers}
+    source_currencies={o["currency"] for o in offers}
+    source_destinations={d for o in offers if (d:=verified_delivery_country(o))}
     if partner_only:
         offers=eligible_catalog_offers(offers)
         # A restored preview cache deliberately has no purchase authority.
@@ -1533,12 +1593,14 @@ def international_catalog_page(params,pending=False,full=False):
         if not offers and affiliate_pilot_enabled() and awin_configured() and not _first_sync_complete.is_set():
             pending=True
     total=len(offers)
-    currencies=sorted({o["currency"] for o in offers})
-    markets=sorted({o["market"] for o in offers})
-    if market not in markets: market=""
-    if currency not in currencies: currency=""
+    currencies=sorted(source_currencies|({currency} if currency else set()))
+    markets=sorted(source_markets|({market} if market else set()))
+    verified_destinations={d for o in offers if (d:=verified_delivery_country(o))}
+    # Other source markets can be selected as a destination request but must
+    # produce no matches unless an individual row has explicit delivery proof.
+    destinations=sorted(source_markets|source_destinations|({delivery} if delivery else set()))
     terms=query.casefold().split()
-    selected=[o for o in offers if (not group or catalog_group(o)==group) and (not market or o["market"]==market) and (not currency or o["currency"]==currency) and all(t in (o["title"]+" "+o["shop"]+" "+o["category"]+" "+o["brand"]+" "+o["gtin"]).casefold() for t in terms)]
+    selected=[o for o in offers if (not group or catalog_group(o)==group) and (not market or o["market"]==market) and (not delivery or verified_delivery_country(o)==delivery) and (not currency or o["currency"]==currency) and all(t in (o["title"]+" "+o["shop"]+" "+o["category"]+" "+o["brand"]+" "+o["gtin"]).casefold() for t in terms)]
     if currency: selected.sort(key=lambda o:(o["price_cents"],o["title"].casefold()))
     elif full:
         # The complete catalogue remains accessible, but shoppers see eligible
@@ -1547,38 +1609,46 @@ def international_catalog_page(params,pending=False,full=False):
     else: selected.sort(key=lambda o:(o["currency"],o["title"].casefold(),product_path(o)))
     page_size=48; total_pages=max(1,(len(selected)+page_size-1)//page_size)
     page=max(1,min(page,total_pages))
-    def options(items,active,label):
-        return '<option value="">'+label+'</option>'+''.join('<option value="'+escape(x,quote=True)+'"'+(' selected' if x==active else '')+'>'+escape(x)+'</option>' for x in items)
+    def options(items,active,label,display=lambda x:x):
+        return '<option value="">'+escape(label)+'</option>'+''.join('<option value="'+escape(x,quote=True)+'"'+(' selected' if x==active else '')+'>'+escape(display(x))+'</option>' for x in items)
+    def destination_label(code):
+        return country_ui_label(code,lang)+" · "+copy["verified" if code in verified_destinations else "unconfirmed"]
     def href(n):
         base="/produkte" if full else "/international"
-        fields={k:v for k,v in {"q":query,"market":market,"currency":currency,"group":group,"buy":"1" if partner_only else "0" if full and affiliate_pilot_enabled() else "","page":str(n) if n>1 else ""}.items() if v}
+        fields={k:v for k,v in {"q":query,"market":market,"delivery":delivery,"currency":currency,"group":group,"buy":"1" if partner_only else "0" if full and affiliate_pilot_enabled() else "","lang":lang if lang!="de" else "","page":str(n) if n>1 else ""}.items() if v}
         return base+("?"+urlencode(fields) if fields else "")
-    head='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Internationale Angebote in Originalwährung | AC GlobalShop</title><meta name="description" content="Aktuelle internationale Händlerangebote in Originalwährung. Nach Händlerland und Währung filtern."><link rel="canonical" href="'+PUBLIC_URL+'international"><style> *{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#142b40;font:16px/1.55 system-ui,sans-serif}header{background:#173047;color:white;padding:18px 0}header a{color:white;text-decoration:none;font-weight:800;font-size:20px}main,.wrap{max-width:1240px;margin:auto;padding:0 20px}.lead{padding:30px 0 16px}h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin:0 0 12px}h2{margin:12px 0}a{color:#123d65}.notice{background:#e9f1f7;border-radius:10px;padding:12px 16px;margin-bottom:20px}.filters{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;padding:16px;background:#fff;border:1px solid #dce4eb;border-radius:12px}label{display:grid;gap:5px;font-weight:600}input,select,button{font:inherit;min-width:0;padding:10px;border-radius:8px;border:1px solid #b7c7d5;background:white;color:#142b40}button,.detail{background:#173047;border:0;color:white;padding:10px 16px;font-weight:650;cursor:pointer;border-radius:8px;text-decoration:none;text-align:center}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.product{display:flex;flex-direction:column;gap:8px;min-width:0;background:white;padding:14px;border:1px solid #dce4eb;border-radius:12px}.photo{display:block;background:#fff;aspect-ratio:1;overflow:hidden}.photo img{width:100%;height:100%;object-fit:contain}.product h2{font-size:1rem;line-height:1.35;margin:0;overflow-wrap:anywhere}.product small{color:#516474}.price{font-size:1.5rem;font-weight:800;color:#143550}.detail{margin-top:auto}.pagination{display:flex;justify-content:center;align-items:center;gap:16px;padding:24px 0}.pagination a{padding:10px 14px;background:#fff;border:1px solid #dce4eb;border-radius:8px;text-decoration:none}footer{padding:24px 0;color:#516474}@media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:1/-1}}@media(max-width:380px){main,.wrap{padding:0 12px}.grid{grid-template-columns:1fr}}</style><style>'+europe.PRODUCT_CARD_PHOTO_CSS+'</style>'
+    head='<!doctype html><html lang="'+lang+'" dir="'+direction+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Internationale Angebote in Originalwährung | AC GlobalShop</title><meta name="description" content="Aktuelle internationale Händlerangebote in Originalwährung. Nach Händlermarkt, belegtem Lieferziel und Originalwährung filtern."><link rel="canonical" href="'+PUBLIC_URL+'international"><style> *{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#142b40;font:16px/1.55 system-ui,sans-serif}header{background:#173047;color:white;padding:18px 0}header a{color:white;text-decoration:none;font-weight:800;font-size:20px}main,.wrap{max-width:1240px;margin:auto;padding:0 20px}.lead{padding:30px 0 16px}h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin:0 0 12px}h2{margin:12px 0}a{color:#123d65}.notice{background:#e9f1f7;border-radius:10px;padding:12px 16px;margin-bottom:20px}.filters{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:end;padding:16px;background:#fff;border:1px solid #dce4eb;border-radius:12px}label{display:grid;gap:5px;font-weight:600}input,select,button{font:inherit;min-width:0;padding:10px;border-radius:8px;border:1px solid #b7c7d5;background:white;color:#142b40}button,.detail{background:#173047;border:0;color:white;padding:10px 16px;font-weight:650;cursor:pointer;border-radius:8px;text-decoration:none;text-align:center}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.product{display:flex;flex-direction:column;gap:8px;min-width:0;background:white;padding:14px;border:1px solid #dce4eb;border-radius:12px}.photo{display:block;background:#fff;aspect-ratio:1;overflow:hidden}.photo img{width:100%;height:100%;object-fit:contain}.product h2{font-size:1rem;line-height:1.35;margin:0;overflow-wrap:anywhere}.product small{color:#516474}.price{font-size:1.5rem;font-weight:800;color:#143550}.detail{margin-top:auto}.pagination{display:flex;justify-content:center;align-items:center;gap:16px;padding:24px 0}.pagination a{padding:10px 14px;background:#fff;border:1px solid #dce4eb;border-radius:8px;text-decoration:none}footer{padding:24px 0;color:#516474}@media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:1fr 1fr}.filters label:has(input[type=search]),.filters label:has(#international-market),.filters label:has(#international-delivery){grid-column:1/-1}}@media(max-width:380px){main,.wrap{padding:0 12px}.grid{grid-template-columns:1fr}}</style><style>'+europe.PRODUCT_CARD_PHOTO_CSS+'</style>'
     if full: head+=PREVIEW_CAMPAIGN_CSS
     if pending: head+='<meta http-equiv="refresh" content="8">'
-    parts=[head+'</head><body><header><div class="wrap"><a href="/">AC GlobalShop</a></div></header><main><div class="lead"><a href="/#produkte">← EUR-Katalog</a><h1>Internationale Angebote / Global offers</h1><p id="international-count">'+str(total)+' Produkte in Originalwährungen</p></div><p class="notice">Händlerpreise in ihrer Originalwährung. Keine Umrechnung, kein Vergleich unterschiedlicher Währungen. Händlerland ist nicht das Liefergebiet. Versand, Einfuhrabgaben und Verfügbarkeit beim Händler prüfen. Original merchant currency; no conversion or cross-currency price comparison. Check shipping, import duties and availability with the merchant. '+('Werbung · Ausgewählte Angebote sind beim jeweiligen Händler kaufbar. AC GlobalShop kann bei einem qualifizierten Kauf eine Provision erhalten; andere Angebote bleiben Vorschau.' if affiliate_pilot_enabled() else ('Werbung · Kauf und Versand beim jeweiligen Händler.' if commercial_ready() else 'Unverbindliche Konzeptvorschau · kein Verkauf über AC GlobalShop.'))+'</p>']
+    parts=[head+'</head><body><header><div class="wrap"><a href="/">AC GlobalShop</a></div></header><main><div class="lead"><a href="/#produkte">← EUR-Katalog</a><h1>Internationale Angebote / Global offers</h1><p id="international-count">'+str(total)+' Produkte in Originalwährungen</p></div><p class="notice">'+escape(("Händlerpreise in ihrer Originalwährung. Keine Umrechnung, kein Vergleich unterschiedlicher Währungen. Händlermarkt ist nicht das Liefergebiet. " if lang=="de" else "")+copy["notice"])+' '+('Werbung · Ausgewählte Angebote sind beim jeweiligen Händler kaufbar. AC GlobalShop kann bei einem qualifizierten Kauf eine Provision erhalten; andere Angebote bleiben Vorschau.' if affiliate_pilot_enabled() else ('Werbung · Kauf und Versand beim jeweiligen Händler.' if commercial_ready() else 'Unverbindliche Konzeptvorschau · kein Verkauf über AC GlobalShop.'))+'</p>']
     if full and affiliate_pilot_enabled():
-        purchase_parameters={k:v for k,v in {"q":query,"market":market,"currency":currency,"group":group,"buy":"1"}.items() if v}
-        all_parameters={k:v for k,v in {"q":query,"market":market,"currency":currency,"group":group,"buy":"0"}.items() if v}
+        purchase_parameters={k:v for k,v in {"q":query,"market":market,"delivery":delivery,"currency":currency,"group":group,"buy":"1","lang":lang if lang!="de" else ""}.items() if v}
+        all_parameters={k:v for k,v in {"q":query,"market":market,"delivery":delivery,"currency":currency,"group":group,"buy":"0","lang":lang if lang!="de" else ""}.items() if v}
         purchase_url="/produkte?"+urlencode(purchase_parameters)
         all_url="/produkte"+("?"+urlencode(all_parameters) if all_parameters else "")
         parts.append('<div class="ac-shop-quick"><a href="'+escape(purchase_url,quote=True)+'"'+(' aria-current="page"' if partner_only else '')+'>Nur kaufbare Partnerangebote</a><a href="'+escape(all_url,quote=True)+'"'+(' aria-current="page"' if not partner_only else '')+'>Gesamtkatalog inkl. Vorschau</a></div>')
         if not partner_only:
             eligible_count=sum(affiliate_purchase_allowed(o) for o in selected)
             parts.append('<p class="notice"><strong>'+str(eligible_count)+' Angebote mit Kaufvermittlung</strong> von '+str(len(selected))+' Treffern. Die übrigen Angebote sind reine Produktvorschau. <a href="'+escape(purchase_url,quote=True)+'">Nur kaufbare Treffer anzeigen →</a></p>')
-    if full and page==1 and not query and not group and not partner_only: parts.append(preview_campaign(total,compact=True))
+    if full and page==1 and not (query or group or market or delivery or currency) and not partner_only: parts.append(preview_campaign(total,compact=True))
     if partner_only: parts.append('<p><strong>Nur Angebote mit freigeschalteter Kaufvermittlung.</strong> Kauf und Zahlung beim Händler; Datenschutz- und Cookie-Einstellungen jederzeit änderbar.</p>')
-    if group: parts.append('<p class="notice"><strong>'+escape(GROUP_LABELS[group])+'</strong> · '+str(len(selected))+' Treffer · <a href="'+escape("/produkte?"+urlencode({"buy":"1" if partner_only else "0"}),quote=True)+'">Alle Kategorien ansehen →</a></p>')
-    parts.append('<form class="filters" method="get" action="/international">'+('<input type="hidden" name="group" value="'+escape(group,quote=True)+'">' if group else '')+('<input type="hidden" name="buy" value="1">' if partner_only else '<input type="hidden" name="buy" value="0">' if full and affiliate_pilot_enabled() else '')+'<label>Produkt oder Händler / Product or merchant<input name="q" type="search" maxlength="160" value="'+escape(query,quote=True)+'" placeholder="z. B. Kopfhörer"></label><label>Händlermarkt / Merchant market<select id="international-market" name="market">'+options(markets,market,"Alle Märkte")+'</select></label><label>Originalwährung / Currency<select id="international-currency" name="currency">'+options(currencies,currency,"Alle Währungen")+'</select></label><button type="submit">Suchen / Search</button></form><p id="international-results">'+str(len(selected))+' Treffer · Seite '+str(page)+' von '+str(total_pages)+'</p>')
+    if group:
+        reset={k:v for k,v in {"q":query,"market":market,"delivery":delivery,"currency":currency,"buy":"1" if partner_only else "0","lang":lang if lang!="de" else ""}.items() if v}
+        parts.append('<p class="notice"><strong>'+escape(GROUP_LABELS[group])+'</strong> · '+str(len(selected))+' Treffer · <a href="'+escape("/produkte?"+urlencode(reset),quote=True)+'">Alle Kategorien ansehen →</a></p>')
+    parts.append('<form class="filters" method="get" action="/international">'+language_field+('<input type="hidden" name="group" value="'+escape(group,quote=True)+'">' if group else '')+('<input type="hidden" name="buy" value="1">' if partner_only else '<input type="hidden" name="buy" value="0">' if full and affiliate_pilot_enabled() else '')+'<label>'+escape("Produkt oder Händler / Product or merchant" if lang=="de" else shop["search_label"])+'<input name="q" type="search" maxlength="160" value="'+escape(query,quote=True)+'" placeholder="'+escape("z. B. Kopfhörer" if lang=="de" else shop["placeholder"],quote=True)+'"></label><label>'+escape(copy["market"])+'<select id="international-market" name="market">'+options(markets,market,copy["all_markets"],lambda code:country_ui_label(code,lang))+'</select></label><label>'+escape(copy["delivery"])+'<select id="international-delivery" name="delivery">'+options(destinations,delivery,copy["all_offers"],destination_label)+'</select></label><label>'+escape(copy["currency"])+'<select id="international-currency" name="currency">'+options(currencies,currency,copy["all_currencies"])+'</select></label><button type="submit">'+escape("Suchen / Search" if lang=="de" else shop["search_button"])+'</button></form><p id="international-results">'+str(len(selected))+' Treffer · Seite '+str(page)+' von '+str(total_pages)+'</p>')
     if pending: parts.append('<p>Aktuelle Händlerangebote werden synchronisiert. Die Seite aktualisiert sich automatisch.</p>')
-    elif not selected: parts.append('<p>Keine passenden aktuellen Angebote. Bitte ändern Sie Ihre Suche.</p>')
+    elif not selected:
+        if delivery:
+            parts.append('<p id="delivery-no-match" class="notice">'+escape(copy["delivery_empty"].format(country=country_ui_label(delivery,lang)))+'</p>')
+        else: parts.append('<p>'+escape(copy["empty"])+'</p>')
     parts.append('<section class="grid" aria-label="Internationale Produkte">')
     for o in selected[(page-1)*page_size:page*page_size]:
-        title=escape(o["title"]); path=product_path(o); images=preview_image_list(o); image=images[0] if images else ""
-        parts.append('<article class="product" data-currency="'+escape(o["currency"],quote=True)+'" data-market="'+escape(o["market"],quote=True)+'">')
+        title=escape(europe.localized_product_title(o["title"],lang)); path=product_path(o); images=preview_image_list(o); image=images[0] if images else ""
+        destination=verified_delivery_country(o)
+        parts.append('<article class="product" data-currency="'+escape(o["currency"],quote=True)+'" data-market="'+escape(o["market"],quote=True)+'" data-delivery="'+escape(destination or "",quote=True)+'">')
         if image: parts.append('<a class="photo" href="'+path+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+escape(image,quote=True)+'" alt="'+title+'"></a>')
         eligible=affiliate_purchase_allowed(o)
-        parts.append('<small>'+escape(o["market"])+' · '+escape(o["shop"])+'</small><h2>'+title+'</h2><strong class="price">'+escape(price_label(o))+'</strong><small>Preis laut Händlerdaten</small>'+shipping_card_html(o))
+        parts.append('<small>'+escape(copy["market_card"])+': <bdi>'+escape(country_ui_label(o["market"],lang))+'</bdi> · <bdi>'+escape(o["shop"])+'</bdi></small><h2>'+title+'</h2><strong class="price"><bdi>'+escape(price_label(o) if lang=="de" else europe.localized_price(o["price_cents"],lang).replace(" EUR"," "+o["currency"]))+'</bdi></strong><small>'+escape("Preis laut Händlerdaten" if lang=="de" else storefront["source_price"])+'</small><small>'+escape(copy["delivery_card"])+': <bdi>'+escape(country_ui_label(destination,lang) if destination else copy["unconfirmed"])+'</bdi></small>'+europe.compact_shipping_html(shipping_quote(o),lang))
         if affiliate_pilot_enabled() and not eligible:
             parts.append('<small><strong>Produktvorschau · kein Kauflink verfügbar</strong></small>')
         if eligible:
@@ -1604,7 +1674,7 @@ def international_catalog_page(params,pending=False,full=False):
         page_html=page_html.replace('Alle Produkte / All products','Kaufbare Partnerangebote').replace('Alle Produkte | AC GlobalShop','Kaufbare Partnerangebote | AC GlobalShop')
         if pending and not offers:
             page_html=page_html.replace('0 Produkte in Originalwährungen','Partnerangebote werden geprüft').replace('0 Treffer · Seite 1 von 1','Verfügbarkeit wird aktualisiert')
-    if page>1 and not (query or market or currency or group or partner_only):
+    if page>1 and not (query or market or delivery or currency or group or partner_only or lang!="de"):
         base="produkte" if full else "international"
         page_html=page_html.replace('rel="canonical" href="'+PUBLIC_URL+base+'"','rel="canonical" href="'+PUBLIC_URL+base+'?page='+str(page)+'"',1)
         page_html=page_html.replace(' | AC GlobalShop</title>',' – Seite '+str(page)+' | AC GlobalShop</title>',1)
@@ -2435,9 +2505,13 @@ class Handler(BaseHTTPRequestHandler):
         if status in (200, 400) and typ.startswith("text/html") and preview_public_path(path):
             body=preview_legal_links(body)
             if status == 200 and path != "/study" and preview_legal_ready():
-                body=customer_support_links(body,path[1:] if path[1:] in europe.LANGS else "de")
+                lang=path[1:] if path[1:] in europe.LANGS else "de"
+                if path in ("/produkte","/international"):
+                    try: lang=catalog_language(parse_qs(urlsplit(self.path).query,max_num_fields=8))
+                    except ValueError: pass
+                body=customer_support_links(body,lang)
                 if affiliate_pilot_enabled():
-                    body=awin_consent.decorate(body,path[1:] if path[1:] in europe.LANGS else "de")
+                    body=awin_consent.decorate(body,lang)
         self.send_response(status)
         if status == 200 and len(body) >= 65536 and path in ("/", "/sitemap.xml", "/sitemap-urls.xml"):
             self.send_header("Vary", "Accept-Encoding")
@@ -2525,7 +2599,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/international" or (path=="/produkte" and study_mode()):
             query=urlsplit(self.path).query
             if len(query)>1000: return self.send_body(400,b"Invalid query")
-            try: params=parse_qs(query,max_num_fields=6)
+            try: params=parse_qs(query,max_num_fields=8)
             except ValueError: return self.send_body(400,b"Invalid query")
             pending=catalog_pending(timeout=8)
             body=international_catalog_page(params,pending,full=path=="/produkte")

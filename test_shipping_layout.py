@@ -342,4 +342,56 @@ function check(f){
             for key in ("fit","loaded","order"):
                 self.assertTrue(row[key],(mode,key,row))
 
+    def test_destination_filter_layout_for_catalog_and_international(self):
+        chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
+        if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
+            if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
+            self.skipTest("Local browser binary unavailable")
+        fx=test_server.StartupPartnerTests()
+        de=fx.member(category="tools",title="German drill",shipping_country="DE")
+        us=dict(de,market="US",currency="USD",title="American preview",_member=False,shipping_country="")
+        with patch.dict(os.environ,fx.config(),clear=True),patch.object(s,"approved_offers",return_value=[de,us]),patch.object(s,"international_offers",return_value=[us]):
+            pages={
+                "catalog-"+lang:s.international_catalog_page({"buy":["1"],"market":["DE"],"delivery":["DE"],"currency":["EUR"],"lang":[lang]},full=True).decode()
+                for lang in s.europe.LANGS
+            }
+            pages.update({"international-"+lang:s.international_catalog_page({"market":["US"],"delivery":["US"],"currency":["USD"],"lang":[lang]}).decode()
+                          for lang in ("de","en","ar")})
+        script="""<script>const results={};function check(f){try{
+          const d=f.contentDocument,w=f.contentWindow,form=d.querySelector("form.filters"),market=form.querySelector("select[name=market]"),delivery=form.querySelector("select[name=delivery]"),currency=form.querySelector("select[name=currency]"),button=form.querySelector("button"),fields=[form.querySelector("input[name=q]"),market,delivery,currency,button];
+          const box=form.getBoundingClientRect(),rects=fields.map(x=>x.getBoundingClientRect()),noOverlap=rects.every((a,i)=>rects.every((b,j)=>i===j||a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1));
+          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,within:rects.every(r=>r.left>=box.left&&r.right<=box.right&&r.top>=box.top&&r.bottom<=box.bottom&&r.width>70&&r.height>34),noOverlap,market:market.value,delivery:delivery.value,currency:currency.value,
+            distinct:market!==delivery,method:form.method,action:form.getAttribute("action"),noMatch:!!d.querySelector("#delivery-no-match"),cards:d.querySelectorAll("article.product").length,match:d.querySelector("article.product")?.dataset.delivery||"",lang:d.documentElement.lang,dir:d.documentElement.dir,labels:[market,delivery,currency].map(x=>x.parentElement.firstChild.textContent)};
+        }catch(error){results[f.id]={error:String(error)}}document.getElementById("out").textContent=JSON.stringify(results);}</script>"""
+        wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
+        for name,page in pages.items():
+            page=html.escape(page,quote=True)
+            for mode,width in (("phone",390),("desktop",1836)):
+                wrapper+='<iframe id="'+name+"-"+mode+'" style="width:'+str(width)+'px;height:720px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe>'
+        wrapper+='</body></html>'
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"destination.html";path.write_text(wrapper)
+            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1900,1000","--user-data-dir="+str(Path(td)/"profile"),"--virtual-time-budget=10000","--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=70,check=True)
+        import re
+        match=re.search(r'<pre id="out">(.*?)</pre>',result.stdout,re.S)
+        self.assertIsNotNone(match)
+        self.assertTrue(match.group(1),result.stderr[-3000:])
+        data=json.loads(html.unescape(match.group(1)))
+        self.assertEqual(set(data),{name+"-"+mode for name in pages for mode in ("phone","desktop")})
+        for key,row in data.items():
+            self.assertNotIn("error",row,(key,row))
+            lang=key.split("-")[1]
+            self.assertEqual(row["lang"],lang,(key,row))
+            self.assertEqual(row["dir"],"rtl" if lang=="ar" else "ltr",(key,row))
+            self.assertEqual(row["labels"],[s.MARKET_FILTER_I18N[lang][x] for x in ("market","delivery","currency")],(key,row))
+            self.assertLessEqual(row["scroll"],row["inner"],(key,row))
+            for field in ("within","distinct","noOverlap"):self.assertTrue(row[field],(key,field,row))
+            self.assertEqual(row["method"],"get")
+            if key.startswith("catalog"):
+                self.assertEqual((row["market"],row["delivery"],row["currency"],row["action"],row["cards"],row["match"]),("DE","DE","EUR","/produkte",1,"DE"))
+                self.assertFalse(row["noMatch"])
+            else:
+                self.assertEqual((row["market"],row["delivery"],row["currency"],row["action"],row["cards"]),("US","US","USD","/international",0))
+                self.assertTrue(row["noMatch"])
+
 if __name__=="__main__": unittest.main()

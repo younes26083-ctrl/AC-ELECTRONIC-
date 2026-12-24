@@ -602,7 +602,7 @@ def render(lang, url, *, buyable=False, storefront=None):
     active_css=ACTIVE_STORE_CSS+SHOP_BACKDROP_CSS+PRODUCT_CARD_PHOTO_CSS if buyable else ""
     home_label=ui["search_home"] if buyable else labels["other"]
     home_href="/" if buyable else "/#produkte"
-    return f"""<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">
+    rendered=f"""<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{shopping_title} | AC GlobalShop</title>
 <meta name="description" content="{shopping_intro} {shop_notice}"><meta name="robots" content="index,follow">
 <link rel="canonical" href="{base}{lang}">{alternates}<link rel="alternate" hreflang="x-default" href="{base}en">
@@ -611,4 +611,9 @@ def render(lang, url, *, buyable=False, storefront=None):
 <body><header><div><a class="logo" href="/"><span>AC</span> Global<b>Shop</b></a>{header_search}{language}</div>{category_nav}</header>
 <main>{shopping_hero}{active_shelf}{tools_html}</main>
 <footer><a href="{home_href}" hreflang="de">{home_label} →</a><p>© AC GlobalShop{(" · "+labels["demo"]) if not buyable else ""}</p></footer>
-<script>{script}</script></body></html>""".encode()
+<script>{script}</script></body></html>"""
+    if lang!="de":
+        import re
+        rendered=re.sub(r'href="(/produkte\?[^"]+)"',lambda match:'href="'+match.group(1)+'&amp;lang='+lang+'"',rendered)
+        rendered=rendered.replace('method="get" action="/produkte">','method="get" action="/produkte"><input type="hidden" name="lang" value="'+lang+'">')
+    return rendered.encode()
