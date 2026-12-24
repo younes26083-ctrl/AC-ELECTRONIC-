@@ -264,6 +264,8 @@ def catalog_category(title, shop, fallback):
         return None
     if re.search(r"\b(abito donna|costume triangolo|décolleté|decolletè|pantalone donna)\b", name):
         return "fashion"
+    if "beshap" in shop.casefold() and re.search(r"\b(?:gaine|culotte|panty|body|collant|shapewear|soutien-gorge|legging)\b", name):
+        return "fashion"
     if "wellshave" in (shop + " " + name).casefold() and "tondeuse" in name:
         return "beauty"
     if re.search(r"\b(schlangenbohrer|bandsägeblatt|tauchsägeblatt)\b", name):
@@ -1894,6 +1896,8 @@ def offer_money(o, cents):
 # The merchant applies the same standard Germany tariff from EU and China.
 # It is a calculation scenario, not a cart/checkout quote. Do not mutate feed costs.
 ROCKBROS_SHIPPING_POLICY_URL="https://rockbrosbike.de/pages/versandbedingungen"
+# BESHAP published rates for Germany; verified 2026-12-24. No affiliate entitlement implied.
+BESHAP_SHIPPING_POLICY_URL="https://www.beshap.com/pages/politique-de-livraison-et-d-expedition"
 
 def shipping_quote(o):
     checked=datetime(2026,12,24,tzinfo=timezone.utc)
@@ -1912,6 +1916,12 @@ def shipping_quote(o):
                     shipping_label="Versand laut Händlerdaten",total_label="Gesamtpreis (1 Stück)",
                     destination=destination,note="Versandpreis und Lieferland beim Händler bestätigen.",
                     policy_current=policy_current,holiday=holiday)
+    beshap=(o.get("shop","").strip().casefold()=="beshap (fr)" and o.get("market")=="FR" and o.get("currency")=="EUR")
+    if beshap and checked<=now<=checked+timedelta(days=7) and country in (None,"","DE") and type(price) is int and 0<price<10000:
+        return dict(mode="beshap_policy", shipping="6,99 € (Abholstelle) / 8,99 € (Express)",
+                    total=offer_money(o,price+699)+" / "+offer_money(o,price+899),
+                    shipping_label="Versand nach Deutschland",total_label="Gesamtpreis geschätzt (1 Stück)",
+                    destination="Deutschland",note="Rechenbeispiel mit Händlerpreis und veröffentlichtem Tarif; Abholstelle bzw. Express. Aktionen, Warenkorb und Feiertage können abweichen.",policy_current=True,holiday=False)
     # Known complete bikes / explicitly oversized products have separate rates.
     special=bool(re.search(r"\b(?:komplettrad|sperrgut|großgerät|e-bike|faltrad|kinderfahrrad|gravelbike|mountainbike|rennrad)\b",str(o.get("title","")),re.I))
     if policy_current and o.get("_member") is True and country in (None,"","DE") and type(price) is int and price>0 and not special:
@@ -1945,6 +1955,9 @@ def shipping_summary(o):
     rockbros=o.get("merchant_id")=="122456" and o.get("market")=="DE" and o.get("currency")=="EUR"
     if rockbros and not o.get("shipping_method"): carrier="Mögliche Versandpartner: DHL, Hermes, UPS u. a."
     if rockbros and q["policy_current"] and not o.get("delivery_time"):delivery="Standard EU-Lager: meist 2–3 Werktage nach Versand"
+    if q["mode"]=="beshap_policy":
+        carrier="Abholstelle / Express-Hauszustellung"
+        delivery="2–3 / 1–2 Werktage nach Versand (Händlerangabe)"
     if q["holiday"]: delivery+=". EU-Lager: Versand wieder ab 28.12."
     rows=[("Warenpreis",money(o.get("price_cents"))),(q["shipping_label"],q["shipping"]),(q["total_label"],q["total"]),("Lieferziel",escape(q["destination"])),("Versandart",carrier),("Lieferzeit",delivery),("Verfügbarkeit",stock),("Versandland / Lager","Nicht produktbezogen bestätigt")]
     parts=['<section class="shipping-summary" aria-label="Preis und Versand"><h2>Preis und Versand im Überblick</h2><dl>']
@@ -1957,6 +1970,8 @@ def shipping_summary(o):
             if q["holiday"]:parts.append('<p><strong>Feiertage:</strong> EU-Lager versendet erst wieder ab 28.12.2026 (Händlerangabe).</p>')
             parts.append('<small>Stand: 24.12.2026 · Preise und Lieferoptionen im Händler-Checkout maßgeblich.</small></div>')
         parts.append('<p><a href="'+ROCKBROS_SHIPPING_POLICY_URL+'" target="_blank" rel="noopener noreferrer">Versandbedingungen von ROCKBROS</a></p>')
+    if q["mode"]=="beshap_policy":
+        parts.append('<p><a href="'+BESHAP_SHIPPING_POLICY_URL+'" target="_blank" rel="noopener noreferrer">Versandbedingungen von BESHAP</a> · Stand: 24.12.2026</p>')
     parts.append('<p class="shipping-note">Die tatsächlichen Versandkosten, Lieferzeit und Verfügbarkeit hängen vom Artikel und Lieferland ab. Maßgeblich ist die Bestellung beim Händler.</p></section>')
     return ''.join(parts)
 

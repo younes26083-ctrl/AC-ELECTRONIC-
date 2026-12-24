@@ -807,4 +807,23 @@ class StartupPartnerTests(unittest.TestCase):
             self.assertEqual(s.publish_startup_partner_rows([self.member()]),0)
             self.assertEqual(s._sync_rows["awin"],[])
 
+
+class BeshapShippingTests(unittest.TestCase):
+    def test_published_rates_and_preview_remain_separate(self):
+        x=offer(shop="BESHAP (FR)", market="FR", currency="EUR", price_cents=1999,
+                shipping_cents=None, title="Prestagie – Gaine Culotte Taille Haute", _member=False)
+        with patch.object(s,"datetime",wraps=datetime) as dt:
+            dt.now.return_value=datetime(2026,12,24,12,tzinfo=timezone.utc)
+            self.assertEqual(s.shipping_quote(x)["total"],"26,98 € / 28,98 €")
+            self.assertIn("2–3 / 1–2 Werktage",s.shipping_summary(x))
+            self.assertIn("Versandbedingungen von BESHAP",s.shipping_summary(x))
+            self.assertIn("26,98 € / 28,98 €",s.shipping_card_html(x))
+            self.assertEqual(s.shipping_quote(dict(x,shop="Unrelated"))["mode"],"unknown")
+            self.assertEqual(s.shipping_quote(dict(x,shipping_country="AT"))["mode"],"unknown")
+            self.assertEqual(s.shipping_quote(dict(x,price_cents=10000))["mode"],"unknown")
+            self.assertEqual(s.shipping_quote(dict(x,shipping_cents=250))["mode"],"feed")
+            dt.now.return_value=datetime(2027,1,2,12,tzinfo=timezone.utc)
+            self.assertEqual(s.shipping_quote(x)["mode"],"unknown")
+        self.assertEqual(s.catalog_category(x["title"],x["shop"],"food"),"fashion")
+
 if __name__=="__main__": unittest.main()
