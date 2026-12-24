@@ -602,7 +602,7 @@ class Tests(unittest.TestCase):
             finally:conn.close();httpd.shutdown()
 
     def test_real_costs_and_exact_match_only(self):
-        row=offer(title="Fixture",price_cents=1000,shipping_cents=200,brand="Fixture")
+        row=offer(title="Fixture",price_cents=1000,shipping_cents=200,shipping_country="DE",brand="Fixture")
         other=offer(shop="Second seller",price_cents=1100,shipping_cents=None,brand="Fixture",url="https://www.awin1.com/pclick.php?a=3184717&m=131974&p=777")
         foreign=offer(shop="Foreign seller",market="NL",price_cents=500,shipping_cents=0)
         wrong=offer(shop="Other item",gtin="",price_cents=500,shipping_cents=0)
@@ -664,12 +664,20 @@ class StartupPartnerTests(unittest.TestCase):
         with patch.dict(os.environ,self.config(),clear=True):
             s._sync_rows["awin"]=[preview,buy]
             s._sync_state["awin"]={"state":"ready"}
-            page=s.international_catalog_page({"q":["Glove"]},full=True).decode()
+            page=s.international_catalog_page({"q":["Glove"],"buy":["0"]},full=True).decode()
             self.assertIn("1 Angebote mit Kaufvermittlung",page)
             self.assertIn("2 Treffern",page)
             self.assertIn("Produktvorschau · kein Kauflink verfügbar",page)
             self.assertLess(page.index("Z Partner Glove"),page.index("A Preview Glove"))
             self.assertIn('/produkte?q=Glove&amp;buy=1',page)
+            default=s.international_catalog_page({"q":["Glove"]},full=True).decode()
+            self.assertIn("Jetzt kaufen",default)
+            self.assertNotIn("A Preview Glove",default)
+            self.assertIn('buy=0',default)
+            home=s.public_catalog([preview,buy])
+            self.assertIn("Z Partner Glove",home)
+            self.assertNotIn("A Preview Glove",home)
+            self.assertIn('/produkte?buy=0',home)
             only=s.international_catalog_page({"q":["Glove"],"buy":["1"]},full=True).decode()
             self.assertIn("Jetzt kaufen",only);self.assertIn("Werbung · Kauf beim Händler",only)
             self.assertNotIn("A Preview Glove",only)
@@ -738,7 +746,7 @@ class StartupPartnerTests(unittest.TestCase):
         self.assertIn("Nicht berechenbar",unknown)
         self.assertIn("Noch nicht angegeben",unknown)
         self.assertNotIn("kostenfrei",unknown)
-        zero=s.shipping_summary(offer(shipping_cents=0))
+        zero=s.shipping_summary(offer(shipping_cents=0,shipping_country="DE"))
         self.assertIn("0,00 €",zero)
         self.assertIn("10,00 €",zero)
         rock=self.member(gtin="17841898469599",shipping_cents=None,price_cents=990)
@@ -821,9 +829,32 @@ class BeshapShippingTests(unittest.TestCase):
             self.assertEqual(s.shipping_quote(dict(x,shop="Unrelated"))["mode"],"unknown")
             self.assertEqual(s.shipping_quote(dict(x,shipping_country="AT"))["mode"],"unknown")
             self.assertEqual(s.shipping_quote(dict(x,price_cents=10000))["mode"],"unknown")
-            self.assertEqual(s.shipping_quote(dict(x,shipping_cents=250))["mode"],"feed")
+            self.assertEqual(s.shipping_quote(dict(x,shipping_cents=250,shipping_country="DE"))["mode"],"feed")
             dt.now.return_value=datetime(2027,1,2,12,tzinfo=timezone.utc)
             self.assertEqual(s.shipping_quote(x)["mode"],"unknown")
         self.assertEqual(s.catalog_category(x["title"],x["shop"],"food"),"fashion")
+
+class ShippingScopeTests(unittest.TestCase):
+    def test_unknown_destination_zero_not_confirmed(self):
+        for price in (0,499):
+            row=offer(shop="Sinocare",market="ES",price_cents=1799,shipping_cents=price)
+            q=s.shipping_quote(row)
+            self.assertEqual(q["mode"],"unscoped_feed")
+            self.assertEqual(q["total"],"Nicht bestätigt – Lieferland fehlt")
+            self.assertIn("Lieferland offen",q["shipping"])
+            self.assertIn("Nicht bestätigt",s.shipping_summary(row))
+            self.assertIn("Nicht bestätigt",s.shipping_card_html(row))
+            self.assertIsNone(s.scoped_shipping_cents(row))
+        self.assertEqual(s.shipping_quote(offer(shipping_country="DE",shipping_cents=0))["total"],"10,00 €")
+        self.assertEqual(s.shipping_quote(offer(shipping_country="AT",shipping_cents=499))["total"],"14,99 €")
+        with patch.object(s,"datetime",wraps=datetime) as dt:
+            dt.now.return_value=datetime(2026,12,24,12,tzinfo=timezone.utc)
+            self.assertIn("Versandbedingungen",s.shipping_summary(offer(shop="Sinocare",market="ES",shipping_cents=0)))
+    def test_comparison_different_and_unknown_country_never_ranked(self):
+        a=offer(shop="A",shipping_country="DE",shipping_cents=0)
+        b=offer(shop="B",shipping_country="AT",shipping_cents=0,price_cents=800)
+        self.assertEqual(s.compare_offers([a,b])[0]["state"],"incomplete")
+        self.assertEqual(s.compare_offers([a,dict(b,shipping_country="")])[0]["state"],"incomplete")
+        self.assertEqual(s.compare_offers([a,dict(b,shipping_country="DE")])[0]["state"],"ranked")
 
 if __name__=="__main__": unittest.main()
