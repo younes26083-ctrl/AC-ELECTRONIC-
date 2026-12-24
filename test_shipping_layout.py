@@ -189,7 +189,7 @@ function check(f){
           const img=hero.querySelector('img'),caption=hero.querySelector('figcaption'),im=img.getBoundingClientRect(),fr=hero.getBoundingClientRect(),cr=caption.getBoundingClientRect(),section=hero.closest('.shophero').getBoundingClientRect();
           results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,
             hero:hero.getBoundingClientRect().width>0, imageWidth:im.width,imageHeight:im.height,figureHeight:fr.height,captionHeight:cr.height,heroHeight:section.height, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
-            resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
+            resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, shippingLang:product.querySelector(".catalog-shipping").lang, shippingHeight:shipping.height, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
             filtered, favorites, compare, descending, productPhotoHeight:box.height, productImageHeight:pi.height, productPhotoWidth:box.width, productImageWidth:pi.width, fit:w.getComputedStyle(productImage).objectFit==='contain', imageLoaded:productImage.naturalWidth===640&&productImage.naturalHeight===941, order:box.bottom<=price.top&&price.bottom<=shipping.top&&shipping.bottom<=cta.top};
           }catch(error){results[f.id]={error:String(error),stack:String(error.stack),card:f.contentDocument.querySelector(".local-product")?.outerHTML.slice(0,3000),saved:!!f.contentDocument.querySelector("#saved-products")}}document.getElementById('out').textContent=JSON.stringify(results);
         }</script>"""
@@ -223,6 +223,8 @@ function check(f){
             self.assertLessEqual(row["productImageHeight"],row["productPhotoHeight"],(mode,row))
             self.assertLessEqual(row["productImageWidth"],row["productPhotoWidth"],(mode,row))
             self.assertEqual(row["direction"],"rtl" if mode.startswith("ar-") else "ltr",mode)
+            self.assertEqual(row["shippingLang"],mode.split("-")[0],mode)
+            self.assertLessEqual(row["shippingHeight"],220 if mode.endswith("-phone") else 185,(mode,row))
             self.assertEqual(row["filtered"],1,mode)
             self.assertEqual(row["favorites"],1,mode)
             for key in ("hero","art","resourcesClosed","backdrop","form","compare","descending","fit","imageLoaded","order"):

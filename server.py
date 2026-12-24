@@ -1648,7 +1648,7 @@ def localized_storefront_data():
         images=preview_image_list(o)
         products.append(dict(title=o["title"],shop=o["shop"],market=o["market"],category=o.get("category","other") if o.get("category","other") in CATEGORY_NAMES else "other",path=product_path(o),
                              price_cents=o["price_cents"],image=images[0] if images else "",stamp=o["checked_at"],
-                             shipping_html=shipping_card_html(o)))
+                             shipping_quote=shipping_quote(o)))
     return dict(groups=groups,products=products,home_total=total)
 
 def public_catalog(offers=None, *, category_section=""):
@@ -2211,15 +2211,7 @@ def shipping_quote(o):
                 note="Abhängig von Produkt, Zielgebiet und Versandoption.",policy_current=policy_current,holiday=holiday)
 
 def shipping_card_html(o):
-    from html import escape
-    q=shipping_quote(o)
-    note=q["note"]
-    if q["mode"]=="feed": note=q["destination"]+" · "+note
-    if q["holiday"]: note+=" EU-Lager: Versand wieder ab 28.12."
-    return ('<div class="catalog-shipping" style="padding:8px 10px;border:1px solid #dce6de;border-radius:8px;background:#f8fbf9;color:#16382d;font-size:.82rem;line-height:1.4;overflow-wrap:anywhere">'
-            '<div>'+escape(q["shipping_label"])+': <strong>'+q["shipping"]+'</strong></div>'
-            '<div><strong>'+escape(q["total_label"])+': '+q["total"]+'</strong></div>'
-            '<small>'+escape(note)+'</small></div>')
+    return europe.compact_shipping_html(shipping_quote(o),"de")
 
 def shipping_summary(o):
     from html import escape

@@ -944,8 +944,8 @@ class StartupPartnerTests(unittest.TestCase):
             with patch.dict(os.environ,self.config(),clear=True):
                 s._sync_rows["awin"]=[rock];s._sync_state["awin"]={"state":"ready"}
                 listing=s.international_catalog_page({"buy":["1"]},full=True).decode()
-                self.assertIn("Versand (Standard, DE): <strong>4,99 €",listing)
-                self.assertIn("Gesamtpreis geschätzt (1 Stück): 41,98 €",listing)
+                self.assertIn("Versand (Standard, DE): <strong><bdi>4,99 €",listing)
+                self.assertIn("Gesamtpreis geschätzt (1 Stück): <bdi>41,98 €",listing)
                 self.assertLess(listing.index("41,98 €"),listing.index(">Jetzt kaufen</a>"))
                 detail=s.public_product_page(rock,[rock]).decode()
                 self.assertIn("41,98 €",detail)
@@ -977,6 +977,49 @@ class StartupPartnerTests(unittest.TestCase):
             self.assertEqual(s.publish_startup_partner_rows([self.member()]),0)
             self.assertEqual(s._sync_rows["awin"],[])
 
+
+class LocalizedShoppingCardTests(unittest.TestCase):
+    def test_all_twelve_live_title_variants_and_original_fallback(self):
+        import europe
+        self.assertEqual(len(europe.TITLE_MATCHES),12)
+        for original in europe.TITLE_MATCHES:
+            self.assertEqual(europe.localized_product_title(original,"de"),original)
+            for lang in europe.TITLE_LANGS:
+                name=europe.localized_product_title(original,lang)
+                self.assertNotEqual(name,original,(lang,original))
+                if "ROCKBROS" in original:self.assertIn("ROCKBROS",name)
+                for spec in ("0089JS","SP65JJ","IPX4","54–62","54–61"):
+                    if spec.replace("–","-") in original:self.assertIn(spec,name,(lang,original))
+                self.assertEqual(europe.localized_product_title(original+" NEW",lang),original+" NEW")
+        self.assertEqual(europe.short_data_stamp("2026-12-24T17:43:23+00:00"),"2026-12-24 17:43 UTC")
+
+    def test_shipping_modes_localized_and_amounts_not_changed(self):
+        import europe
+        fixture=StartupPartnerTests()
+        with patch.object(s,"datetime",wraps=datetime) as dt:
+            dt.now.return_value=datetime(2026,12,24,12,tzinfo=timezone.utc)
+            cases=[
+                (fixture.member(price_cents=999,shipping_cents=None), "standard","14,98 €"),
+                (fixture.member(price_cents=999,shipping_cents=499,shipping_country="DE"),"feed","14,98 €"),
+                (offer(shop="BESHAP (FR)",market="FR",currency="EUR",price_cents=1999,shipping_cents=None,title="Prestagie"),"beshap_policy","26,98 € / 28,98 €"),
+                (offer(shop="Sinocare",market="ES",price_cents=1799,shipping_cents=0),"unscoped_feed",None),
+                (offer(shipping_cents=None),"unknown",None)]
+            for row,mode,total in cases:
+                q=s.shipping_quote(row)
+                self.assertEqual(q["mode"],mode,q)
+                for lang in europe.LANGS:
+                    card=europe.compact_shipping_html(q,lang)
+                    t=europe.SHIP_CARD_I18N[lang]
+                    self.assertIn('lang="'+lang+'"',card)
+                    self.assertIn('data-quote-mode="'+mode+'"',card)
+                    if total:self.assertIn(total,card)
+                    if mode=="standard":
+                        self.assertIn(t["estimate"],card);self.assertIn(t["holiday"],card)
+                    elif mode=="unscoped_feed":self.assertIn(t["not_confirmed"],card)
+                    elif mode=="unknown":self.assertIn(t["not_calculable"],card)
+                    if lang!="de":
+                        self.assertNotIn("Gesamtpreis",card);self.assertNotIn("Lieferland offen",card)
+                    if mode in ("unscoped_feed","unknown"):self.assertNotIn("17,99 €",card)
 
 class BeshapShippingTests(unittest.TestCase):
     def test_published_rates_and_preview_remain_separate(self):
