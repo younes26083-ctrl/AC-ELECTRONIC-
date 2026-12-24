@@ -81,6 +81,47 @@ function check(f){
             self.assertLessEqual(result["scroll"],result["inner"],size)
             self.assertTrue(result["before"],size)
             self.assertTrue(result["text"],size)
+    def test_single_and_multiple_department_cards_do_not_stretch(self):
+        chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
+        if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
+            if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
+            self.skipTest("Local browser binary unavailable")
+        fixture=test_server.StartupPartnerTests()
+        one=[fixture.member(category="sports",title="Fahrradpumpe")]
+        many=[fixture.member(category="sports",title=title,gtin="",offer_id="122456:"+str(i),
+            url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(i))
+            for i,title in enumerate(["Lenkertasche","Krempe für Kinderhelm","Radtrikot","Fahrradpumpe","Fahrradlicht","Fahrradpedale"],start=4000)]
+        script="""<script>const results={};function check(f){
+          const d=f.contentDocument,w=f.contentWindow,b=[...d.querySelectorAll('.department-card')];
+          const rects=b.map(x=>x.getBoundingClientRect());
+          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,cardCount:b.length,
+            maxWidth:Math.max(...rects.map(r=>r.width)),maxHeight:Math.max(...rects.map(r=>r.height)),
+            images:d.querySelectorAll('.department-card img').length,icons:d.querySelectorAll('.department-icon svg').length};
+          document.getElementById('out').textContent=JSON.stringify(results);
+        }</script>"""
+        wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
+        with patch.dict(os.environ,fixture.config(),clear=True):
+            for label,rows in (("single",one),("multiple",many)):
+                cards=''.join(s.department_cards(rows,pilot=True))
+                page=html.escape('<!doctype html><html><head>'+s.PUBLIC_CATALOG_STYLE+s.EDITORIAL_STYLE+'</head><body><div class="wrap"><div class="department-grid">'+cards+'</div></div></body></html>',quote=True)
+                for mode,width in (("phone",390),("desktop",1836)):
+                    wrapper+='<iframe id="'+label+'-'+mode+'" style="width:'+str(width)+'px;height:500px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe>'
+        wrapper+='</body></html>'
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"layout.html";path.write_text(wrapper)
+            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1900,1000","--user-data-dir="+str(Path(td)/"profile"),"--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=40,check=True)
+        import re
+        match=re.search(r'<pre id="out">(.*?)</pre>',result.stdout,re.S)
+        self.assertIsNotNone(match)
+        data=json.loads(html.unescape(match.group(1)))
+        self.assertEqual(set(data),{"single-phone","single-desktop","multiple-phone","multiple-desktop"})
+        for mode,row in data.items():
+            self.assertEqual(row["cardCount"],1 if mode.startswith("single") else 6)
+            self.assertEqual(row["icons"],row["cardCount"])
+            self.assertEqual(row["images"],0)
+            self.assertLessEqual(row["scroll"],row["inner"],mode)
+            self.assertLessEqual(row["maxWidth"],190 if mode.endswith("phone") else 270,mode)
+            self.assertLessEqual(row["maxHeight"],180,mode)
     def test_department_cards_are_compact_despite_intrinsic_image_size(self):
         chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
         self.assertIn("height:clamp(64px,6vw,100px)",s.EDITORIAL_STYLE)
