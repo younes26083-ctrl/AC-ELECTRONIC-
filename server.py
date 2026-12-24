@@ -28,12 +28,12 @@ from zoneinfo import ZoneInfo
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 _opener=build_opener(NoRedirect())
-def download(url,headers=None,data=None,limit=2_000_000):
+def download(url,headers=None,data=None,limit=2_000_000,timeout=15):
     u=urlsplit(url)
     allowed=(u.hostname=="productdata.awin.com" or (u.hostname=="ui.awin.com" and re.fullmatch(r"/productdata-darwin-download/publisher/3184717/[A-Za-z0-9._~-]+/1/feedList/?",u.path) and not u.query and not u.fragment))
     if u.scheme!="https" or not allowed or u.username or u.password or u.port not in (443,None):
         raise ValueError("unapproved API host")
-    with _opener.open(Request(url,data=data,headers=headers or {}),timeout=15) as response:
+    with _opener.open(Request(url,data=data,headers=headers or {}),timeout=timeout) as response:
         payload=response.read(limit+1)
         if len(payload)>limit: raise ValueError("feed exceeds pilot size cap")
         return payload
@@ -542,7 +542,9 @@ def awin_refresh():
     extra = 0
     started = time.monotonic()
     def bump(k): counts[k]=counts.get(k,0)+1
-    for feed in feeds:
+    # Restore validated sale routes before slower preview-only feeds. The directory
+    # remains the authority for memberships and freshness.
+    for feed in sorted(feeds,key=lambda f: 0 if isinstance(f,dict) and f.get("enhanced") is True and str(f.get("merchant_id"))=="122456" else 1):
         if not isinstance(feed,dict) or feed.get("approved") is not True: continue
         if auto and time.monotonic()-started>150 and (rows or international):
             bump("cycle_budget_reached"); break
@@ -562,6 +564,7 @@ def awin_refresh():
             try:
                 enhanced_rows, stats=rockbros_enhanced.retrieve(os.getenv("AC_AWIN_PUBLISHER_TOKEN",""),_opener,now=datetime.now(timezone.utc),directory_updated=catalog_timestamp(feed["last_imported"]),helpers=sys.modules[__name__])
                 print("rockbros_enhanced_sync "+json.dumps(stats),flush=True)
+                publish_startup_partner_rows(enhanced_rows)
             except Exception as error:
                 bump("enhanced_feed_error")
                 status=error.code if isinstance(error,HTTPError) else None
@@ -574,9 +577,10 @@ def awin_refresh():
             # failure, never retry denials or validation/size failures.
             for attempt in range(2):
                 try:
-                    payload=download(url,limit=4_000_000)
+                    payload=download(url,limit=4_000_000,timeout=25)
                     pilot_rows=getgoods_at_offers(feed,payload)
                     print("getgoods_at_verified_pilot",len(pilot_rows),flush=True)
+                    publish_startup_partner_rows(pilot_rows)
                     break
                 except (ValueError,HTTPError,OSError,EOFError,UnicodeError,csv.Error) as e:
                     status=e.code if isinstance(e,HTTPError) else None
@@ -713,6 +717,40 @@ _sync_rows={"awin":[]}
 _sync_state={"awin":{"state":"not_configured"}}
 _sync_started=None
 _first_sync_complete=threading.Event()
+
+def publish_startup_partner_rows(rows):
+    """Expose only live, already-validated member rows during a cold start.
+    The earlier preview cache remains noncommercial. Do not revive an offer
+    from disk, promote an unjoined merchant, or loosen the existing legal gate.
+    The full refresh still atomically replaces this bounded interim snapshot.
+    """
+    if (_first_sync_complete.is_set() or not study_mode() or commercial_ready()
+            or awin_merchant()!="auto" or not awin_configured() or not affiliate_pilot_enabled()):
+        return 0
+    accepted={}
+    for row in rows:
+        if not isinstance(row,dict) or not affiliate_purchase_allowed(row):
+            continue
+        accepted[product_path(row)]=row
+        if len(accepted)>=PUBLIC_CATALOG_LIMIT: break
+    if not accepted: return 0
+    with _sync_lock:
+        if _first_sync_complete.is_set(): return 0
+        cached=_sync_rows["awin"]
+        # Preserve remaining preview links; chosen fresh rows replace equal
+        # identities, preserving previously validated partner rows from this cycle.
+        merged=list(accepted.values())
+        seen=set(accepted)
+        for row in cached:
+            identity=product_path(row)
+            if identity not in seen:
+                seen.add(identity); merged.append(row)
+            if len(merged)>=PUBLIC_CATALOG_LIMIT+INTERNATIONAL_LIMIT: break
+        _sync_rows["awin"]=merged
+        _sync_state["awin"]={"state":"warming","count":len(merged),"updated_at":datetime.now(timezone.utc).isoformat()}
+    print("partner_startup_ready "+json.dumps({"new_verified":len(accepted)}),flush=True)
+    return len(accepted)
+
 def sync_status():
     with _sync_lock:
         return {"mode":"private_preview","interval_minutes":SYNC_SECONDS//60,"last_cycle":_sync_started,"networks":{k:dict(v) for k,v in _sync_state.items()}}
@@ -1310,6 +1348,10 @@ def international_catalog_page(params,pending=False,full=False):
     offers=approved_offers(scope="all") if full else international_offers()
     if partner_only:
         offers=[o for o in offers if affiliate_purchase_allowed(o)]
+        # A restored preview cache deliberately has no purchase authority.
+        # During an active first refresh show a status rather than an empty shop.
+        if not offers and affiliate_pilot_enabled() and awin_configured() and not _first_sync_complete.is_set():
+            pending=True
     total=len(offers)
     currencies=sorted({o["currency"] for o in offers})
     markets=sorted({o["market"] for o in offers})
@@ -1362,6 +1404,8 @@ def international_catalog_page(params,pending=False,full=False):
     # Filter/search variants stay non-indexable; page 1 always uses the clean URL.
     if partner_only:
         page_html=page_html.replace('Alle Produkte / All products','Kaufbare Partnerangebote').replace('Alle Produkte | AC GlobalShop','Kaufbare Partnerangebote | AC GlobalShop')
+        if pending and not offers:
+            page_html=page_html.replace('0 Produkte in Originalwährungen','Partnerangebote werden geprüft').replace('0 Treffer · Seite 1 von 1','Verfügbarkeit wird aktualisiert')
     if page>1 and not (query or market or currency or partner_only):
         base="produkte" if full else "international"
         page_html=page_html.replace('rel="canonical" href="'+PUBLIC_URL+base+'"','rel="canonical" href="'+PUBLIC_URL+base+'?page='+str(page)+'"',1)
@@ -1705,7 +1749,7 @@ def lookup_product(path):
 
 def catalog_pending(timeout=0):
     if os.getenv("AC_CATALOG_APPROVED")!="yes" or not awin_configured(): return False
-    if study_mode() and not commercial_ready() and sync_status().get("networks",{}).get("awin",{}).get("state")=="cached": return False
+    if study_mode() and not commercial_ready() and sync_status().get("networks",{}).get("awin",{}).get("state") in ("cached","warming"): return False
     return not _first_sync_complete.wait(timeout=timeout)
 
 def public_sitemap(startup_ids=(), include_images=True):
