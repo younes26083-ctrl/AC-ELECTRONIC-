@@ -1069,22 +1069,51 @@ def preview_legal_links(body):
     marker = b"</footer>" if b"</footer>" in body else b"</body>"
     return body.replace(marker, links + marker, 1)
 
-def customer_support_links(body):
+# Professional support links, localized on the ten public language entries.
+# The routes remain simple links without third-party embeds or cookies.
+SUPPORT_LABELS = {
+    "de": ("Kundenservice","Wie können wir helfen?","Wählen Sie den Kontaktweg, der zu Ihnen passt.","Über WhatsApp schreiben","E-Mail senden","WhatsApp ist ein externer Dienst. Beim Öffnen verlassen Sie diese Website; WhatsApp kann Ihre Daten verarbeiten. Alternativ können Sie uns per E-Mail kontaktieren. Bitte keine Zahlungsdaten oder Passwörter senden.","Datenschutz"),
+    "en": ("Customer support","How can we help?","Choose the contact method that works for you.","Message us on WhatsApp","Send an email","Opening WhatsApp takes you off this website. This external service may process your data. You can contact us by email instead. Please do not send payment details or passwords.","Privacy"),
+    "fr": ("Service client","Comment pouvons-nous vous aider ?","Choisissez le moyen de contact qui vous convient.","Nous écrire sur WhatsApp","Envoyer un e-mail","En ouvrant WhatsApp, vous quittez ce site. Ce service externe peut traiter vos données. Vous pouvez aussi nous contacter par e-mail. N’envoyez ni données de paiement ni mots de passe.","Confidentialité"),
+    "es": ("Atención al cliente","¿Cómo podemos ayudarte?","Elige el método de contacto que prefieras.","Escríbenos por WhatsApp","Enviar un correo electrónico","Al abrir WhatsApp, sales de este sitio web. Este servicio externo puede tratar tus datos. También puedes contactarnos por correo electrónico. No envíes datos de pago ni contraseñas.","Privacidad"),
+    "it": ("Assistenza clienti","Come possiamo aiutarti?","Scegli il modo di contattarci che preferisci.","Scrivici su WhatsApp","Invia un’e-mail","Aprendo WhatsApp lasci questo sito. Il servizio esterno può trattare i tuoi dati. Puoi anche contattarci via e-mail. Non inviare dati di pagamento o password.","Privacy"),
+    "nl": ("Klantenservice","Hoe kunnen we je helpen?","Kies de contactmethode die bij je past.","Stuur ons een WhatsApp-bericht","Stuur een e-mail","Als je WhatsApp opent, verlaat je deze website. Deze externe dienst kan je gegevens verwerken. Je kunt ons ook via e-mail bereiken. Stuur geen betaalgegevens of wachtwoorden.","Privacy"),
+    "pl": ("Obsługa klienta","Jak możemy Ci pomóc?","Wybierz dogodny sposób kontaktu.","Napisz do nas na WhatsApp","Wyślij e-mail","Otwierając WhatsApp, opuszczasz tę witrynę. Ta usługa zewnętrzna może przetwarzać Twoje dane. Możesz też skontaktować się z nami przez e-mail. Nie przesyłaj danych płatniczych ani haseł.","Prywatność"),
+    "pt": ("Apoio ao cliente","Como podemos ajudar?","Escolha a forma de contacto que preferir.","Fale connosco pelo WhatsApp","Enviar e-mail","Ao abrir o WhatsApp, sai deste site. Este serviço externo pode tratar os seus dados. Também pode contactar-nos por e-mail. Não envie dados de pagamento nem palavras-passe.","Privacidade"),
+    "ar": ("خدمة العملاء","كيف يمكننا مساعدتك؟","اختر وسيلة التواصل المناسبة لك.","راسلنا عبر واتساب","أرسل بريداً إلكترونياً","عند فتح واتساب تغادر هذا الموقع. قد تعالج هذه الخدمة الخارجية بياناتك. يمكنك التواصل معنا بالبريد الإلكتروني بدلاً منها. يرجى عدم إرسال بيانات الدفع أو كلمات المرور.","الخصوصية"),
+    "hi": ("ग्राहक सहायता","हम आपकी कैसे मदद कर सकते हैं?","अपनी सुविधानुसार संपर्क का तरीका चुनें।","WhatsApp पर संदेश भेजें","ईमेल भेजें","WhatsApp खोलने पर आप इस वेबसाइट से बाहर जाते हैं। यह बाहरी सेवा आपके डेटा को संसाधित कर सकती है। आप हमें ईमेल से भी संपर्क कर सकते हैं। भुगतान विवरण या पासवर्ड न भेजें।","गोपनीयता"),
+}
+SUPPORT_CSS = """<style>
+.ac-support{box-sizing:border-box;width:min(1070px,94%);max-width:100%;margin:18px auto 28px;padding:clamp(16px,3vw,28px);display:block;overflow-wrap:anywhere;font:15px/1.5 system-ui,sans-serif;color:#142439;background:#fff;border:1px solid #dce5ec;border-radius:16px;box-shadow:0 5px 22px #1424390b}
+.ac-support-layout{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:18px;align-items:center}
+.ac-support .ac-support-eyebrow{font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#a74420;margin:0 0 5px}.ac-support h2{margin:0 0 6px;color:#142439;font-size:clamp(1.2rem,2.4vw,1.65rem);line-height:1.2;letter-spacing:-.025em}.ac-support p{margin:0;font-size:.86rem;color:#46576b}
+.ac-support-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
+.ac-support .ac-support-button{box-sizing:border-box;display:flex;gap:10px;align-items:center;min-height:64px;padding:12px 14px;border-radius:10px;text-decoration:none;font-size:.9rem;line-height:1.25;font-weight:750;color:#fff;min-width:0}
+.ac-support .ac-support-whatsapp{background:#126044}.ac-support .ac-support-email{background:#13253c}.ac-support .ac-support-whatsapp:hover{background:#0b4933;color:white}.ac-support .ac-support-email:hover{background:#203f59;color:white}
+.ac-support .ac-support-button:focus-visible{outline:3px solid #ec602e;outline-offset:3px}.ac-support-button svg{width:23px;height:23px;min-width:23px;flex:0 0 auto;color:#fff}.ac-support-button>span{display:block;min-width:0;overflow-wrap:anywhere}.ac-support .ac-support-address{display:block;font-size:.72rem;line-height:1.3;font-weight:500;color:#e0e7ef;margin-top:4px;overflow-wrap:anywhere}
+.ac-support .ac-support-privacy{border-top:1px solid #e1e6ec;padding-top:12px;margin:16px 0 0;color:#58687a;font-size:.77rem;line-height:1.5}.ac-support-privacy a{color:#164a70;text-decoration:underline;white-space:normal;font-weight:650}
+[dir="rtl"].ac-support h2,[lang="hi"].ac-support h2{letter-spacing:normal}
+@media(max-width:760px){.ac-support-layout{grid-template-columns:1fr;gap:12px}}
+@media(max-width:470px){.ac-support-actions{grid-template-columns:1fr;gap:9px}.ac-support .ac-support-button{min-height:52px;padding:11px 13px}}
+</style>"""
+
+def customer_support_links(body, lang="de"):
     """Plain links only: no external SDK, embedded resource, cookies or automatic requests."""
-    links = ('<aside aria-label="Kundenservice" lang="de" style="box-sizing:border-box;'
-             'max-width:1070px;margin:1rem auto;padding:1rem;display:block;'
-             'background:#f1f6f2;color:#16382d;border:1px solid #dce6de;border-radius:12px;'
-             'overflow-wrap:anywhere;line-height:1.55;font:inherit">'
-             '<strong>Kundenservice:</strong> '
-             '<a href="https://wa.me/491746565087" rel="noopener noreferrer" '
-             'target="_blank" style="color:#126044;text-decoration:underline">WhatsApp (externer Dienst)</a>'
-             ' · <a href="mailto:ac.engeneering@outlook.com" style="color:#126044;text-decoration:underline">ac.engeneering@outlook.com</a>'
-             '<p style="margin:.4rem 0 0;font-size:.9em">Beim Öffnen von WhatsApp verlassen Sie diese Website; '
-             'der externe Dienst kann Ihre Daten verarbeiten. Alternativ können Sie uns direkt per E-Mail kontaktieren. '
-             'Bitte senden Sie keine Zahlungsdaten oder Passwörter.</p></aside>').encode()
+    from html import escape
     if b'href="https://wa.me/491746565087"' in body:
         return body
-    return body.replace(b"</body>", links + b"</body>", 1)
+    lang=lang if lang in SUPPORT_LABELS else "de"
+    title,heading,intro,whatsapp,email,note,privacy=map(escape,SUPPORT_LABELS[lang])
+    direction="rtl" if lang=="ar" else "ltr"
+    chat_icon='<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-8 8c-1.4 0-2.7-.3-3.9-.9L4 20l1.4-4.1A8 8 0 1 1 20 11.5Z"/><path d="M9 8.5c.7 2.6 2.9 4.8 5.5 5.5l1-1.5M9 8.5l-1 1"/></svg>'
+    mail_icon='<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>'
+    links=(f'<aside class="ac-support" aria-labelledby="ac-support-heading" lang="{lang}" dir="{direction}"><div class="ac-support-layout">'
+           f'<div><p class="ac-support-eyebrow">{title}</p><h2 id="ac-support-heading">{heading}</h2><p>{intro}</p></div>'
+           '<div class="ac-support-actions">'
+           f'<a class="ac-support-button ac-support-whatsapp" href="https://wa.me/491746565087" rel="noopener noreferrer" target="_blank">{chat_icon}<span>{whatsapp}</span></a>'
+           f'<a class="ac-support-button ac-support-email" href="mailto:ac.engeneering@outlook.com">{mail_icon}<span>{email}<span class="ac-support-address"><bdi>ac.engeneering@outlook.com</bdi></span></span></a></div></div>'
+           f'<p class="ac-support-privacy">{note} <a href="/datenschutz">{privacy}</a></p></aside>').encode()
+    return body.replace(b"</head>",SUPPORT_CSS.encode()+b"</head>",1).replace(b"</body>",links+b"</body>",1)
 
 def preview_legal_page(path):
     from html import escape
@@ -2414,7 +2443,7 @@ class Handler(BaseHTTPRequestHandler):
         if status in (200, 400) and typ.startswith("text/html") and preview_public_path(path):
             body=preview_legal_links(body)
             if status == 200 and path != "/study" and preview_legal_ready():
-                body=customer_support_links(body)
+                body=customer_support_links(body,path[1:] if path[1:] in europe.LANGS else "de")
         self.send_response(status)
         if status == 200 and len(body) >= 65536 and path in ("/", "/sitemap.xml", "/sitemap-urls.xml"):
             self.send_header("Vary", "Accept-Encoding")

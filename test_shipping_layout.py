@@ -185,8 +185,9 @@ function check(f){
           const sort=d.getElementById('product-sort');sort.value='price-desc';sort.dispatchEvent(event('change'));
           const prices=[...d.querySelectorAll('.local-product')].map(x=>Number(x.dataset.price));const descending=prices.every((p,i)=>!i||prices[i-1]>=p);
           const head=d.querySelector('.local-header-search'),hero=d.querySelector('.hero-illustration'),resources=d.querySelector('.local-resources');
+          const img=hero.querySelector('img'),caption=hero.querySelector('figcaption'),im=img.getBoundingClientRect(),fr=hero.getBoundingClientRect(),cr=caption.getBoundingClientRect(),section=hero.closest('.shophero').getBoundingClientRect();
           results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,
-            hero:hero.getBoundingClientRect().width>0, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
+            hero:hero.getBoundingClientRect().width>0, imageWidth:im.width,imageHeight:im.height,figureHeight:fr.height,captionHeight:cr.height,heroHeight:section.height, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
             resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
             filtered, favorites, compare, descending};
           }catch(error){results[f.id]={error:String(error),stack:String(error.stack),card:f.contentDocument.querySelector(".local-product")?.outerHTML.slice(0,3000),saved:!!f.contentDocument.querySelector("#saved-products")}}document.getElementById('out').textContent=JSON.stringify(results);
@@ -211,10 +212,59 @@ function check(f){
             self.assertLessEqual(row["scroll"],row["inner"],mode)
             self.assertEqual(row["count"],8,mode)
             self.assertEqual(row["products"],8,mode)
+            self.assertGreater(row["imageWidth"],100,mode)
+            self.assertLessEqual(abs(row["imageHeight"]-row["imageWidth"]*941/1672),2,(mode,row))
+            self.assertLessEqual(abs(row["figureHeight"]-row["imageHeight"]-row["captionHeight"]),3,(mode,row))
+            self.assertLessEqual(row["heroHeight"],900 if mode.endswith("-phone") else 680,(mode,row))
             self.assertEqual(row["direction"],"rtl" if mode.startswith("ar-") else "ltr",mode)
             self.assertEqual(row["filtered"],1,mode)
             self.assertEqual(row["favorites"],1,mode)
             for key in ("hero","art","resourcesClosed","backdrop","form","compare","descending"):
+                self.assertTrue(row[key],(mode,key,row))
+
+    def test_support_card_mobile_desktop_all_locales(self):
+        import europe
+        chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
+        if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
+            if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
+            self.skipTest("Local browser binary unavailable")
+        script="""<script>const results={};function check(f){try{
+          const d=f.contentDocument,w=f.contentWindow,box=d.querySelector('.ac-support'),a=box.querySelector('.ac-support-whatsapp'),b=box.querySelector('.ac-support-email'),note=box.querySelector('.ac-support-privacy');
+          const ar=a.getBoundingClientRect(),br=b.getBoundingClientRect(),r=box.getBoundingClientRect();
+          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,card:r.width,ar:ar.width,br:br.width,
+            oneAboveOther:ar.bottom<=br.top, sideBySide:Math.abs(ar.top-br.top)<1&&(ar.right<=br.left||br.right<=ar.left),
+            bothButtons:ar.height>=44&&br.height>=44,
+            colors:w.getComputedStyle(a).backgroundColor==='rgb(18, 96, 68)'&&w.getComputedStyle(b).backgroundColor==='rgb(19, 37, 60)'&&w.getComputedStyle(a).color==='rgb(255, 255, 255)'&&w.getComputedStyle(b).color==='rgb(255, 255, 255)',
+            hrefs:a.href==='https://wa.me/491746565087'&&b.href==='mailto:ac.engeneering@outlook.com', privacy:note.getBoundingClientRect().top>=Math.max(ar.bottom,br.bottom)&&!!note.querySelector('a[href="/datenschutz"]'),lang:box.lang,dir:box.dir};
+        }catch(error){results[f.id]={error:String(error)}}document.getElementById('out').textContent=JSON.stringify(results);
+        }</script>"""
+        wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
+        for lang in europe.LANGS:
+            direction="rtl" if lang=="ar" else "ltr"
+            css=s.EDITORIAL_STYLE if lang=="de" else '<style>'+europe.CSS+europe.ACTIVE_STORE_CSS+europe.SHOP_BACKDROP_CSS+'</style>'
+            page=('<!doctype html><html lang="'+lang+'" dir="'+direction+'"><head>'+css+'</head><body><footer></footer></body></html>').encode()
+            page=html.escape(s.customer_support_links(page,lang).decode(),quote=True)
+            for mode,width in (("phone",390),("desktop",1836)):
+                wrapper+='<iframe id="'+lang+'-'+mode+'" style="width:'+str(width)+'px;height:420px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe>'
+        wrapper+='</body></html>'
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"support.html";path.write_text(wrapper)
+            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1900,1000","--user-data-dir="+str(Path(td)/"profile"),"--virtual-time-budget=10000","--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=60,check=True)
+        import re
+        match=re.search(r'<pre id="out">(.*?)</pre>',result.stdout,re.S)
+        self.assertIsNotNone(match)
+        self.assertTrue(match.group(1),result.stderr[-3000:])
+        data=json.loads(html.unescape(match.group(1)))
+        self.assertEqual(set(data),{lang+"-"+mode for lang in europe.LANGS for mode in ("phone","desktop")})
+        for mode,row in data.items():
+            self.assertNotIn("error",row,(mode,row))
+            self.assertLessEqual(row["scroll"],row["inner"],mode)
+            self.assertLessEqual(row["card"],row["inner"],mode)
+            self.assertGreater(row["ar"],100,mode)
+            self.assertGreater(row["br"],100,mode)
+            self.assertEqual(row["lang"],mode.split("-")[0],mode)
+            self.assertEqual(row["dir"],"rtl" if mode.startswith("ar-") else "ltr",mode)
+            for key in ("bothButtons","colors","hrefs","privacy","oneAboveOther" if mode.endswith("-phone") else "sideBySide"):
                 self.assertTrue(row[key],(mode,key,row))
 
 if __name__=="__main__": unittest.main()

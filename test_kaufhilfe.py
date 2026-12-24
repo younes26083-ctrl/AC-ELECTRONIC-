@@ -200,6 +200,17 @@ class TestGuides(unittest.TestCase):
                     self.assertIn('href="/impressum"',page)
                     self.assertIn('href="/datenschutz"',page)
                     self.assertIn('href="https://wa.me/491746565087"',page)
+                    self.assertEqual(page.count('href="https://wa.me/491746565087"'),1)
+                    self.assertEqual(page.count('href="mailto:ac.engeneering@outlook.com"'),1)
+                    self.assertIn('class="ac-support" aria-labelledby="ac-support-heading" lang="'+lang+'" dir="'+("rtl" if lang=="ar" else "ltr")+'"',page)
+                    self.assertIn('class="ac-support-button ac-support-whatsapp"',page)
+                    self.assertIn('class="ac-support-button ac-support-email"',page)
+                    self.assertIn('rel="noopener noreferrer" target="_blank"',page)
+                    self.assertIn(server.SUPPORT_LABELS[lang][1],page)
+                    self.assertIn(server.SUPPORT_LABELS[lang][3],page)
+                    self.assertIn(server.SUPPORT_LABELS[lang][4],page)
+                    self.assertIn(server.SUPPORT_LABELS[lang][5],page)
+                    self.assertIn('class="ac-support-privacy"',page)
                 c.request("GET","/sitemap-urls.xml")
                 response=c.getresponse();xml=response.read().decode()
                 self.assertEqual(response.status,200)
@@ -262,6 +273,26 @@ class TestGuides(unittest.TestCase):
             self.assertNotIn('class="local-product"',nonpilot)
             self.assertIn('href="/produkte?buy=0"',nonpilot)
             self.assertNotIn('href="/produkte?buy=1"',nonpilot)
+
+    def test_support_card_is_localized_idempotent_plain_links(self):
+        import html
+        self.assertEqual(set(server.SUPPORT_LABELS),set(europe.LANGS))
+        page=b"<html><head></head><body><footer></footer></body></html>"
+        for lang,labels in server.SUPPORT_LABELS.items():
+            result=server.customer_support_links(page,lang)
+            text=result.decode()
+            self.assertEqual(server.customer_support_links(result,lang),result)
+            self.assertEqual(text.count('href="https://wa.me/491746565087"'),1)
+            self.assertEqual(text.count('href="mailto:ac.engeneering@outlook.com"'),1)
+            self.assertIn('href="/datenschutz"',text)
+            self.assertIn('rel="noopener noreferrer" target="_blank"',text)
+            self.assertNotIn('<script',text)
+            self.assertNotIn('<img',text)
+            self.assertNotIn('<iframe',text)
+            for label in labels:
+                self.assertIn(html.escape(label),text)
+            self.assertIn('lang="'+lang+'" dir="'+("rtl" if lang=="ar" else "ltr")+'"',text)
+        self.assertIn('Wie können wir helfen?',server.customer_support_links(page).decode())
 
     def test_compact_home_language_and_pilot_resources(self):
         # Check both home renderers; actual provider eligibility remains separate.
