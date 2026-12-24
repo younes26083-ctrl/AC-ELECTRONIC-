@@ -501,7 +501,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(one),1)
         self.assertIn('class="department-photo"',one[0])
         self.assertNotIn('department-icon',one[0])
-        self.assertIn('width:min(100%,142px);aspect-ratio:85/96',s.EDITORIAL_STYLE)
+        self.assertIn('width:min(100%,112px);aspect-ratio:85/96',s.EDITORIAL_STYLE)
         self.assertIn('background-size:400% 200%',s.EDITORIAL_STYLE)
         self.assertEqual(s.department_cards([],pilot=True,groups={}),[])
         self.assertNotIn('department-photo',s.department_cards([],pilot=False,groups={"sports":1})[0])
