@@ -175,7 +175,7 @@ function check(f){
         with patch.dict(os.environ,fixture.config(),clear=True),patch.object(s,"approved_offers",return_value=rows):
             data=s.localized_storefront_data()
         self.assertEqual(len(data["groups"]),8);self.assertEqual(len(data["products"]),8)
-        script="""<script>const results={};function check(f){
+        script="""<script>const results={};function check(f){try{
           const d=f.contentDocument,w=f.contentWindow,photos=[...d.querySelectorAll('.department-photo')],cards=[...d.querySelectorAll('.local-product')];
           const search=d.querySelector('#product-search'),saved=d.querySelector('#saved-products'),btn=cards[0].querySelector('.save-product'),cmp=cards[0].querySelector('.compare-check');
           const marker=cards[0].dataset.name;const event=(type)=>new w.Event(type,{bubbles:true});
@@ -187,9 +187,9 @@ function check(f){
           const head=d.querySelector('.local-header-search'),hero=d.querySelector('.hero-illustration'),resources=d.querySelector('.local-resources');
           results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,
             hero:hero.getBoundingClientRect().width>0, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
-            resourcesClosed:!resources.open, direction:d.documentElement.dir, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
+            resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
             filtered, favorites, compare, descending};
-          document.getElementById('out').textContent=JSON.stringify(results);
+          }catch(error){results[f.id]={error:String(error),stack:String(error.stack)}}document.getElementById('out').textContent=JSON.stringify(results);
         }</script>"""
         wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
         for lang in europe.LANGS:
@@ -199,20 +199,22 @@ function check(f){
         wrapper+='</body></html>'
         with tempfile.TemporaryDirectory() as td:
             path=Path(td)/"localized.html";path.write_text(wrapper)
-            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1900,1000","--user-data-dir="+str(Path(td)/"profile"),"--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=70,check=True)
+            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1900,1000","--user-data-dir="+str(Path(td)/"profile"),"--virtual-time-budget=10000","--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=70,check=True)
         import re
         match=re.search(r'<pre id="out">(.*?)</pre>',result.stdout,re.S)
         self.assertIsNotNone(match)
+        self.assertTrue(match.group(1),result.stderr[-6000:])
         data=json.loads(html.unescape(match.group(1)))
         self.assertEqual(set(data),{lang+"-"+mode for lang in europe.LANGS for mode in ("phone","desktop")})
         for mode,row in data.items():
+            self.assertNotIn("error",row,(mode,row))
             self.assertLessEqual(row["scroll"],row["inner"],mode)
             self.assertEqual(row["count"],8,mode)
             self.assertEqual(row["products"],8,mode)
             self.assertEqual(row["direction"],"rtl" if mode.startswith("ar-") else "ltr",mode)
             self.assertEqual(row["filtered"],1,mode)
             self.assertEqual(row["favorites"],1,mode)
-            for key in ("hero","art","resourcesClosed","form","compare","descending"):
+            for key in ("hero","art","resourcesClosed","backdrop","form","compare","descending"):
                 self.assertTrue(row[key],(mode,key,row))
 
 if __name__=="__main__": unittest.main()
