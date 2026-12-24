@@ -1021,7 +1021,7 @@ def study_info_page():
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification):
         page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
-    return page.replace("__SITE__",PUBLIC_URL).encode()
+    return home_language_navigation(page).replace("__SITE__",PUBLIC_URL).encode()
 
 def study_info_sitemap():
     from xml.etree.ElementTree import Element, SubElement, tostring
@@ -1580,6 +1580,7 @@ def public_catalog(offers=None):
         offers=sample
     live=commercial_ready()
     parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><div class="catalog-head"><div><p class="catalog-kicker">AC GLOBALSHOP · MARKTPLATZ</p><h2 id="products-title">Entdecke aktuelle Produkte</h2><p>Aktuelle Preise und Originalbilder aus Händlerdaten.</p></div><strong class="catalog-count">'+str(total)+' Produkte</strong></div>']
+    if affiliate_pilot_enabled(): parts.append(offer_illustrations(offers))
     if study_mode():
         parts.append('<p><a class="hero-cta" href="/produkte">Alle '+str(total)+' EUR-Produkte und internationale Angebote durchsuchen →</a><br>Auf der Startseite: ausgewählte Produkte je Kategorie. Im vollständigen Katalog: Suche und Seitenwechsel.</p>')
     if affiliate_pilot_enabled():
@@ -1696,6 +1697,61 @@ document.querySelectorAll('[data-department]').forEach(a=>a.addEventListener('cl
 document.getElementById('mast-search')?.addEventListener('submit',e=>{e.preventDefault();filter('all',document.getElementById('mast-query').value)});
 })();</script>"""
 
+# Keep language navigation independent of catalog category and purchase state.
+HOME_NAV_CSS = """<style>
+.home-language{margin:0 0 8px;border:1px solid #d4dce5;border-radius:9px;background:#f8fafc;color:#142439}
+.home-language summary{padding:9px 12px;font-weight:750;font-size:.86rem;cursor:pointer;min-height:40px}
+.home-language summary:focus-visible,.shop-secondary summary:focus-visible{outline:3px solid #ed8b49;outline-offset:2px}
+.home-language nav,.shop-secondary nav{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 12px}
+.home-language a,.shop-secondary a{display:inline-block;padding:6px 3px;color:#164a70;font-weight:650;text-underline-offset:3px;overflow-wrap:anywhere}
+.home-language p{margin:0;padding:0 12px 9px;line-height:1.45;font-size:.78rem;color:#58687a}
+.shop-secondary{margin:20px 0;border:1px solid #d4dce5;border-radius:12px;padding:12px 16px;background:#f8fafc}
+.shop-secondary summary{cursor:pointer;font-weight:750;padding:5px 0}
+.shop-secondary p{margin:7px 0;font-size:.84rem;line-height:1.5;color:#58687a}
+.shop-secondary nav{padding:4px 0}
+@media(max-width:480px){.home-language nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.home-language a{min-height:38px}.shop-secondary{padding:10px 12px}}
+</style>"""
+
+def home_language_navigation(page):
+    from html import escape
+    links=''.join('<a href="/'+lang+'" lang="'+lang+'" hreflang="'+lang+'">'+escape(label)+'</a>' for lang,label in europe.LANGS.items())
+    picker=('<details class="home-language"><summary>Sprache / Language · Deutsch (10 Sprachen)</summary>'
+            '<nav aria-label="Sprachen / Languages">'+links+'</nav>'
+            '<p>Lokalisierte Einstiegsseiten und Rechner. Produktdetails können weiterhin auf Deutsch sein.</p></details>')
+    return (page.replace('</head>',HOME_NAV_CSS+'</head>',1)
+            .replace('</header>','</header>'+picker,1))
+
+def secondary_shop_resources():
+    from html import escape
+    historical=''.join('<a href="/'+slug+'">'+escape(row[0])+'</a>' for slug,row in auswahl.GROUPS.items())
+    guides=''.join('<a href="/'+slug+'">'+escape(row[0])+'</a>' for slug,row in kaufhilfe.GUIDES.items())
+    return ('<section id="vergleich" class="shop-secondary" aria-label="Weitere Einkaufshilfen und historische Vorschauen">'
+            '<details><summary>Einkaufshilfen &amp; historische Vorschauen</summary>'
+            '<p>'+escape(auswahl.DATES)+'</p><nav aria-label="Historische Preisbeispiele">'+historical+'</nav>'
+            '<nav aria-label="Einkaufstipps">'+guides+'<a href="/de#tools">Preis- und Reiserechner</a></nav>'
+            '<p>Die freiwillige Konzeptstudie ist separat und nur mit Einladungscode zugänglich. '
+            '<a href="/study" rel="nofollow">Zur Befragung</a></p></details></section>')
+
+# Optional category-specific generated artwork belongs here after review.
+# The list must be empty unless an authorized, relevant local artwork exists.
+# Never use an illustration as a merchant product or duplicate the hero image.
+OFFER_ILLUSTRATIONS = ()
+def offer_illustration_assets():
+    return {asset for _,asset,_ in OFFER_ILLUSTRATIONS if re.fullmatch(r"[a-z0-9-]+\.webp",asset) and asset!="hero-shopping.webp"}
+
+def offer_illustrations(offers):
+    from html import escape
+    categories={o.get("category") for o in offers}
+    cards=[]
+    for category,asset,label in OFFER_ILLUSTRATIONS:
+        if category not in categories or asset not in offer_illustration_assets():
+            continue
+        if not Path(__file__).with_name("ratgeber").joinpath(asset).is_file():
+            continue
+        cards.append('<figure style="width:min(100%,220px);margin:0"><img src="/ratgeber/'+escape(asset,quote=True)+'" width="360" height="240" style="width:100%;height:auto;object-fit:contain" loading="lazy" alt="'+escape(label,quote=True)+'"><figcaption>'+escape(label)+' · KI-Illustration, keine Produktdarstellung</figcaption></figure>')
+    if not cards: return ''
+    return '<aside aria-label="Illustrative Einkaufswelten" style="display:flex;flex-wrap:wrap;gap:10px;margin:12px 0">'+''.join(cards)+'</aside>'
+
 def public_landing():
     from html import escape
     offers=approved_offers()
@@ -1718,15 +1774,17 @@ def public_landing():
         tiles=department_cards(offers)
     category_section='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Direkt zu den verfügbaren Kategorien.</p></div>'+('<a href="/produkte?buy=1">Alle ansehen →</a>' if affiliate_pilot_enabled() else '<a href="#produkte" data-department="all">Alle ansehen →</a>')+'</div><div class="department-grid">'+''.join(tiles)+'</div></section>' if tiles else ''
     page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – International shoppen &amp; Preise vergleichen</title><meta name="description" content="Entdecke aktuelle Produkte internationaler Händler. Finde passende Angebote, vergleiche Preise und erkunde unsere Einkaufswelten."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:url" content="__SITE__"><meta property="og:title" content="AC GlobalShop – Shopping ohne Grenzen"><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"AC GlobalShop","url":"__SITE__"}</script>'+APP_HEAD+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
-    page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>EUR € · Deutsch / English</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="#ac-app">Preisrechner</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
+    page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>EUR € · International</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="#ac-app">Preisrechner</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
     page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN</div><h1>Entdecken.<br>Vergleichen.<br>Auswählen.</h1><p>Eine Welt voller Produkte – entdecke aktuelle Preise und Angebote internationaler Händler an einem Ort.</p><a class="hero-cta" href="#produkte">Jetzt Produkte entdecken <span aria-hidden="true">→</span></a></div>'+hero+'</section>'
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Internationale Auswahl</strong><span>Mehrere Händler und Märkte</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Zielmarkt beachten</span></div></div>'
     if affiliate_pilot_enabled(): page+='<aside class="editorial-note">Ausgewählte Partnerangebote: Kauf beim Händler. Andere Produkte bleiben Vorschau.</aside>'
     elif not live: page+='<aside class="editorial-note">Produktvorschau · Kaufvermittlung nach kommerzieller Freischaltung. In Vorbereitung sind ausschließlich die Kauf- und Provisionsfunktionen.</aside>'
     page+=category_section+public_catalog()+international_catalog_link() if affiliate_pilot_enabled() else category_section+international_catalog_link()+public_catalog()
+    if affiliate_pilot_enabled(): page+=secondary_shop_resources()+'<details class="shop-secondary"><summary>Weitere Rechner, Kaufberatung und Projektfilme</summary>'
     page+='<section class="utility-zone"><h2>Hilfreich vor dem Kauf</h2><p>Vergleiche den Gesamtpreis einschließlich Versand und nutze unsere Einkaufshilfen.</p>'+APP_PANEL+'</section>'
     # Keep legacy project films accessible in a secondary section; no distracting old ads in the hero.
     page+='<section class="films" aria-labelledby="film-title"><h2 id="film-title">Über AC GlobalShop</h2><details><summary>Projektfilme (DE / EN)</summary><div class="film-grid"><article class="film-card"><h3>Deutsch</h3><a class="film-link" href="https://static.metricool.com/planner/202612/8755326-file-11395565247585051582.mp4" target="_blank" rel="noopener noreferrer">Film ansehen</a></article><article class="film-card"><h3>English</h3><a class="film-link" href="https://static.metricool.com/planner/202612/8755326-file-4693082320010571927.mp4" target="_blank" rel="noopener noreferrer">Watch film</a></article></div></details></section>'
+    if affiliate_pilot_enabled(): page+='</details>'
     page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Bilder der Produkte stammen aus den Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="#ratgeber">Kaufberatung</a><a href="/login" rel="nofollow">Owner login</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
     if affiliate_pilot_enabled():
         page=page.replace('id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search"', 'id="mast-global-search" class="mast-search" method="get" action="/produkte"><input type="hidden" name="buy" value="1"><input id="mast-query" name="q" type="search"',1)
@@ -1739,7 +1797,10 @@ def public_landing():
         page=page.replace('Ausgewählte Partnerangebote: Kauf beim Händler. Andere Produkte bleiben Vorschau.','Kauf und Zahlung direkt beim jeweiligen Händler. Weitere Produkte findest du im getrennten Vorschaukatalog.',1)
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification): page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
-    return add_guides(page).replace("__SITE__",PUBLIC_URL).encode()
+    page=add_guides(page)
+    if affiliate_pilot_enabled():
+        page=page.replace('</body>', '''<script>(function(){function reveal(){let id=location.hash.slice(1),node=document.getElementById(id);if(!node)return;for(let p=node.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}}window.addEventListener('hashchange',reveal);reveal()})();</script></body>''',1)
+    return home_language_navigation(page).replace("__SITE__",PUBLIC_URL).encode()
 
 def study_catalog_landing():
     """Public, read-only preview using approved feed rows; study and payment locks stay active."""
@@ -1751,7 +1812,7 @@ def study_catalog_landing():
         fallback=study_info_page()
         fallback=re.sub(rb'<section class="hero-market">.*?</section>',lambda _:preview_campaign().encode(),fallback,count=1,flags=re.S)
         fallback=fallback.replace(b'</head>',PREVIEW_CAMPAIGN_CSS.encode()+b'</head>',1)
-        return (fallback.replace(b'</main>',(europe.home()+auswahl.home()+international_catalog_link()).encode()+b'</main>',1)
+        return (fallback.replace(b'</main>',(auswahl.home()+international_catalog_link()).encode()+b'</main>',1)
                 .replace('Kein öffentlicher Produktkatalog, keine'.encode(), b'Preisbeispiele zum Vergleich. Keine'))
     cats={}
     for o in offers:
@@ -1773,7 +1834,6 @@ def study_catalog_landing():
         hero=homepage_illustration()
         page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN</div><h1>Finden.<br>Vergleichen.<br>Kaufen.</h1><p>Entdecke die passenden Produkte, aktuelle Preise und Lieferinformationen. Wähle dein Angebot und bestelle beim Händler.</p><a class="hero-cta" href="/produkte?buy=1">Kaufbare Angebote ansehen <span aria-hidden="true">→</span></a><p style="font-size:.82rem;margin:14px 0 0">Werbung · Bei einem qualifizierten Kauf können wir eine Provision erhalten. Kauf und Zahlung beim jeweiligen Händler.</p></div>'+hero+'</section>'
     else:
-        page+=europe.home()
         page+='<aside class="editorial-note"><strong>Unverbindliche Produktvorschau · Nichtkommerzielle Konzeptstudie.</strong> Produktinformationen und Preise dienen ausschließlich der Ansicht und dem Vergleich. Keine Kaufangebote durch AC GlobalShop, Bestellungen, Händlerweiterleitungen, Affiliate-Links oder Zahlungen.</aside>'
         page+=preview_campaign(len(offers))
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>'+('Kauf beim Partner' if affiliate_pilot_enabled() else 'Produktvorschau')+'</strong><span>'+('Bestellung und Versand beim Händler' if affiliate_pilot_enabled() else 'Keine Bestellungen')+'</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Datenstand beachten</span></div></div>'
@@ -1781,16 +1841,16 @@ def study_catalog_landing():
     if tiles: page+='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div>'+('<a href="/produkte?buy=1">Alle ansehen →</a>' if pilot else '<a href="#produkte" data-department="all">Alle ansehen →</a>')+'</div><div class="department-grid">'+''.join(tiles)+'</div></section>'
     if pilot:
         page+=public_catalog(offers).replace('<h2 id="products-title">Entdecke aktuelle Produkte</h2>','<h2 id="products-title">Aktuelle Angebote</h2>',1).replace(' EUR-Produkte und internationale Angebote durchsuchen →',' kaufbaren Angebote durchsuchen →',1)
-        page+=international_catalog_link()+kaufhilfe.nav()+europe.home()+auswahl.home()+preview_campaign(len(all_offers))
+        page+=international_catalog_link()+secondary_shop_resources()
         page=page.replace('Produktkategorien zur unverbindlichen Ansicht.','Finde aktuell kaufbare Produkte nach Kategorie.',1)
     else:
         page+=kaufhilfe.nav()
         page+=international_catalog_link()+public_catalog(offers).replace('<div class="live-product-grid" id="product-grid">',auswahl.search_results()+'<div class="live-product-grid" id="product-grid">',1)
-    page+='<section class="utility-zone"><h2>Freiwillige Konzeptstudie</h2><p>Die Befragung bleibt separat und ist nur mit Einladungscode zugänglich.</p><a class="hero-cta" href="/study" rel="nofollow">Zur Befragung →</a></section>'
+    if not pilot: page+='<section class="utility-zone"><h2>Freiwillige Konzeptstudie</h2><p>Die Befragung bleibt separat und ist nur mit Einladungscode zugänglich.</p><a class="hero-cta" href="/study" rel="nofollow">Zur Befragung →</a></section>'
     page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Produktbilder stammen aus zugelassenen Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification): page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
-    return page.replace("</head>",PREVIEW_CAMPAIGN_CSS+"</head>",1).replace("__SITE__",PUBLIC_URL).encode()
+    return home_language_navigation(page).replace("</head>",PREVIEW_CAMPAIGN_CSS+"</head>",1).replace("__SITE__",PUBLIC_URL).encode()
 
 # The sitemap must never block on the external catalogue's initial download.
 # A bounded last-known-public URL snapshot bridges a cold start. It is replaced
@@ -2336,7 +2396,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.do_GET()
         if urlsplit(self.path).path[1:] in europe.LANGS and study_mode():
             return self.do_GET()
-        if urlsplit(self.path).path=="/ratgeber/hero-shopping.webp":
+        if urlsplit(self.path).path in {"/ratgeber/"+asset for asset in offer_illustration_assets() | {"hero-shopping.webp"}}:
             return self.do_GET()
         if urlsplit(self.path).path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.POSTERS)}:
             return self.do_GET()
@@ -2377,8 +2437,8 @@ class Handler(BaseHTTPRequestHandler):
             try: poster=(Path(__file__).parent/path[1:]).read_bytes()
             except OSError: return self.send_body(404,b"Not found")
             return self.send_body(200,poster,"image/jpeg",{"Cache-Control":"public, max-age=3600"})
-        if path=="/ratgeber/hero-shopping.webp":
-            try: img=(Path(__file__).parent/"ratgeber"/"hero-shopping.webp").read_bytes()
+        if path in {"/ratgeber/"+asset for asset in offer_illustration_assets() | {"hero-shopping.webp"}}:
+            try: img=(Path(__file__).parent/path[1:]).read_bytes()
             except OSError: return self.send_body(404,b"Not found")
             return self.send_body(200,img,"image/webp",{"Cache-Control":"public, max-age=604800"})
         if path=="/ratgeber/einkaufswelt.png":
