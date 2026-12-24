@@ -581,4 +581,71 @@ class Tests(unittest.TestCase):
         self.assertNotIn("Foreign seller",body);self.assertNotIn("Other item",body)
         single=s.verified_offer_costs(dict(row,shipping_cents=None),[foreign,wrong]);self.assertIn("Nicht berechenbar",single);self.assertIn("kein zweiter",single)
 
+class StartupPartnerTests(unittest.TestCase):
+    def setUp(self):
+        self.oldrows=s._sync_rows["awin"]
+        self.oldstate=s._sync_state["awin"]
+        self.oldready=s._first_sync_complete.is_set()
+        s._sync_rows["awin"]=[]
+        s._sync_state["awin"]={"state":"not_configured"}
+        s._first_sync_complete.clear()
+    def tearDown(self):
+        s._sync_rows["awin"]=self.oldrows
+        s._sync_state["awin"]=self.oldstate
+        if self.oldready: s._first_sync_complete.set()
+        else: s._first_sync_complete.clear()
+    def config(self, **overrides):
+        return env(AC_STUDY_MODE="yes",AC_AWIN_ENABLED="yes",AC_AWIN_MERCHANT_ID="auto",
+                   AC_AWIN_FEED_URL="https://productdata.awin.com/fixture",
+                   AC_PREVIEW_LEGAL_APPROVED="yes",AC_PREVIEW_IMPRINT_TEXT="fixture",
+                   AC_PREVIEW_PRIVACY_TEXT="fixture",AC_AFFILIATE_PILOT_APPROVED="yes",
+                   AC_AFFILIATE_PAYOUT_PENDING_ACCEPTED="yes",
+                   AC_AFFILIATE_PRIVACY_APPROVED="yes",AC_AFFILIATE_PRIVACY_TEXT="fixture",
+                   **overrides)
+    def member(self, **overrides):
+        data=dict(merchant_id="122456",_member=True,offer_id="122456:123",shop="ROCKBROS",title="Glove",url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p=123")
+        data.update(overrides)
+        return offer(**data)
+    def test_only_validated_startup_member_is_purchasable(self):
+        cached=dict(self.member(),_member=False)
+        stale=self.member(checked_at=(datetime.now(timezone.utc)-timedelta(hours=25)).isoformat(),offer_id="122456:99")
+        unknown=self.member(merchant_id="999",url="https://www.awin1.com/pclick.php?a=3184717&m=999&p=123")
+        fresh=self.member()
+        nonmember=self.member(_member=False,shop="Other seller")
+        old=offer(shop="Other legitimate preview",_member=False,merchant_id="131974")
+        with patch.dict(os.environ,self.config(),clear=True):
+            s._sync_rows["awin"]=[cached,old]
+            s._sync_state["awin"]={"state":"cached"}
+            self.assertEqual(s.publish_startup_partner_rows([stale,unknown,nonmember,fresh]),1)
+            self.assertEqual(s._sync_state["awin"]["state"],"warming")
+            self.assertFalse(s.catalog_pending())
+            self.assertEqual(len(s._sync_rows["awin"]),2)
+            self.assertTrue(s._sync_rows["awin"][0]["_member"])
+            self.assertFalse(s._sync_rows["awin"][1]["_member"])
+            page=s.international_catalog_page({"buy":["1"]},full=True).decode()
+            self.assertIn("1 Treffer",page);self.assertIn("Zum Kauf beim Partner",page)
+            self.assertNotIn("Other legitimate preview",page)
+            self.assertEqual(s.lookup_product(s.product_path(fresh))[1]["_member"],True)
+            s._first_sync_complete.set()
+            self.assertEqual(s.publish_startup_partner_rows([fresh]),0)
+    def test_empty_partner_page_indicates_verification_not_zero(self):
+        with patch.dict(os.environ,self.config(),clear=True):
+            s._sync_rows["awin"]=[dict(self.member(),_member=False)]
+            s._sync_state["awin"]={"state":"cached"}
+            page=s.international_catalog_page({"buy":["1"]},pending=False,full=True).decode()
+            self.assertIn("Partnerangebote werden geprüft",page)
+            self.assertIn("Verfügbarkeit wird aktualisiert",page)
+            self.assertIn('http-equiv="refresh"',page)
+            self.assertNotIn("Keine passenden aktuellen Angebote",page)
+            self.assertNotIn("Zum Kauf beim Partner",page)
+            s._first_sync_complete.set()
+            page=s.international_catalog_page({"buy":["1"]},full=True).decode()
+            self.assertIn("0 Treffer",page)
+            self.assertNotIn("Partnerangebote werden geprüft",page)
+    def test_startup_never_promotes_without_legal_gate(self):
+        cfg=self.config();cfg.pop("AC_AFFILIATE_PRIVACY_APPROVED")
+        with patch.dict(os.environ,cfg,clear=True):
+            self.assertEqual(s.publish_startup_partner_rows([self.member()]),0)
+            self.assertEqual(s._sync_rows["awin"],[])
+
 if __name__=="__main__": unittest.main()
