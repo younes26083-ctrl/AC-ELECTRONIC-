@@ -1424,23 +1424,36 @@ _DEPARTMENT_ICONS={
     "sport-bikes":'<circle cx="6" cy="17" r="4"/><circle cx="18" cy="17" r="4"/><path d="m6 17 5-9 6 9H6l5-9h4l3 9M10 6h3"/>',
     "sport-other":'<path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/>',
 }
-def department_cards(offers,pilot=False):
-    from html import escape
-    from urllib.parse import urlencode
+def eligible_department_counts(offers):
     groups={}
-    if pilot:
-        for o in eligible_catalog_offers(offers):
-            key=catalog_group(o)
-            groups[key]=groups.get(key,0)+1
-    else:
-        for o in offers:
-            key=o.get("category","other")
-            groups[key]=groups.get(key,0)+1
+    for o in eligible_catalog_offers(offers):
+        key=catalog_group(o)
+        groups[key]=groups.get(key,0)+1
+    return groups
+
+def department_group_href(key):
+    from urllib.parse import urlencode
+    return "/produkte?"+urlencode({"buy":"1","group":key})
+
+def pilot_department_nav(groups):
+    from html import escape
+    return '<a href="/produkte?buy=1">Alle Produkte</a>'+''.join(
+        '<a href="'+escape(department_group_href(key),quote=True)+'">'+escape(GROUP_LABELS[key])+'</a>'
+        for key,count in sorted(groups.items(),key=lambda pair:(-pair[1],pair[0])))
+
+def department_cards(offers,pilot=False,groups=None):
+    from html import escape
+    if groups is None:
+        groups=eligible_department_counts(offers) if pilot else {}
+        if not pilot:
+            for o in offers:
+                key=o.get("category","other")
+                groups[key]=groups.get(key,0)+1
     cards=[]
     for key,count in sorted(groups.items(),key=lambda pair:(-pair[1],pair[0])):
         label=GROUP_LABELS.get(key,key)
         icon=_DEPARTMENT_ICONS.get(key,'<path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v6H4zM14 15h6v6h-6z"/>')
-        attrs=('href="'+escape("/produkte?"+urlencode({"buy":"1","group":key}),quote=True)+'" data-group="'+escape(key,quote=True)+'"' if pilot else 'href="#produkte" data-department="'+escape(key,quote=True)+'"')
+        attrs=('href="'+escape(department_group_href(key),quote=True)+'" data-group="'+escape(key,quote=True)+'"' if pilot else 'href="#produkte" data-department="'+escape(key,quote=True)+'"')
         cards.append('<a class="department-card" '+attrs+'><span class="department-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+icon+'</svg></span><span class="department-name">'+escape(label)+'</span><small>'+str(count)+(' Angebote' if pilot else ' Produkte')+'</small></a>')
     return cards
 
@@ -1697,7 +1710,12 @@ def public_landing():
     def label(k): return CATEGORY_NAMES.get(k,k).split(" / ")[0]
     nav='<a href="#produkte" data-department="all">Alle Produkte</a>'+''.join('<a href="#produkte" data-department="'+escape(k,quote=True)+'">'+escape(label(k))+'</a>' for k in sorted(cats))
     hero=homepage_illustration()
-    tiles=department_cards(approved_offers(scope="all"),pilot=True) if affiliate_pilot_enabled() else department_cards(offers)
+    if affiliate_pilot_enabled():
+        groups=eligible_department_counts(approved_offers(scope="all"))
+        nav=pilot_department_nav(groups)
+        tiles=department_cards((),pilot=True,groups=groups)
+    else:
+        tiles=department_cards(offers)
     category_section='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Direkt zu den verfügbaren Kategorien.</p></div>'+('<a href="/produkte?buy=1">Alle ansehen →</a>' if affiliate_pilot_enabled() else '<a href="#produkte" data-department="all">Alle ansehen →</a>')+'</div><div class="department-grid">'+''.join(tiles)+'</div></section>' if tiles else ''
     page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – International shoppen &amp; Preise vergleichen</title><meta name="description" content="Entdecke aktuelle Produkte internationaler Händler. Finde passende Angebote, vergleiche Preise und erkunde unsere Einkaufswelten."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:url" content="__SITE__"><meta property="og:title" content="AC GlobalShop – Shopping ohne Grenzen"><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"AC GlobalShop","url":"__SITE__"}</script>'+APP_HEAD+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
     page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>EUR € · Deutsch / English</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="#ac-app">Preisrechner</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
@@ -1740,7 +1758,12 @@ def study_catalog_landing():
         cats.setdefault(o.get("category","other"),[]).append(o)
     def label(k): return CATEGORY_NAMES.get(k,k).split(" / ")[0]
     nav='<a href="#produkte" data-department="all">Alle Produkte</a>'+''.join('<a href="#produkte" data-department="'+escape(k,quote=True)+'">'+escape(label(k))+'</a>' for k in sorted(cats))
-    tiles=department_cards(approved_offers(scope="all"),pilot=True) if pilot else department_cards(offers)
+    if pilot:
+        groups=eligible_department_counts(approved_offers(scope="all"))
+        nav=pilot_department_nav(groups)
+        tiles=department_cards((),pilot=True,groups=groups)
+    else:
+        tiles=department_cards(offers)
     page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – Produktvorschau und Preisvergleich</title><meta name="description" content="AC GlobalShop: unverbindliche Produktvorschau mit Informationen aus zugelassenen Händlerdaten. Konzeptstudie ohne Kaufvermittlung, Bestellungen oder Zahlungen."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:title" content="AC GlobalShop – Produktvorschau"><meta property="og:url" content="__SITE__"><meta name="theme-color" content="#13253c">'+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
     page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>Deutschland · Produktvorschau / Konzeptstudie</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="/study" rel="nofollow">Befragung</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
     if pilot:

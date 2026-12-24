@@ -687,6 +687,11 @@ class StartupPartnerTests(unittest.TestCase):
                 self.assertNotIn("<img",section)
                 self.assertIn('/produkte?buy=1&amp;group=sport-bags',section)
                 self.assertIn('/produkte?buy=1">Alle ansehen',section)
+                nav=home.split('<nav class="department-nav"',1)[1].split('</nav>',1)[0]
+                self.assertIn('href="/produkte?buy=1">Alle Produkte',nav)
+                for group,count in cards:
+                    self.assertIn('href="/produkte?buy=1&amp;group='+group+'"',nav)
+                self.assertNotIn('data-department="sports"',nav)
             for group,count in cards:
                 page=s.international_catalog_page({"buy":["1"],"group":[group]},full=True).decode()
                 self.assertIn('<p id="international-results">'+count+' Treffer',page)
