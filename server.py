@@ -925,12 +925,15 @@ def compare_offers(offers):
     result=[]
     for gtin,shops in groups.items():
         def total(o):
-            return None if o["shipping_cents"] is None else o["price_cents"]+o["shipping_cents"]
-        ranked=sorted(shops.values(),key=lambda o:(total(o) is None,total(o) or 0))
-        state="single" if len(ranked)<2 else "incomplete" if total(ranked[-1]) is None else "tie" if total(ranked[0])==total(ranked[1]) else "ranked"
+            sh=scoped_shipping_cents(o)
+            return None if sh is None else o["price_cents"]+sh
+        destinations={shipping_destination(o) for o in shops.values()}
+        comparable=len(destinations)==1 and None not in destinations
+        ranked=sorted(shops.values(),key=lambda o:(total(o) is None,total(o) or 0) if comparable else (False,o["price_cents"]))
+        state="single" if len(ranked)<2 else "incomplete" if not comparable or total(ranked[-1]) is None else "tie" if total(ranked[0])==total(ranked[1]) else "ranked"
         gap=total(ranked[1])-total(ranked[0]) if state in ("tie","ranked") else None
         result.append(dict(gtin=gtin,title=ranked[0]["title"],state=state,gap_cents=gap,
-            offers=[dict(shop=o["shop"],price_cents=o["price_cents"],shipping_cents=o["shipping_cents"],total_cents=total(o),checked_at=o["checked_at"]) for o in ranked]))
+            offers=[dict(shop=o["shop"],price_cents=o["price_cents"],shipping_cents=scoped_shipping_cents(o),total_cents=total(o),shipping_country=shipping_destination(o),checked_at=o["checked_at"]) for o in ranked]))
     return result
 
 def comparison_panel(offers):
@@ -1387,7 +1390,7 @@ def international_catalog_page(params,pending=False,full=False):
     if currency not in (INTERNATIONAL_CURRENCIES | {"EUR"} if full else INTERNATIONAL_CURRENCIES): currency=""
     raw_page=param("page","1")
     page=int(raw_page) if re.fullmatch(r"[0-9]{1,4}",raw_page) else 1
-    partner_only=full and param("buy")=="1"
+    partner_only=full and (param("buy")=="1" or (affiliate_pilot_enabled() and param("buy")!="0"))
     offers=approved_offers(scope="all") if full else international_offers()
     if partner_only:
         offers=[o for o in offers if affiliate_purchase_allowed(o)]
@@ -1414,7 +1417,7 @@ def international_catalog_page(params,pending=False,full=False):
         return '<option value="">'+label+'</option>'+''.join('<option value="'+escape(x,quote=True)+'"'+(' selected' if x==active else '')+'>'+escape(x)+'</option>' for x in items)
     def href(n):
         base="/produkte" if full else "/international"
-        fields={k:v for k,v in {"q":query,"market":market,"currency":currency,"buy":"1" if partner_only else "","page":str(n) if n>1 else ""}.items() if v}
+        fields={k:v for k,v in {"q":query,"market":market,"currency":currency,"buy":"1" if partner_only else "0" if full and affiliate_pilot_enabled() else "","page":str(n) if n>1 else ""}.items() if v}
         return base+("?"+urlencode(fields) if fields else "")
     head='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Internationale Angebote in Originalwährung | AC GlobalShop</title><meta name="description" content="Aktuelle internationale Händlerangebote in Originalwährung. Nach Händlerland und Währung filtern."><link rel="canonical" href="'+PUBLIC_URL+'international"><style> *{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#142b40;font:16px/1.55 system-ui,sans-serif}header{background:#173047;color:white;padding:18px 0}header a{color:white;text-decoration:none;font-weight:800;font-size:20px}main,.wrap{max-width:1240px;margin:auto;padding:0 20px}.lead{padding:30px 0 16px}h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin:0 0 12px}h2{margin:12px 0}a{color:#123d65}.notice{background:#e9f1f7;border-radius:10px;padding:12px 16px;margin-bottom:20px}.filters{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;padding:16px;background:#fff;border:1px solid #dce4eb;border-radius:12px}label{display:grid;gap:5px;font-weight:600}input,select,button{font:inherit;min-width:0;padding:10px;border-radius:8px;border:1px solid #b7c7d5;background:white;color:#142b40}button,.detail{background:#173047;border:0;color:white;padding:10px 16px;font-weight:650;cursor:pointer;border-radius:8px;text-decoration:none;text-align:center}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.product{display:flex;flex-direction:column;gap:8px;min-width:0;background:white;padding:14px;border:1px solid #dce4eb;border-radius:12px}.photo{display:block;background:#fff;aspect-ratio:1;overflow:hidden}.photo img{width:100%;height:100%;object-fit:contain}.product h2{font-size:1rem;line-height:1.35;margin:0;overflow-wrap:anywhere}.product small{color:#516474}.price{font-size:1.5rem;font-weight:800;color:#143550}.detail{margin-top:auto}.pagination{display:flex;justify-content:center;align-items:center;gap:16px;padding:24px 0}.pagination a{padding:10px 14px;background:#fff;border:1px solid #dce4eb;border-radius:8px;text-decoration:none}footer{padding:24px 0;color:#516474}@media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.filters{grid-template-columns:1fr 1fr}.filters label:first-child{grid-column:1/-1}}@media(max-width:380px){main,.wrap{padding:0 12px}.grid{grid-template-columns:1fr}}</style>'
     if full: head+=PREVIEW_CAMPAIGN_CSS
@@ -1422,7 +1425,7 @@ def international_catalog_page(params,pending=False,full=False):
     parts=[head+'</head><body><header><div class="wrap"><a href="/">AC GlobalShop</a></div></header><main><div class="lead"><a href="/#produkte">← EUR-Katalog</a><h1>Internationale Angebote / Global offers</h1><p id="international-count">'+str(total)+' Produkte in Originalwährungen</p></div><p class="notice">Händlerpreise in ihrer Originalwährung. Keine Umrechnung, kein Vergleich unterschiedlicher Währungen. Händlerland ist nicht das Liefergebiet. Versand, Einfuhrabgaben und Verfügbarkeit beim Händler prüfen. Original merchant currency; no conversion or cross-currency price comparison. Check shipping, import duties and availability with the merchant. '+('Werbung · Ausgewählte Angebote sind beim jeweiligen Händler kaufbar. AC GlobalShop kann bei einem qualifizierten Kauf eine Provision erhalten; andere Angebote bleiben Vorschau.' if affiliate_pilot_enabled() else ('Werbung · Kauf und Versand beim jeweiligen Händler.' if commercial_ready() else 'Unverbindliche Konzeptvorschau · kein Verkauf über AC GlobalShop.'))+'</p>']
     if full and affiliate_pilot_enabled():
         purchase_parameters={k:v for k,v in {"q":query,"market":market,"currency":currency,"buy":"1"}.items() if v}
-        all_parameters={k:v for k,v in {"q":query,"market":market,"currency":currency}.items() if v}
+        all_parameters={k:v for k,v in {"q":query,"market":market,"currency":currency,"buy":"0"}.items() if v}
         purchase_url="/produkte?"+urlencode(purchase_parameters)
         all_url="/produkte"+("?"+urlencode(all_parameters) if all_parameters else "")
         parts.append('<div class="ac-shop-quick"><a href="'+escape(purchase_url,quote=True)+'"'+(' aria-current="page"' if partner_only else '')+'>Nur kaufbare Partnerangebote</a><a href="'+escape(all_url,quote=True)+'"'+(' aria-current="page"' if not partner_only else '')+'>Gesamtkatalog inkl. Vorschau</a></div>')
@@ -1431,7 +1434,7 @@ def international_catalog_page(params,pending=False,full=False):
             parts.append('<p class="notice"><strong>'+str(eligible_count)+' Angebote mit Kaufvermittlung</strong> von '+str(len(selected))+' Treffern. Die übrigen Angebote sind reine Produktvorschau. <a href="'+escape(purchase_url,quote=True)+'">Nur kaufbare Treffer anzeigen →</a></p>')
     if full and page==1 and not query and not partner_only: parts.append(preview_campaign(total,compact=True))
     if partner_only: parts.append('<p><strong>Nur Angebote mit freigeschalteter Kaufvermittlung.</strong> Kauf und Zahlung beim Händler; Tracking-Auswahl auf der Produktseite.</p>')
-    parts.append('<form class="filters" method="get" action="/international">'+('<input type="hidden" name="buy" value="1">' if partner_only else '')+'<label>Produkt oder Händler / Product or merchant<input name="q" type="search" maxlength="160" value="'+escape(query,quote=True)+'" placeholder="z. B. Kopfhörer"></label><label>Händlermarkt / Merchant market<select id="international-market" name="market">'+options(markets,market,"Alle Märkte")+'</select></label><label>Originalwährung / Currency<select id="international-currency" name="currency">'+options(currencies,currency,"Alle Währungen")+'</select></label><button type="submit">Suchen / Search</button></form><p id="international-results">'+str(len(selected))+' Treffer · Seite '+str(page)+' von '+str(total_pages)+'</p>')
+    parts.append('<form class="filters" method="get" action="/international">'+('<input type="hidden" name="buy" value="1">' if partner_only else '<input type="hidden" name="buy" value="0">' if full and affiliate_pilot_enabled() else '')+'<label>Produkt oder Händler / Product or merchant<input name="q" type="search" maxlength="160" value="'+escape(query,quote=True)+'" placeholder="z. B. Kopfhörer"></label><label>Händlermarkt / Merchant market<select id="international-market" name="market">'+options(markets,market,"Alle Märkte")+'</select></label><label>Originalwährung / Currency<select id="international-currency" name="currency">'+options(currencies,currency,"Alle Währungen")+'</select></label><button type="submit">Suchen / Search</button></form><p id="international-results">'+str(len(selected))+' Treffer · Seite '+str(page)+' von '+str(total_pages)+'</p>')
     if pending: parts.append('<p>Aktuelle Händlerangebote werden synchronisiert. Die Seite aktualisiert sich automatisch.</p>')
     elif not selected: parts.append('<p>Keine passenden aktuellen Angebote. Bitte ändern Sie Ihre Suche.</p>')
     parts.append('<section class="grid" aria-label="Internationale Produkte">')
@@ -1476,7 +1479,10 @@ PUBLIC_HOME_PRODUCTS_PER_CATEGORY=12
 
 def public_catalog(offers=None):
     from html import escape
-    offers=sorted((approved_offers() if offers is None else offers)[:PUBLIC_CATALOG_LIMIT],key=lambda o:(CATEGORY_NAMES.get(o.get("category","other"),"Weitere Produkte"),o["price_cents"]))
+    offers=approved_offers() if offers is None else offers
+    if affiliate_pilot_enabled():
+        offers=[o for o in offers if affiliate_purchase_allowed(o)]
+    offers=sorted(offers[:PUBLIC_CATALOG_LIMIT],key=lambda o:(CATEGORY_NAMES.get(o.get("category","other"),"Weitere Produkte"),o["price_cents"]))
     total=len(offers)
     if study_mode():
         # The complete searchable catalogue is served via /produkte, 48 rows per page.
@@ -1494,7 +1500,7 @@ def public_catalog(offers=None):
     if study_mode():
         parts.append('<p><a class="hero-cta" href="/produkte">Alle '+str(total)+' EUR-Produkte und internationale Angebote durchsuchen →</a><br>Auf der Startseite: ausgewählte Produkte je Kategorie. Im vollständigen Katalog: Suche und Seitenwechsel.</p>')
     if affiliate_pilot_enabled():
-        parts.append('<p>Ausgewählte Angebote zugelassener Händler: Weiterleitung und Kauf beim Händler. Klicke auf Produktdetails für die freie Tracking-Auswahl.</p>')
+        parts.append('<p>Ausgewählte Angebote zugelassener Händler: Weiterleitung und Kauf beim Händler. Klicke auf Produktdetails für die freie Tracking-Auswahl. <a href="/produkte?buy=0">Gesamtkatalog inkl. Vorschau</a>.</p>')
     elif live:
         parts.append('<p>Werbung · Affiliate-Links. Bei einem qualifizierten Kauf können wir eine Provision erhalten. Kauf, Versand und Rückgabe erfolgen beim jeweiligen Händler.</p>')
     else:
@@ -1601,7 +1607,10 @@ document.getElementById('mast-search')?.addEventListener('submit',e=>{e.preventD
 
 def public_landing():
     from html import escape
-    offers=approved_offers()[:PUBLIC_CATALOG_LIMIT]
+    offers=approved_offers()
+    if affiliate_pilot_enabled():
+        offers=[o for o in offers if affiliate_purchase_allowed(o)]
+    offers=offers[:PUBLIC_CATALOG_LIMIT]
     live=commercial_ready()
     featured=editorial_selection(offers)
     cats={}
@@ -1899,6 +1908,13 @@ ROCKBROS_SHIPPING_POLICY_URL="https://rockbrosbike.de/pages/versandbedingungen"
 # BESHAP published rates for Germany; verified 2026-12-24. No affiliate entitlement implied.
 BESHAP_SHIPPING_POLICY_URL="https://www.beshap.com/pages/politique-de-livraison-et-d-expedition"
 
+def shipping_destination(o):
+    return o.get("shipping_country") if o.get("shipping_country") in ("DE","AT") else None
+
+def scoped_shipping_cents(o):
+    ship=o.get("shipping_cents")
+    return ship if shipping_destination(o) and type(ship) is int and ship>=0 else None
+
 def shipping_quote(o):
     checked=datetime(2026,12,24,tzinfo=timezone.utc)
     now=datetime.now(timezone.utc)
@@ -1910,7 +1926,7 @@ def shipping_quote(o):
     destination={"DE":"Deutschland","AT":"Österreich"}.get(country,"Lieferland beim Händler prüfen")
     ship=o.get("shipping_cents"); price=o.get("price_cents")
     known=type(ship) is int and ship>=0 and type(price) is int and price>0
-    if known:
+    if known and shipping_destination(o):
         prefix="Ab " if rockbros else ""
         return dict(mode="feed",shipping=prefix+offer_money(o,ship),total=prefix+offer_money(o,price+ship),
                     shipping_label="Versand laut Händlerdaten",total_label="Gesamtpreis (1 Stück)",
@@ -1930,6 +1946,12 @@ def shipping_quote(o):
                     shipping_label="Versand (Standard, DE)",total_label="Gesamtpreis geschätzt (1 Stück)",
                     destination="Deutschland",note="Rechenbeispiel nach Händler-Standardtarif. Sonderversand, Sperrgut und Warenkorb können abweichen.",
                     policy_current=True,holiday=holiday)
+    if known:
+        return dict(mode="unscoped_feed",shipping=offer_money(o,ship)+" (Lieferland offen)",
+                    total="Nicht bestätigt – Lieferland fehlt",
+                    shipping_label="Unbestätigte Versandangabe",total_label="Gesamtpreis (1 Stück)",
+                    destination=destination,note="Der Händler-Feed nennt einen Versandbetrag ohne bestätigtes Zielland. Kein verbindlicher Gesamtpreis.",
+                    policy_current=policy_current,holiday=holiday)
     return dict(mode="unknown",shipping="Beim Händler berechnen",total="Nicht berechenbar – Versandkosten fehlen",
                 shipping_label="Versand",total_label="Gesamtpreis (1 Stück)",destination=destination,
                 note="Abhängig von Produkt, Zielgebiet und Versandoption.",policy_current=policy_current,holiday=holiday)
@@ -1972,6 +1994,8 @@ def shipping_summary(o):
         parts.append('<p><a href="'+ROCKBROS_SHIPPING_POLICY_URL+'" target="_blank" rel="noopener noreferrer">Versandbedingungen von ROCKBROS</a></p>')
     if q["mode"]=="beshap_policy":
         parts.append('<p><a href="'+BESHAP_SHIPPING_POLICY_URL+'" target="_blank" rel="noopener noreferrer">Versandbedingungen von BESHAP</a> · Stand: 24.12.2026</p>')
+    if o.get("shop","").strip().casefold()=="sinocare" and q["mode"]=="unscoped_feed" and datetime(2026,12,24,tzinfo=timezone.utc)<=datetime.now(timezone.utc)<=datetime(2026,12,31,tzinfo=timezone.utc):
+        parts.append('<div class="shipping-policy"><strong>Sinocare – Hinweise für Deutschland</strong><p>Deutschland wird laut Händler beliefert; kostenloser Versand ist für viele Länder angegeben, nicht für diese konkrete Bestellung bestätigt. Lieferfristen für Deutschland unterscheiden sich je nach Versandweg (veröffentlichte Angaben 5–15 Werktage). Verbindlich sind Ziel, Tarif und Frist im Händler-Checkout.</p><small>Stand: 24.12.2026 · <a href="https://en.sinocare.com/pages/shipping-policy" target="_blank" rel="noopener noreferrer">Versandbedingungen</a></small></div>')
     parts.append('<p class="shipping-note">Die tatsächlichen Versandkosten, Lieferzeit und Verfügbarkeit hängen vom Artikel und Lieferland ab. Maßgeblich ist die Bestellung beim Händler.</p></section>')
     return ''.join(parts)
 
@@ -1989,15 +2013,17 @@ def verified_offer_costs(o, catalogue, include_summary=True):
             seller=" ".join(p["shop"].casefold().split())
             if seller not in same or p["checked_at"]>same[seller]["checked_at"]: same[seller]=p
     if len(same)>1:
+        destinations={shipping_destination(p) for p in same.values()}
+        comparable_destination=len(destinations)==1 and None not in destinations
         def ordering(p):
-            sh=p.get("shipping_cents")
-            return (sh is None,p["price_cents"]+(sh or 0))
+            sh=scoped_shipping_cents(p)
+            return (sh is None,p["price_cents"]+(sh or 0)) if comparable_destination else (False,p["price_cents"])
         parts.append('<h3>Weitere Händler für dieselbe GTIN im selben Markt</h3><ul>')
         for p in sorted(same.values(),key=ordering)[:8]:
-            sh=p.get("shipping_cents")
-            total=money(p["price_cents"]+sh) if type(sh) is int and sh>=0 else "Gesamtbetrag unbekannt"
+            sh=scoped_shipping_cents(p)
+            total=money(p["price_cents"]+sh)+" ("+escape(shipping_destination(p))+")" if sh is not None else "Gesamtbetrag unbekannt"
             parts.append('<li><a href="'+product_path(p)+'">'+escape(p["shop"])+'</a>: '+money(p["price_cents"])+' · Versand '+money(sh)+' · '+total+'</li>')
-        parts.append('</ul><p>Nur exakt übereinstimmende Produktkennungen vergleichen. Keine Aussage über Angebote ausserhalb des Katalogs.</p>')
+        parts.append('</ul><p>Nur exakt übereinstimmende Produktkennungen vergleichen. Gesamtkosten sind nur bei gleichem bestätigtem Zielland vergleichbar. Keine Aussage über Angebote ausserhalb des Katalogs.</p>')
     else:
         parts.append('<p>In diesem Markt ist kein zweiter eindeutig übereinstimmender Händlerpreis verfügbar. Ein niedrigster Marktpreis kann deshalb nicht bestätigt werden.</p>')
     parts.append('<p><a href="/produkte">Alle Händlerangebote durchsuchen</a></p></section>')
@@ -2064,9 +2090,9 @@ def marketing_drafts():
     if commercial_ready():
         for o in approved_offers()[:3]:
             # Unknown shipping is not an all-in price.
-            if o["shipping_cents"] is None: continue
-            total=(o["price_cents"]+o["shipping_cents"])/100
-            offers.append({"title":o["title"],"caption_de":"Werbung / Affiliate-Link: "+o["title"]+" – Gesamtpreis "+format(total,".2f")+" EUR bei "+o["shop"]+". Stand: "+o["checked_at"]+". Preis und Verfügbarkeit können sich ändern. "+o["url"],"source_checked_at":o["checked_at"]})
+            if scoped_shipping_cents(o) is None: continue
+            total=(o["price_cents"]+scoped_shipping_cents(o))/100
+            offers.append({"title":o["title"],"caption_de":"Werbung / Affiliate-Link: "+o["title"]+" – Gesamtpreis "+format(total,".2f")+" EUR ("+shipping_destination(o)+") bei "+o["shop"]+". Stand: "+o["checked_at"]+". Preis und Verfügbarkeit können sich ändern. "+o["url"],"source_checked_at":o["checked_at"]})
     return {"state":"draft_only","publication":"not_connected","launch_copy":general,"offer_drafts":offers}
 
 # The protected group view probes fixed public endpoints. No customer, payment
@@ -2364,7 +2390,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/api/offers":
             try: q=parse_qs(urlsplit(self.path).query,max_num_fields=4).get("q",[""])[0][:160]
             except ValueError: return self.send_body(400,b'{"error":"invalid query"}',"application/json")
-            return self.send_body(200,json.dumps({"offers":approved_offers(q),"search_mode":"keywords_fallback"}).encode(),"application/json")
+            return self.send_body(200,json.dumps({"offers":[dict(o,shipping_cents=scoped_shipping_cents(o)) for o in approved_offers(q)],"search_mode":"keywords_fallback"}).encode(),"application/json")
         return self.send_body(200,storefront(path=="/catalog"),"text/html; charset=utf-8")
     def do_POST(self):
         if urlsplit(self.path).path=="/study":
