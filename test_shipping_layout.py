@@ -162,4 +162,57 @@ function check(f){
             self.assertLessEqual(value["card"],220,mode)
             self.assertLessEqual(value["image"],100,mode)
 
+    def test_localized_storefront_mobile_desktop_functional_parity(self):
+        import europe
+        chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
+        if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
+            if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
+            self.skipTest("Local browser binary unavailable")
+        fixture=test_server.StartupPartnerTests()
+        names=["Lenkertasche","Fahrradhelm","Radtrikot","Fahrradpumpe","Fahrradlicht","Fahrradpedale","Mountainbike","Fitnessband"]
+        rows=[fixture.member(category="sports",title=name,gtin="",offer_id="122456:"+str(8000+i),
+            price_cents=1999+i,url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(8000+i)) for i,name in enumerate(names)]
+        with patch.dict(os.environ,fixture.config(),clear=True),patch.object(s,"approved_offers",return_value=rows):
+            data=s.localized_storefront_data()
+        self.assertEqual(len(data["groups"]),8);self.assertEqual(len(data["products"]),8)
+        script="""<script>const results={};function check(f){
+          const d=f.contentDocument,w=f.contentWindow,photos=[...d.querySelectorAll('.department-photo')],cards=[...d.querySelectorAll('.local-product')];
+          const search=d.querySelector('#product-search'),saved=d.querySelector('#saved-products'),btn=cards[0].querySelector('.save-product'),cmp=cards[0].querySelector('.compare-check');
+          const marker=cards[0].dataset.name;const event=(type)=>new w.Event(type,{bubbles:true});
+          search.value=marker;search.dispatchEvent(event('input'));const filtered=cards.filter(c=>!c.hidden).length;
+          search.value='';search.dispatchEvent(event('input'));btn.click();saved.click();const favorites=cards.filter(c=>!c.hidden).length;saved.click();
+          cmp.checked=true;cmp.dispatchEvent(event('change'));const compare=d.getElementById('compare-result').textContent.includes(marker);
+          const sort=d.getElementById('product-sort');sort.value='price-desc';sort.dispatchEvent(event('change'));
+          const prices=[...d.querySelectorAll('.local-product')].map(x=>Number(x.dataset.price));const descending=prices.every((p,i)=>!i||prices[i-1]>=p);
+          const head=d.querySelector('.local-header-search'),hero=d.querySelector('.hero-illustration'),resources=d.querySelector('.local-resources');
+          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,
+            hero:hero.getBoundingClientRect().width>0, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
+            resourcesClosed:!resources.open, direction:d.documentElement.dir, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
+            filtered, favorites, compare, descending};
+          document.getElementById('out').textContent=JSON.stringify(results);
+        }</script>"""
+        wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
+        for lang in europe.LANGS:
+            page=html.escape(europe.render(lang,s.PUBLIC_URL,buyable=True,storefront=data).decode(),quote=True)
+            for mode,width in (("phone",390),("desktop",1836)):
+                wrapper+='<iframe id="'+lang+'-'+mode+'" style="width:'+str(width)+'px;height:720px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe>'
+        wrapper+='</body></html>'
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"localized.html";path.write_text(wrapper)
+            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1900,1000","--user-data-dir="+str(Path(td)/"profile"),"--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=70,check=True)
+        import re
+        match=re.search(r'<pre id="out">(.*?)</pre>',result.stdout,re.S)
+        self.assertIsNotNone(match)
+        data=json.loads(html.unescape(match.group(1)))
+        self.assertEqual(set(data),{lang+"-"+mode for lang in europe.LANGS for mode in ("phone","desktop")})
+        for mode,row in data.items():
+            self.assertLessEqual(row["scroll"],row["inner"],mode)
+            self.assertEqual(row["count"],8,mode)
+            self.assertEqual(row["products"],8,mode)
+            self.assertEqual(row["direction"],"rtl" if mode.startswith("ar-") else "ltr",mode)
+            self.assertEqual(row["filtered"],1,mode)
+            self.assertEqual(row["favorites"],1,mode)
+            for key in ("hero","art","resourcesClosed","form","compare","descending"):
+                self.assertTrue(row[key],(mode,key,row))
+
 if __name__=="__main__": unittest.main()

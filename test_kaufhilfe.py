@@ -6,7 +6,7 @@ from unittest.mock import patch
 import kaufhilfe as guides
 import auswahl
 import europe
-from test_server import env, offer
+from test_server import env, offer, StartupPartnerTests
 import server
 
 class TestGuides(unittest.TestCase):
@@ -192,7 +192,14 @@ class TestGuides(unittest.TestCase):
                         self.assertIn('hreflang="'+other+'" href="'+server.PUBLIC_URL+other+'"',page)
                     self.assertIn('hreflang="x-default" href="'+server.PUBLIC_URL+'en"',page)
                     if lang=="ar": self.assertIn('dir="rtl"',page)
-                    if lang in ("ar","hi"): self.assertNotIn('property="og:image"',page)
+                    self.assertIn('property="og:image" content="'+server.PUBLIC_URL+'ratgeber/hero-shopping.webp"',page)
+                    self.assertIn('src="/ratgeber/hero-shopping.webp"',page)
+                    self.assertIn('class="local-resources"',page)
+                    self.assertIn('class="local-header-search"',page)
+                    self.assertIn('class="local-department-nav"',page)
+                    self.assertIn('href="/impressum"',page)
+                    self.assertIn('href="/datenschutz"',page)
+                    self.assertIn('href="https://wa.me/491746565087"',page)
                 c.request("GET","/sitemap-urls.xml")
                 response=c.getresponse();xml=response.read().decode()
                 self.assertEqual(response.status,200)
@@ -201,6 +208,60 @@ class TestGuides(unittest.TestCase):
             finally:
                 c.close()
                 httpd.shutdown()
+
+    def test_localized_active_catalog_matches_german_home(self):
+        import re, html
+        fixture=StartupPartnerTests()
+        titles=["Lenkertasche","Fahrradhelm","Radtrikot","Fahrradpumpe","Fahrradlicht","Fahrradpedale","Mountainbike","Fitnessband"]+["Lenkertasche "+str(i) for i in range(8)]
+        rows=[fixture.member(category="sports",title=title,gtin="",offer_id="122456:"+str(9000+i),
+                price_cents=1999+i,url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(9000+i),
+                image_url="https://cdn.example.com/approved.jpg") for i,title in enumerate(titles)]
+        rows.append(dict(rows[0],title="Ineligible",_member=False,offer_id="122456:9999"))
+        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="cdn.example.com"),clear=True), patch.object(server,"approved_offers",return_value=rows):
+            german=server.study_catalog_landing().decode()
+            wanted=re.findall('data-id="(/product/[a-f0-9]{24})"',german)
+            data=server.localized_storefront_data()
+            self.assertEqual(len(wanted),12)
+            self.assertIn(europe.SHOP_BACKDROP_CSS,german)
+            self.assertEqual([r["path"] for r in data["products"]],wanted)
+            self.assertEqual(len(data["groups"]),8)
+            self.assertEqual(sum(r["count"] for r in data["groups"]),16)
+            self.assertEqual(set(europe.LOCAL_GROUPS),set(europe.LANGS))
+            self.assertEqual(set(europe.STORE_I18N),set(europe.LANGS))
+            self.assertEqual(set(europe.CONTROL_I18N),set(europe.LANGS))
+            for lang in europe.LANGS:
+                page=europe.render(lang,server.PUBLIC_URL,buyable=True,storefront=data).decode()
+                self.assertEqual(set(europe.LOCAL_GROUPS[lang]),set(server.GROUP_LABELS))
+                self.assertIn('src="/ratgeber/hero-shopping.webp"',page)
+                self.assertEqual(page.count('class="department-photo"'),8)
+                self.assertIn(europe.SHOP_BACKDROP_CSS,page)
+                self.assertEqual(re.findall('data-id="(/product/[a-f0-9]{24})"',page),wanted)
+                self.assertLess(page.index('class="local-header-search"'),page.index('class="local-department-nav"'))
+                self.assertLess(page.index('id="products-title"'),page.index('id="kategorien"'))
+                self.assertLess(page.index('id="kategorien"'),page.index('id="product-grid"'))
+                self.assertLess(page.index('id="product-grid"'),page.index('class="local-resources"'))
+                self.assertIn(europe.STORE_I18N[lang]["source_note"],page)
+                self.assertIn(europe.STORE_I18N[lang]["art"],page)
+                self.assertIn(europe.localized_price(rows[0]["price_cents"],lang),page)
+                self.assertIn('src="https://cdn.example.com/approved.jpg"',page)
+                self.assertIn('class="catalog-shipping"',page)
+                self.assertIn('lang="de" dir="ltr"',page)
+                for key in ("product-search","product-category","product-market","product-sort","saved-products","compare-result"):
+                    self.assertIn('id="'+key+'"',page)
+                for row in data["groups"]:
+                    self.assertIn('href="'+row["href"].replace("&","&amp;")+'"',page)
+                    self.assertIn(html.escape(europe.LOCAL_GROUPS[lang][row["key"]]),page)
+                self.assertNotIn("Ineligible",page)
+                self.assertNotIn('href="https://www.awin',page)
+                self.assertNotIn('href="/checkout',page)
+                self.assertIn('id="sum"',page)
+                self.assertIn('id="plans"',page)
+            nonpilot=europe.render("en",server.PUBLIC_URL,buyable=False,storefront=data).decode()
+            self.assertNotIn('class="department-photo"',nonpilot)
+            self.assertNotIn(europe.SHOP_BACKDROP_CSS,nonpilot)
+            self.assertNotIn('class="local-product"',nonpilot)
+            self.assertIn('href="/produkte?buy=0"',nonpilot)
+            self.assertNotIn('href="/produkte?buy=1"',nonpilot)
 
     def test_compact_home_language_and_pilot_resources(self):
         # Check both home renderers; actual provider eligibility remains separate.

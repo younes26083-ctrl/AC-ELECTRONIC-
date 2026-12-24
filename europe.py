@@ -185,6 +185,53 @@ SHOPPING_LABELS = {
 }
 SHOPPING_I18N = {k: dict(zip(SHOPPING_KEYS, v, strict=True)) for k, v in SHOPPING_LABELS.items()}
 
+
+# Localized storefront navigation labels, independent of supplier titles.
+GROUP_KEYS = ("sport-clothing","sport-other","sport-bags","sport-parts","sport-protection","sport-bikes","sport-tools","sport-tech",
+              "electronics","fashion","home","garden","sports","tools","beauty","books","office","kids","pets","auto","food","other")
+GROUP_TEXT = {
+    "de": ("Radbekleidung & Handschuhe","Weitere Sportartikel","Taschen & Transport","Fahrradteile & Zubehör","Helme, Brillen & Zubehör","Fahrräder & Laufräder","Pumpen, Werkzeug & Pflege","Licht, Navigation & Zubehör","Elektronik","Mode & Accessoires","Wohnen & Haushalt","Garten","Sport & Freizeit","Werkzeug & DIY","Beauty & Pflege","Bücher & Medien","Büro & Schule","Spielzeug & Familie","Haustierbedarf","Auto & Zubehör","Lebensmittel","Weitere Produkte"),
+    "en": ("Cycling clothing & gloves","Other sporting goods","Bags & transport","Bicycle parts & accessories","Helmets, glasses & accessories","Bikes & balance bikes","Pumps, tools & care","Lights, navigation & accessories","Electronics","Fashion & accessories","Home & household","Garden","Sports & leisure","Tools & DIY","Beauty & care","Books & media","Office & school","Toys & family","Pet supplies","Auto & accessories","Food","More products"),
+    "fr": ("Vêtements et gants de cyclisme","Autres articles de sport","Sacs et transport","Pièces et accessoires vélo","Casques, lunettes et accessoires","Vélos et draisiennes","Pompes, outils et entretien","Éclairage, navigation et accessoires","Électronique","Mode et accessoires","Maison et ménage","Jardin","Sport et loisirs","Outillage et bricolage","Beauté et soins","Livres et médias","Bureau et école","Jouets et famille","Articles pour animaux","Auto et accessoires","Alimentation","Autres produits"),
+    "es": ("Ropa y guantes de ciclismo","Otros artículos deportivos","Bolsas y transporte","Piezas y accesorios de bicicleta","Cascos, gafas y accesorios","Bicicletas y bicis de equilibrio","Bombas, herramientas y cuidado","Luces, navegación y accesorios","Electrónica","Moda y accesorios","Hogar y menaje","Jardín","Deporte y ocio","Herramientas y bricolaje","Belleza y cuidado","Libros y medios","Oficina y escuela","Juguetes y familia","Productos para mascotas","Auto y accesorios","Alimentación","Otros productos"),
+    "it": ("Abbigliamento e guanti da ciclismo","Altri articoli sportivi","Borse e trasporto","Ricambi e accessori per bici","Caschi, occhiali e accessori","Biciclette e bici senza pedali","Pompe, attrezzi e manutenzione","Luci, navigazione e accessori","Elettronica","Moda e accessori","Casa e casalinghi","Giardino","Sport e tempo libero","Utensili e fai da te","Bellezza e cura","Libri e media","Ufficio e scuola","Giocattoli e famiglia","Articoli per animali","Auto e accessori","Alimentari","Altri prodotti"),
+    "nl": ("Fietskleding en handschoenen","Overige sportartikelen","Tassen en vervoer","Fietsonderdelen en accessoires","Helmen, brillen en accessoires","Fietsen en loopfietsen","Pompen, gereedschap en onderhoud","Verlichting, navigatie en accessoires","Elektronica","Mode en accessoires","Wonen en huishouden","Tuin","Sport en vrije tijd","Gereedschap en doe-het-zelf","Beauty en verzorging","Boeken en media","Kantoor en school","Speelgoed en gezin","Dierenbenodigdheden","Auto en accessoires","Voeding","Overige producten"),
+    "pl": ("Odzież i rękawiczki rowerowe","Pozostałe artykuły sportowe","Torby i transport","Części i akcesoria rowerowe","Kaski, okulary i akcesoria","Rowery i rowerki biegowe","Pompki, narzędzia i pielęgnacja","Oświetlenie, nawigacja i akcesoria","Elektronika","Moda i akcesoria","Dom i gospodarstwo domowe","Ogród","Sport i rekreacja","Narzędzia i majsterkowanie","Uroda i pielęgnacja","Książki i media","Biuro i szkoła","Zabawki i rodzina","Artykuły dla zwierząt","Auto i akcesoria","Żywność","Pozostałe produkty"),
+    "pt": ("Roupa e luvas de ciclismo","Outros artigos desportivos","Malas e transporte","Peças e acessórios de bicicleta","Capacetes, óculos e acessórios","Bicicletas e bicicletas de equilíbrio","Bombas, ferramentas e manutenção","Luzes, navegação e acessórios","Eletrónica","Moda e acessórios","Casa e utilidades","Jardim","Desporto e lazer","Ferramentas e bricolage","Beleza e cuidados","Livros e meios de comunicação","Escritório e escola","Brinquedos e família","Artigos para animais","Automóvel e acessórios","Alimentação","Outros produtos"),
+    "ar": ("ملابس وقفازات ركوب الدراجات","مستلزمات رياضية أخرى","الحقائب والنقل","قطع وإكسسوارات الدراجات","الخوذ والنظارات والإكسسوارات","الدراجات ودراجات التوازن","المضخات والأدوات والصيانة","الإضاءة والملاحة والإكسسوارات","الإلكترونيات","الأزياء والإكسسوارات","المنزل والمستلزمات المنزلية","الحديقة","الرياضة والترفيه","الأدوات والأشغال اليدوية","الجمال والعناية","الكتب والوسائط","المكتب والمدرسة","الألعاب والعائلة","مستلزمات الحيوانات الأليفة","السيارات والإكسسوارات","الأغذية","منتجات أخرى"),
+    "hi": ("साइकिलिंग कपड़े और दस्ताने","अन्य खेल सामग्री","बैग और परिवहन","साइकिल के पुर्ज़े और एक्सेसरी","हेलमेट, चश्मे और एक्सेसरी","साइकिल और बैलेंस बाइक","पंप, औज़ार और रखरखाव","लाइट, नेविगेशन और एक्सेसरी","इलेक्ट्रॉनिक्स","फ़ैशन और एक्सेसरी","घर और घरेलू सामान","बगीचा","खेल और मनोरंजन","औज़ार और DIY","सौंदर्य और देखभाल","किताबें और मीडिया","कार्यालय और स्कूल","खिलौने और परिवार","पालतू जानवरों का सामान","वाहन और एक्सेसरी","खाद्य सामग्री","अन्य उत्पाद"),
+}
+LOCAL_GROUPS={lang:dict(zip(GROUP_KEYS,values,strict=True)) for lang,values in GROUP_TEXT.items()}
+STORE_KEYS=("languages","offers","count","categories","art","hero_art","samples","merchant","market","source_price","details","empty","source_note","search_home","image_missing")
+STORE_LABELS={
+    "de": ("Sprache","Aktuelle Angebote","Angebote","Verfügbare Einkaufswelten","KI-Illustrationen · keine konkreten Produktabbildungen","KI-Illustration eines Einkaufswagens · keine Produktdarstellung","Ausgewählte Partnerangebote","Händler","Angebotsmarkt","Artikelpreis (Versand nicht enthalten)","Produktdetails ansehen","Aktuelle Partnerangebote werden synchronisiert. Bitte später erneut prüfen.","Originaltitel und Händlerbilder aus den freigegebenen Händlerdaten. Produktdetails können auf Deutsch sein. Lieferbedingungen beim Händler prüfen.","Startseite","Kein freigegebenes Händlerbild"),
+    "en": ("Language","Current offers","offers","Shop by category","AI illustrations · not actual product images","AI illustration of a shopping cart · not a product image","Selected partner offers","Retailer","Offer market","Item price (shipping not included)","View product details","Current partner offers are being synchronized. Please check again later.","Original titles and retailer images from approved retailer data. Product details may be in German. Check delivery conditions with the retailer.","Home","No approved retailer image"),
+    "fr": ("Langue","Offres actuelles","offres","Nos catégories","Illustrations IA · pas de photos des produits réels","Illustration IA d’un chariot · pas une photo de produit","Offres partenaires sélectionnées","Marchand","Marché de l’offre","Prix de l’article (hors livraison)","Voir la fiche produit","Les offres partenaires sont en cours de synchronisation. Revenez plus tard.","Titres et images d’origine issus des données autorisées des marchands. Les fiches peuvent être en allemand. Vérifiez les conditions de livraison auprès du marchand.","Accueil","Aucune image autorisée du marchand"),
+    "es": ("Idioma","Ofertas actuales","ofertas","Categorías de compra","Ilustraciones de IA · no son imágenes de productos reales","Ilustración de IA de un carrito · no es una imagen de producto","Ofertas seleccionadas de socios","Comercio","Mercado de la oferta","Precio del artículo (sin envío)","Ver detalles del producto","Las ofertas de socios se están sincronizando. Vuelve a comprobarlo más tarde.","Títulos e imágenes originales de datos autorizados de los comercios. Las fichas pueden estar en alemán. Comprueba las condiciones de entrega con el comercio.","Inicio","No hay imagen autorizada del comercio"),
+    "it": ("Lingua","Offerte attuali","offerte","Categorie di acquisto","Illustrazioni IA · non sono immagini di prodotti reali","Illustrazione IA di un carrello · non è una foto del prodotto","Offerte selezionate dei partner","Negozio","Mercato dell’offerta","Prezzo dell’articolo (spedizione esclusa)","Vedi dettagli del prodotto","Le offerte dei partner sono in sincronizzazione. Riprova più tardi.","Titoli e immagini originali dai dati autorizzati dei negozi. Le schede potrebbero essere in tedesco. Verifica le condizioni di consegna presso il negozio.","Home","Nessuna immagine autorizzata del negozio"),
+    "nl": ("Taal","Actuele aanbiedingen","aanbiedingen","Winkel per categorie","AI-illustraties · geen afbeeldingen van echte producten","AI-illustratie van een winkelwagen · geen productfoto","Geselecteerde partneraanbiedingen","Winkel","Aanbiedingsmarkt","Artikelprijs (exclusief verzending)","Bekijk productdetails","Actuele partneraanbiedingen worden gesynchroniseerd. Controleer het later opnieuw.","Originele titels en winkelafbeeldingen uit goedgekeurde winkelgegevens. Productdetails kunnen Duits zijn. Controleer bezorgvoorwaarden bij de winkel.","Startpagina","Geen goedgekeurde winkelafbeelding"),
+    "pl": ("Język","Aktualne oferty","ofert","Kategorie zakupów","Ilustracje AI · nie są zdjęciami rzeczywistych produktów","Ilustracja AI wózka zakupowego · nie jest zdjęciem produktu","Wybrane oferty partnerów","Sprzedawca","Rynek oferty","Cena produktu (bez dostawy)","Zobacz szczegóły produktu","Trwa synchronizacja ofert partnerów. Sprawdź ponownie później.","Oryginalne tytuły i zdjęcia z zatwierdzonych danych sprzedawców. Szczegóły mogą być po niemiecku. Sprawdź warunki dostawy u sprzedawcy.","Strona główna","Brak zatwierdzonego zdjęcia sprzedawcy"),
+    "pt": ("Idioma","Ofertas atuais","ofertas","Categorias de compras","Ilustrações de IA · não são imagens de produtos reais","Ilustração de IA de um carrinho · não é uma foto do produto","Ofertas selecionadas de parceiros","Comerciante","Mercado da oferta","Preço do artigo (sem portes)","Ver detalhes do produto","As ofertas dos parceiros estão a ser sincronizadas. Volte a verificar mais tarde.","Títulos e imagens originais dos dados autorizados dos comerciantes. As fichas podem estar em alemão. Confirme as condições de entrega com o comerciante.","Início","Sem imagem autorizada do comerciante"),
+    "ar": ("اللغة","العروض الحالية","عرض","تسوق حسب الفئة","رسوم توضيحية بالذكاء الاصطناعي · ليست صوراً لمنتجات فعلية","رسم توضيحي لعربة التسوق بالذكاء الاصطناعي · ليس صورة لمنتج","عروض شركاء مختارة","المتجر","سوق العرض","سعر المنتج (لا يشمل الشحن)","عرض تفاصيل المنتج","جاري مزامنة عروض الشركاء الحالية. الرجاء التحقق لاحقاً.","العناوين والصور الأصلية من بيانات المتاجر المصرح بها. قد تظهر التفاصيل بالألمانية. تحقق من شروط التوصيل لدى المتجر.","الرئيسية","لا توجد صورة متجر مصرح بها"),
+    "hi": ("भाषा","वर्तमान ऑफ़र","ऑफ़र","श्रेणी के अनुसार खरीदारी","AI चित्र · असली उत्पादों की तस्वीरें नहीं","शॉपिंग कार्ट का AI चित्र · उत्पाद की तस्वीर नहीं","चुनिंदा पार्टनर ऑफ़र","विक्रेता","ऑफ़र का बाज़ार","उत्पाद की कीमत (डिलीवरी शामिल नहीं)","उत्पाद विवरण देखें","वर्तमान पार्टनर ऑफ़र सिंक हो रहे हैं। बाद में फिर जाँचें।","स्वीकृत विक्रेता डेटा से मूल शीर्षक और तस्वीरें। उत्पाद विवरण जर्मन में हो सकते हैं। डिलीवरी की शर्तें विक्रेता से जाँचें।","मुखपृष्ठ","स्वीकृत विक्रेता की तस्वीर उपलब्ध नहीं"),
+}
+STORE_I18N={lang:dict(zip(STORE_KEYS,values,strict=True)) for lang,values in STORE_LABELS.items()}
+CONTROL_KEYS=("all_categories","all_markets","sort","recommended","price_asc","price_desc","name","save","saved","compare","favorites","compare_title","compare_note","of_count","buy","shipping_source","checked","preview_link","catalog_search_note")
+CONTROL_LABELS={
+"de": ("Alle Kategorien","Alle Märkte","Sortieren","Empfohlen","Preis aufsteigend","Preis absteigend","Name A–Z","Merken","Gemerkt","Vergleichen","Merkliste","Ausgewählte Produkte vergleichen","Versand und Zielland beim Händler prüfen.","von","Jetzt kaufen","Versanddetails (Originalangaben auf Deutsch)","Datenstand","Gesamtkatalog inkl. Vorschau","Auf dieser Seite: ausgewählte Produkte je Kategorie; vollständige Suche im Katalog."),
+"en": ("All categories","All markets","Sort by","Recommended","Price: low to high","Price: high to low","Name A–Z","Save","Saved","Compare","Saved items","Compare selected products","Check shipping and destination with the retailer.","of","Buy from retailer","Shipping details (original information in German)","Data timestamp","Full catalogue including preview","This page shows selected products by category; use the full catalogue to search all offers."),
+"fr": ("Toutes les catégories","Tous les marchés","Trier","Recommandé","Prix croissant","Prix décroissant","Nom A–Z","Enregistrer","Enregistré","Comparer","Favoris","Comparer les produits sélectionnés","Vérifiez la livraison et la destination auprès du marchand.","sur","Acheter chez le marchand","Détails de livraison (informations d’origine en allemand)","Données au","Catalogue complet avec aperçu","Cette page montre une sélection par catégorie ; recherchez l’ensemble des offres dans le catalogue."),
+"es": ("Todas las categorías","Todos los mercados","Ordenar","Recomendado","Precio ascendente","Precio descendente","Nombre A–Z","Guardar","Guardado","Comparar","Favoritos","Comparar productos seleccionados","Comprueba el envío y destino con el comercio.","de","Comprar en el comercio","Detalles de envío (información original en alemán)","Datos del","Catálogo completo con vista previa","En esta página se muestran productos seleccionados por categoría; busca todas las ofertas en el catálogo."),
+"it": ("Tutte le categorie","Tutti i mercati","Ordina","Consigliati","Prezzo crescente","Prezzo decrescente","Nome A–Z","Salva","Salvato","Confronta","Preferiti","Confronta i prodotti selezionati","Verifica spedizione e destinazione presso il negozio.","di","Acquista dal negozio","Dettagli di spedizione (informazioni originali in tedesco)","Dati del","Catalogo completo con anteprima","Qui trovi una selezione per categoria; cerca tutte le offerte nel catalogo completo."),
+"nl": ("Alle categorieën","Alle markten","Sorteren","Aanbevolen","Prijs laag naar hoog","Prijs hoog naar laag","Naam A–Z","Bewaren","Bewaard","Vergelijken","Bewaarde items","Geselecteerde producten vergelijken","Controleer verzending en bestemming bij de winkel.","van","Kopen bij de winkel","Verzenddetails (oorspronkelijke informatie in het Duits)","Gegevens van","Volledige catalogus inclusief voorvertoning","Hier staan geselecteerde producten per categorie; doorzoek alle aanbiedingen in de volledige catalogus."),
+"pl": ("Wszystkie kategorie","Wszystkie rynki","Sortuj","Polecane","Cena rosnąco","Cena malejąco","Nazwa A–Z","Zapisz","Zapisano","Porównaj","Zapisane produkty","Porównaj wybrane produkty","Sprawdź wysyłkę i kraj dostawy u sprzedawcy.","z","Kup u sprzedawcy","Szczegóły dostawy (oryginalne informacje po niemiecku)","Stan danych","Pełny katalog z podglądem","Tutaj znajdziesz wybrane produkty według kategorii; przeszukaj wszystkie oferty w pełnym katalogu."),
+"pt": ("Todas as categorias","Todos os mercados","Ordenar","Recomendado","Preço crescente","Preço decrescente","Nome A–Z","Guardar","Guardado","Comparar","Favoritos","Comparar os produtos selecionados","Confirme o envio e o destino com o comerciante.","de","Comprar no comerciante","Detalhes do envio (informação original em alemão)","Dados de","Catálogo completo com pré-visualização","Esta página apresenta produtos selecionados por categoria; pesquise todas as ofertas no catálogo completo."),
+"ar": ("جميع الفئات","جميع الأسواق","الترتيب","موصى به","السعر تصاعدياً","السعر تنازلياً","الاسم أبجدياً","حفظ","تم الحفظ","مقارنة","المحفوظات","مقارنة المنتجات المختارة","تحقق من الشحن وبلد التوصيل لدى المتجر.","من","شراء لدى المتجر","تفاصيل الشحن (المعلومات الأصلية بالألمانية)","تاريخ البيانات","الكتالوج الكامل مع المعاينة","تظهر هنا منتجات مختارة حسب الفئة؛ ابحث في الكتالوج الكامل لجميع العروض."),
+"hi": ("सभी श्रेणियाँ","सभी बाज़ार","क्रमबद्ध करें","अनुशंसित","कीमत कम से अधिक","कीमत अधिक से कम","नाम A–Z","सहेजें","सहेजा गया","तुलना करें","सहेजे गए उत्पाद","चुने हुए उत्पादों की तुलना करें","विक्रेता से शिपिंग और गंतव्य की पुष्टि करें।","में से","विक्रेता से खरीदें","शिपिंग विवरण (मूल जानकारी जर्मन में)","डेटा समय","पूरा कैटलॉग और पूर्वावलोकन","यहाँ हर श्रेणी के चुनिंदा उत्पाद हैं; सभी ऑफ़र के लिए पूरा कैटलॉग खोजें।"),
+}
+CONTROL_I18N={lang:dict(zip(CONTROL_KEYS,values,strict=True)) for lang,values in CONTROL_LABELS.items()}
+
+
 def home():
     links = ''.join(f'<a style="font-weight:700;color:#1554a5;padding:6px" href="/{k}" lang="{k}" hreflang="{k}">{v}</a>' for k,v in LANGS.items())
     return ('<nav style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px;margin:12px 0;padding:9px 14px;'
@@ -239,6 +286,95 @@ footer{padding:10px 6px 42px}a:focus-visible,input:focus-visible,select:focus-vi
 @media(max-width:720px){.hero{grid-template-columns:1fr}.hero figure{min-height:0;aspect-ratio:2.95}.inputs label{flex:1 1 90px}nav{gap:1px}nav a{padding:6px;font-size:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}article{padding:10px;overflow-wrap:anywhere}article small{font-size:13px}}
 @media(max-width:355px){.grid{grid-template-columns:1fr}}"""
 
+# Active locale pages share the German storefront's navy/orange palette and
+# exact authorized hero and sprite assets; calculator styling stays secondary.
+SHOP_BACKDROP_CSS = "body{background:linear-gradient(145deg,#eef5fb 0%,#f8f4ed 55%,#edf3f6 100%);color:#142439}"
+ACTIVE_STORE_CSS = """
+body{background:#fff;color:#142439;font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main,header>div,footer{width:min(1440px,94%);margin:auto}header{border-bottom:1px solid #e1e6ec}
+header>div{padding:14px 0;gap:14px}.logo{color:#142439;font-size:1.45rem;letter-spacing:-.07em;white-space:nowrap}
+.logo span{background:#13253c;color:#fff;border-radius:12px;display:inline-block;padding:9px}.logo b{color:#ec602e}
+.local-language{max-width:100%;border:1px solid #d4dce5;border-radius:9px;padding:8px 12px;background:#f8fafc}.local-language summary{cursor:pointer;font-weight:750}.local-language nav{margin:6px 0;display:flex;flex-wrap:wrap;gap:3px 8px}.local-language nav a{color:#164a70;text-decoration:underline}
+.shophero{background:linear-gradient(122deg,#172d46 0%,#203f59 60%,#304e61 100%);color:white;border:0;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.15fr);gap:24px;align-items:center;min-height:350px;padding:clamp(24px,4vw,56px);border-radius:22px}
+.shophero .kicker{color:#ffcc9c;letter-spacing:.14em}.shophero h1{font-size:clamp(2.25rem,4.8vw,4.8rem);line-height:1.05;letter-spacing:-.045em;margin:14px 0;color:white;max-width:24ch}
+.shophero p{color:#dce7f0}.shophero .shopnotice{font-size:.85rem}.shop-primary{background:#f8f3e8;color:#142439;border-radius:8px}.shop-primary:hover,.shop-primary:focus-visible{background:#ffcc9c;color:#142439}
+.shop-search label{color:#fff;min-width:0}.shop-search button{background:#ec602e;color:white}.shop-search button:hover{background:#ba451e}.shop-search input{background:#fff;color:#142439}
+.shophero .hero-illustration{min-width:0;margin:0;border:1px solid #f8f3e824;background:#13253c;border-radius:16px;overflow:hidden;box-shadow:0 12px 28px #10223855}
+.hero-illustration img{width:100%;aspect-ratio:1672/941;display:block;object-fit:contain}.hero-illustration figcaption{padding:6px 11px;font-size:.7rem;color:#dce7f0;text-align:end}
+.local-offers{padding:0;border:0;box-shadow:none;margin:30px 0}.local-catalog-head{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap}.local-catalog-head h2{margin:0;font-size:clamp(1.5rem,3vw,2.4rem)}.local-count{border:1px solid #e1e6ec;border-radius:2rem;padding:7px 12px;font-size:.88rem;font-weight:750}
+.local-categories{margin:20px 0}.local-categories h3,.local-samples h3{font-size:clamp(1.1rem,2.4vw,1.65rem);margin:12px 0 6px}.category-photo-notice{font-size:.78rem;color:#58687a;margin:0 0 9px}
+.department-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;max-width:1180px}.department-card{display:flex;flex-direction:column;align-items:center;justify-content:center;background:white;color:#142439;border:1px solid #dce5ec;border-radius:13px;text-align:center;text-decoration:none;padding:16px 10px;gap:8px;font-weight:700;min-width:0;min-height:125px;box-shadow:0 2px 12px #1730470c}
+.department-card:has(.department-photo){padding:8px;gap:5px}.department-card:hover{background:#f8fafc;border-color:#9caebf}.department-name{overflow-wrap:anywhere;line-height:1.2}.department-card small{font-weight:400;color:#58687a}
+.department-photo{display:block;width:min(100%,112px);aspect-ratio:85/96;flex:0 0 auto;border-radius:9px;background-image:url("/ratgeber/sport-category-illustrations.webp");background-size:400% 200%;background-repeat:no-repeat;background-color:#edf1f5}
+.local-product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:14px}
+.local-product{display:flex;flex-direction:column;min-width:0;padding:12px;gap:7px;border:1px solid #e1e6ec;border-radius:13px;overflow-wrap:anywhere}
+.local-product img{display:block;width:100%;aspect-ratio:1/1;object-fit:contain;border:1px solid #e1e6ec;border-radius:9px;background:white}.local-product .no-photo{display:grid;place-items:center;aspect-ratio:1/1;background:#f2f4f6;color:#58687a;border-radius:9px;text-align:center;font-size:.8rem}
+.local-product h4{margin:0;font-size:.95rem;line-height:1.4}.local-product .product-price{color:#142439;font-size:1.3rem;font-weight:800}.local-product .product-details{margin-top:auto;background:#13253c;color:white;text-align:center;border-radius:8px;padding:9px;font-weight:700}
+.local-product .product-details:hover{background:#304e61;color:white}.local-product[hidden]{display:none!important}.local-card-actions{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:7px;font-size:.8rem}.local-card-actions label{display:flex;align-items:center;gap:5px;color:#142439;font-size:.8rem}.local-card-actions input{width:auto;margin:0}.local-card-actions button,#saved-products{border:1px solid #b4c0ce;background:white;color:#142439;border-radius:8px;padding:8px;font:inherit;cursor:pointer}.local-card-actions button[aria-pressed=true],#saved-products[aria-pressed=true]{background:#dcefc6}.local-buy{display:block;text-align:center;color:white;background:#126044;padding:10px;border-radius:9px;font-weight:750}.local-buy:hover{background:#0c4934;color:white}.local-catalog-controls{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px;background:#f2f5f8;border:1px solid #e1e6ec;padding:14px;border-radius:14px;margin:12px 0}.local-catalog-controls label{min-width:0}.local-catalog-controls select{font-size:.87rem}.local-catalog-controls input{padding:10px}.local-product .product-category{font-size:.76rem;font-weight:700;color:#9e3e20}.local-header-search{flex:1 1 250px;display:flex;align-items:center;border:1px solid #b4c0ce;border-radius:10px;overflow:hidden;background:#f8fafc;min-width:0}.local-header-search input{width:100%;border:0;background:transparent;margin:0;min-width:0;padding:12px;font:inherit}.local-header-search button{background:#ec602e;color:#fff;padding:12px 18px;border:0;font:inherit;cursor:pointer;font-weight:750}.local-department-nav{width:min(1440px,94%);margin:auto;display:flex;flex-wrap:nowrap;overflow:auto;white-space:nowrap;border-top:1px solid #e1e6ec;gap:12px;padding:10px 0}.local-department-nav a{color:#142439;text-decoration:none;flex:0 0 auto;font-weight:650;font-size:.85rem;padding:4px}.local-department-nav a:first-child{color:#ba451e}.local-department-nav a:hover{color:#ba451e}.local-source-note{font-size:.86rem;color:#58687a;margin:4px 0 13px}
+.local-resources{background:#f8fafc;border:1px solid #d4dce5;border-radius:12px;padding:10px 12px;margin:20px 0}.local-resources summary{font-weight:750;cursor:pointer;padding:7px 0}.local-resources summary:focus-visible,.local-language summary:focus-visible{outline:3px solid #ed8b49;outline-offset:3px}
+.local-resources #tools{scroll-margin-top:1rem}.local-resources .hero{margin:14px 0;background:#f2f5f8;border:1px solid #d4dce5;color:#142439}.local-resources .hero p{color:#58687a}.local-resources .hero .kicker{color:#164a70}
+[dir=rtl] .shophero h1,[lang=hi] .shophero h1{letter-spacing:normal}
+@media(max-width:820px){.local-header-search{order:3;flex-basis:100%}.local-catalog-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.local-catalog-controls label:first-child{grid-column:1/-1}.local-header-search button{padding-inline:12px}.shophero{grid-template-columns:1fr;gap:18px;padding:24px;min-height:auto}.shophero h1{font-size:clamp(2.25rem,7vw,3.4rem)}
+.department-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.department-card{font-size:.86rem;padding:12px 8px;gap:6px;min-height:116px}
+.local-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.local-product{padding:9px}.local-product h4{font-size:.84rem}.local-product .product-price{font-size:1.1rem}}
+@media(max-width:355px){.local-product-grid{grid-template-columns:1fr}.shophero{padding:18px}}
+"""
+
+def localized_price(cents, lang):
+    # Retain source currency; never convert or imply market-local pricing.
+    decimal="." if lang in ("en","hi") else ("٫" if lang=="ar" else ",")
+    return str(cents//100)+decimal+f"{cents%100:02d}"+" EUR"
+
+def localized_shelf(lang, data):
+    ui=STORE_I18N[lang]
+    shop=SHOPPING_I18N[lang]
+    controls=CONTROL_I18N[lang]
+    groups=(data or {}).get("groups",[])
+    products=(data or {}).get("products",[])
+    total=(data or {}).get("home_total",0)
+    safe=lambda v:escape(str(v),quote=True)
+    cards=[]
+    for row in groups:
+        key=row["key"]
+        label=LOCAL_GROUPS[lang][key]
+        art=""
+        if row.get("crop"):
+            art='<span class="department-photo" role="img" aria-label="'+safe(ui["art"]+" · "+label)+'" style="background-position:'+safe(row["crop"])+'"></span>'
+        cards.append('<a class="department-card" href="'+safe(row["href"])+'" data-group="'+safe(key)+'">'+art+'<span class="department-name">'+safe(label)+'</span><small><bdi>'+str(row["count"])+'</bdi> '+safe(ui["count"])+'</small></a>')
+    block='<section class="local-offers" id="produkte" aria-labelledby="products-title"><div class="local-catalog-head"><h2 id="products-title">'+safe(ui["offers"])+'</h2><span class="local-count"><bdi>'+str(total)+'</bdi> '+safe(ui["count"])+'</span></div>'
+    if groups:
+        block+='<div class="local-categories" id="kategorien"><h3>'+safe(ui["categories"])+'</h3>'
+        if any(row.get("crop") for row in groups): block+='<p class="category-photo-notice">'+safe(ui["art"])+'</p>'
+        block+='<div class="department-grid">'+''.join(cards)+'</div></div>'
+    block+='<p><a class="shop-primary" href="/produkte?buy=1">'+safe(shop["active_cta"])+' →</a></p><p>'+safe(controls["catalog_search_note"])+' <a href="/produkte?buy=0">'+safe(controls["preview_link"])+'</a></p>'
+    if not products:
+        return block+'<p>'+safe(ui["empty"])+'</p></section>'
+    options='<option value="all">'+safe(controls["all_categories"])+'</option>'+''.join('<option value="'+safe(k)+'">'+safe(LOCAL_GROUPS[lang][k])+'</option>' for k in sorted({r["category"] for r in products}))
+    markets='<option value="all">'+safe(controls["all_markets"])+'</option>'+''.join('<option value="'+safe(k)+'">'+safe(k)+'</option>' for k in sorted({r["market"] for r in products}))
+    sort=''.join('<option value="'+key+'">'+safe(controls[label])+'</option>' for key,label in (("default","recommended"),("price-asc","price_asc"),("price-desc","price_desc"),("name","name")))
+    items=[]
+    for row in products:
+        image=('<img src="'+safe(row["image"])+'" alt="'+safe(row["title"])+'" width="640" height="640" loading="lazy" decoding="async" referrerpolicy="no-referrer">' if row.get("image") else '<div class="no-photo">'+safe(ui["image_missing"])+'</div>')
+        items.append('<article class="local-product" data-market="'+safe(row["market"])+'" data-category="'+safe(row["category"])+'" data-price="'+str(row["price_cents"])+'" data-name="'+safe(row["title"])+'" data-id="'+safe(row["path"])+'">'
+            +image+'<span class="product-category">'+safe(LOCAL_GROUPS[lang][row["category"]])+'</span><h4><a href="'+safe(row["path"])+'"><bdi>'+safe(row["title"])+'</bdi></a></h4><small class="market">'+safe(ui["merchant"])+': <bdi>'+safe(row["shop"])+'</bdi><br>'+safe(ui["market"])+': <bdi>'+safe(row["market"])+'</bdi></small><small>'+safe(ui["source_price"])+'</small><strong class="product-price"><bdi>'+safe(localized_price(row["price_cents"],lang))+'</bdi></strong>'
+            +'<small>'+safe(controls["shipping_source"])+'</small><div lang="de" dir="ltr">'+row["shipping_html"]+'</div><small>'+safe(controls["checked"])+': <bdi>'+safe(row["stamp"])+'</bdi></small>'
+            +'<a class="product-details" href="'+safe(row["path"])+'">'+safe(ui["details"])+' →</a><div class="local-card-actions"><button type="button" class="save-product" aria-pressed="false">♡ '+safe(controls["save"])+'</button><label><input type="checkbox" class="compare-check"> '+safe(controls["compare"])+'</label></div><a class="local-buy" href="'+safe(row["path"])+'">'+safe(controls["buy"])+' →</a></article>')
+    block+='<div class="local-samples"><h3>'+safe(ui["samples"])+'</h3><p class="local-source-note">'+safe(ui["source_note"])+'</p>'
+    block+='<div class="local-catalog-controls"><label>'+safe(shop["search_label"])+'<input type="search" id="product-search" autocomplete="off" placeholder="'+safe(shop["placeholder"])+'"></label><label>'+safe(ui["categories"])+'<select id="product-category">'+options+'</select></label><label>'+safe(ui["market"])+'<select id="product-market">'+markets+'</select></label><label>'+safe(controls["sort"])+'<select id="product-sort">'+sort+'</select></label></div>'
+    block+='<button type="button" id="saved-products" aria-pressed="false">♡ '+safe(controls["favorites"])+'</button><p id="catalog-status" role="status" aria-live="polite"></p><div class="local-product-grid" id="product-grid">'+''.join(items)+'</div><div id="compare-result" role="region" aria-label="'+safe(controls["compare_title"])+'"></div></div></section>'
+    # Labels are compiled local strings, never arbitrary feed content in JS.
+    block+='<script>const localLabels='+json.dumps(controls,ensure_ascii=False)+',localStore='+json.dumps(ui,ensure_ascii=False)+';</script><script>'+LOCAL_CATALOG_SCRIPT+'</script>'
+    return block
+
+LOCAL_CATALOG_SCRIPT="""(function(){const g=document.getElementById('product-grid'),q=document.getElementById('product-search'),c=document.getElementById('product-category'),s=document.getElementById('product-sort'),m=document.getElementById('product-market'),status=document.getElementById('catalog-status'),saved=document.getElementById('saved-products');if(!g)return;
+const cards=Array.from(g.children),favorites=new Set(),locale=document.documentElement.lang;let onlySaved=false;
+function update(){const term=q.value.trim().toLocaleLowerCase(locale);let count=0;const sorted=cards.slice();if(s.value==='price-asc')sorted.sort((a,b)=>Number(a.dataset.price)-Number(b.dataset.price));if(s.value==='price-desc')sorted.sort((a,b)=>Number(b.dataset.price)-Number(a.dataset.price));if(s.value==='name')sorted.sort((a,b)=>a.dataset.name.localeCompare(b.dataset.name,locale));
+sorted.forEach(a=>{const show=(!onlySaved||favorites.has(a.dataset.id))&&(c.value==='all'||a.dataset.category===c.value)&&(m.value==='all'||a.dataset.market===m.value)&&a.textContent.toLocaleLowerCase(locale).includes(term);a.hidden=!show;if(show)count++;g.appendChild(a)});status.textContent=count+' '+localLabels.of_count+' '+cards.length+' '+localStore.count;}
+function compare(){const out=document.getElementById('compare-result');out.replaceChildren();const chosen=cards.filter(a=>a.querySelector('.compare-check').checked);if(!chosen.length)return;const h=document.createElement('h3');h.textContent=localLabels.compare_title;out.append(h);const note=document.createElement('p');note.textContent=localLabels.compare_note;out.append(note);chosen.forEach(a=>{const item=document.createElement('p');item.textContent=a.dataset.name+' · '+a.querySelector('.product-price').textContent+' · '+a.querySelector('.market').textContent;out.append(item)})}
+cards.forEach(a=>{const btn=a.querySelector('.save-product');btn.addEventListener('click',()=>{const id=a.dataset.id;if(favorites.has(id))favorites.delete(id);else favorites.add(id);const yes=favorites.has(id);btn.setAttribute('aria-pressed',String(yes));btn.textContent=yes?'♥ '+localLabels.saved:'♡ '+localLabels.save;update()});a.querySelector('.compare-check').addEventListener('change',compare);const img=a.querySelector('img');if(img)img.addEventListener('error',()=>{const f=document.createElement('div');f.className='no-photo';f.textContent=localStore.image_missing;img.replaceWith(f)})});
+saved.addEventListener('click',()=>{onlySaved=!onlySaved;saved.setAttribute('aria-pressed',String(onlySaved));update()});q.addEventListener('input',update);c.addEventListener('change',update);s.addEventListener('change',update);m.addEventListener('change',update);update()})();"""
+
+
 SHOP = Template("""<section id="cost"><div class="inline"><h2>$shopping</h2>
 <label class="money">$currency<select id="currency">$currencies</select></label></div>
 <p class="muted">$single</p>$inputpairs<output id="sum" aria-live="polite"></output>
@@ -286,7 +422,7 @@ el('dest').addEventListener('change',trip);el('currency').addEventListener('chan
 compare(); trip();
 """
 
-def render(lang, url, *, buyable=False):
+def render(lang, url, *, buyable=False, storefront=None):
     title = I18N[lang]["title"]
     base = escape(url, quote=True)
     alternates = ''.join(f'<link rel="alternate" hreflang="{k}" href="{base}{k}">' for k in LANGS)
@@ -309,6 +445,23 @@ def render(lang, url, *, buyable=False):
                    f'<label>{escape(shop["search_label"])}<input type="search" name="q" maxlength="160" placeholder="{escape(shop["placeholder"],quote=True)}"></label>'
                    f'<button type="submit">{escape(shop["search_button"])}</button></form>'
                    f'<p class="shopnotice">{shop_notice}</p><p class="shopnotice">{escape(shop["merchant_notice"])}</p></section>')
+    ui=STORE_I18N[lang]
+    active_shelf=""
+    header_search=""
+    category_nav=""
+    if buyable:
+        poster_meta=f'<meta property="og:image" content="{base}ratgeber/hero-shopping.webp">'
+        hero_art='<figure class="hero-illustration"><img src="/ratgeber/hero-shopping.webp" width="1672" height="941" loading="eager" fetchpriority="high" decoding="async" alt="'+escape(ui["hero_art"],quote=True)+'"><figcaption>'+escape(ui["hero_art"])+'</figcaption></figure>'
+        # Preserve existing localized headings, search and merchant disclosure.
+        shopping_hero=shopping_hero.replace('<span class="kicker">','<div class="hero-copy"><span class="kicker">',1).replace('</section>','</div>'+hero_art+'</section>',1)
+        # Same full-catalog search at the top header, above the primary category nav.
+        search_at=shopping_hero.index('<form class="shop-search"')
+        search_end=shopping_hero.index('</form>',search_at)+len('</form>')
+        shopping_hero=shopping_hero[:search_at]+shopping_hero[search_end:]
+        header_search=('<form class="local-header-search" method="get" action="/produkte"><input type="hidden" name="buy" value="1"><input type="search" name="q" maxlength="160" aria-label="'+escape(shop["search_label"],quote=True)+'" placeholder="'+escape(shop["placeholder"],quote=True)+'"><button type="submit">'+escape(shop["search_button"])+'</button></form>')
+        category_nav='<nav class="local-department-nav" aria-label="'+escape(ui["categories"],quote=True)+'"><a href="/produkte?buy=1">'+escape(shop["active_cta"])+'</a>'
+        category_nav+=''.join('<a href="'+escape(row["href"],quote=True)+'">'+escape(LOCAL_GROUPS[lang][row["key"]])+'</a>' for row in (storefront or {}).get("groups",[]))+'</nav>'
+        active_shelf=localized_shelf(lang,storefront)
     labels = dict(I18N[lang],gb="Go" if lang=="fr" else "GB",unit="Mo" if lang=="fr" else "MB")
     currency = "PLN" if lang=="pl" else "EUR"
     currencies = ''.join(f'<option>{c}</option>' for c in dict.fromkeys((currency,*"EUR GBP CHF PLN CZK DKK SEK NOK ISK RON HUF TRY ALL BAM GEL MDL MKD RSD UAH AMD AZN USD".split())))
@@ -338,15 +491,21 @@ def render(lang, url, *, buyable=False):
     jump = ''.join(f'<a href="#{k}">{v} ↓</a>' for k,v,_ in blocks)
     content = ''.join(b[2] for b in blocks)
     script = "const t="+json.dumps(labels)+",plans="+json.dumps(PLANS)+";"+SCRIPT
+    tools_html=(f'<div class="{tool_class}" id="tools"><div><span class="kicker">{escape(shop["tools"])}</span><h2>{title}</h2><p>{labels["intro"]}</p><p>{labels["demo"]}</p></div>{poster_html}</div><div class="jump">{jump}</div><noscript>{labels["js"]}</noscript>{content}')
+    language=('<details class="local-language"><summary>'+escape(ui["languages"])+' · '+escape(LANGS[lang])+'</summary><nav aria-label="'+escape(ui["languages"],quote=True)+'">'+nav+'</nav></details>' if buyable else '<nav>'+nav+'</nav>')
+    if buyable:
+        tools_html='<details class="local-resources"><summary>'+escape(shop["tools"])+'</summary>'+tools_html+'</details>'
+        script+=";function reveal(){let node=document.getElementById(location.hash.slice(1));if(!node)return;for(let p=node.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}}window.addEventListener('hashchange',reveal);reveal();"
+    active_css=ACTIVE_STORE_CSS+SHOP_BACKDROP_CSS if buyable else ""
+    home_label=ui["search_home"] if buyable else labels["other"]
+    home_href="/" if buyable else "/#produkte"
     return f"""<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{shopping_title} | AC GlobalShop</title>
 <meta name="description" content="{shopping_intro} {shop_notice}"><meta name="robots" content="index,follow">
 <link rel="canonical" href="{base}{lang}">{alternates}<link rel="alternate" hreflang="x-default" href="{base}en">
 <meta property="og:title" content="{shopping_title}"><meta property="og:url" content="{base}{lang}">
-{poster_meta}<style>{CSS}</style></head>
-<body><header><div><a class="logo" href="/"><span>AC</span> Global<b>Shop</b></a><nav>{nav}</nav></div></header>
-<main>{shopping_hero}<div class="{tool_class}" id="tools"><div><span class="kicker">{escape(shop['tools'])}</span><h2>{title}</h2><p>{labels['intro']}</p><p>{labels['demo']}</p></div>
-{poster_html}</div>
-<div class="jump">{jump}</div><noscript>{labels['js']}</noscript>{content}</main>
-<footer><a href="/#produkte" hreflang="de">{labels["other"]} →</a><p>© AC GlobalShop · {labels['demo']}</p></footer>
+{poster_meta}<style>{CSS}{active_css}</style></head>
+<body><header><div><a class="logo" href="/"><span>AC</span> Global<b>Shop</b></a>{header_search}{language}</div>{category_nav}</header>
+<main>{shopping_hero}{active_shelf}{tools_html}</main>
+<footer><a href="{home_href}" hreflang="de">{home_label} →</a><p>© AC GlobalShop{(" · "+labels["demo"]) if not buyable else ""}</p></footer>
 <script>{script}</script></body></html>""".encode()
