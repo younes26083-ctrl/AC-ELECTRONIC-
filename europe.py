@@ -288,6 +288,21 @@ footer{padding:10px 6px 42px}a:focus-visible,input:focus-visible,select:focus-vi
 
 # Active locale pages share the German storefront's navy/orange palette and
 # exact authorized hero and sprite assets; calculator styling stays secondary.
+# Consistent bounded product-card photography on the home, localized home and
+# catalog list. Dedicated product detail galleries are intentionally excluded.
+PRODUCT_CARD_PHOTO_CSS = """
+.live-product .live-image,.local-product .local-product-photo,.product .photo{
+ display:flex;align-items:center;justify-content:center;width:100%;height:clamp(140px,18vw,220px)!important;max-height:220px!important;
+ min-height:0;aspect-ratio:auto!important;flex:0 0 auto;overflow:hidden;border-radius:9px;background:#fff;box-sizing:border-box}
+.live-product .live-image img,.local-product .local-product-photo img,.product .photo img{
+ display:block;width:100%!important;height:100%!important;max-height:220px!important;min-height:0;aspect-ratio:auto!important;
+ object-fit:contain!important;object-position:center;box-sizing:border-box;margin:0!important}
+.local-product .local-product-photo .no-photo{width:100%;height:100%;min-height:0;aspect-ratio:auto}
+@media(max-width:820px){
+ .live-product .live-image,.local-product .local-product-photo,.product .photo{height:clamp(128px,37vw,160px)!important;max-height:160px!important}
+ .live-product .live-image img,.local-product .local-product-photo img,.product .photo img{max-height:160px!important}
+}
+"""
 SHOP_BACKDROP_CSS = "body{background:linear-gradient(145deg,#eef5fb 0%,#f8f4ed 55%,#edf3f6 100%);color:#142439}"
 ACTIVE_STORE_CSS = """
 body{background:#fff;color:#142439;font:15px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -356,7 +371,7 @@ def localized_shelf(lang, data):
     for row in products:
         image=('<img src="'+safe(row["image"])+'" alt="'+safe(row["title"])+'" width="640" height="640" loading="lazy" decoding="async" referrerpolicy="no-referrer">' if row.get("image") else '<div class="no-photo">'+safe(ui["image_missing"])+'</div>')
         items.append('<article class="local-product" data-market="'+safe(row["market"])+'" data-category="'+safe(row["category"])+'" data-price="'+str(row["price_cents"])+'" data-name="'+safe(row["title"])+'" data-id="'+safe(row["path"])+'">'
-            +image+'<span class="product-category">'+safe(LOCAL_GROUPS[lang][row["category"]])+'</span><h4><a href="'+safe(row["path"])+'"><bdi>'+safe(row["title"])+'</bdi></a></h4><small class="market">'+safe(ui["merchant"])+': <bdi>'+safe(row["shop"])+'</bdi><br>'+safe(ui["market"])+': <bdi>'+safe(row["market"])+'</bdi></small><small>'+safe(ui["source_price"])+'</small><strong class="product-price"><bdi>'+safe(localized_price(row["price_cents"],lang))+'</bdi></strong>'
+            +'<div class="local-product-photo">'+image+'</div><span class="product-category">'+safe(LOCAL_GROUPS[lang][row["category"]])+'</span><h4><a href="'+safe(row["path"])+'"><bdi>'+safe(row["title"])+'</bdi></a></h4><small class="market">'+safe(ui["merchant"])+': <bdi>'+safe(row["shop"])+'</bdi><br>'+safe(ui["market"])+': <bdi>'+safe(row["market"])+'</bdi></small><small>'+safe(ui["source_price"])+'</small><strong class="product-price"><bdi>'+safe(localized_price(row["price_cents"],lang))+'</bdi></strong>'
             +'<small>'+safe(controls["shipping_source"])+'</small><div lang="de" dir="ltr">'+row["shipping_html"]+'</div><small>'+safe(controls["checked"])+': <bdi>'+safe(row["stamp"])+'</bdi></small>'
             +'<a class="product-details" href="'+safe(row["path"])+'">'+safe(ui["details"])+' →</a><div class="local-card-actions"><button type="button" class="save-product" aria-pressed="false">♡ '+safe(controls["save"])+'</button><label><input type="checkbox" class="compare-check"> '+safe(controls["compare"])+'</label></div><a class="local-buy" href="'+safe(row["path"])+'">'+safe(controls["buy"])+' →</a></article>')
     block+='<div class="local-samples"><h3>'+safe(ui["samples"])+'</h3><p class="local-source-note">'+safe(ui["source_note"])+'</p>'
@@ -496,7 +511,7 @@ def render(lang, url, *, buyable=False, storefront=None):
     if buyable:
         tools_html='<details class="local-resources"><summary>'+escape(shop["tools"])+'</summary>'+tools_html+'</details>'
         script+=";function reveal(){let node=document.getElementById(location.hash.slice(1));if(!node)return;for(let p=node.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS')p.open=true}}window.addEventListener('hashchange',reveal);reveal();"
-    active_css=ACTIVE_STORE_CSS+SHOP_BACKDROP_CSS if buyable else ""
+    active_css=ACTIVE_STORE_CSS+SHOP_BACKDROP_CSS+PRODUCT_CARD_PHOTO_CSS if buyable else ""
     home_label=ui["search_home"] if buyable else labels["other"]
     home_href="/" if buyable else "/#produkte"
     return f"""<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">

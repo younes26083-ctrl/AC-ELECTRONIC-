@@ -171,8 +171,8 @@ function check(f){
         fixture=test_server.StartupPartnerTests()
         names=["Lenkertasche","Fahrradhelm","Radtrikot","Fahrradpumpe","Fahrradlicht","Fahrradpedale","Mountainbike","Fitnessband"]
         rows=[fixture.member(category="sports",title=name,gtin="",offer_id="122456:"+str(8000+i),
-            price_cents=1999+i,url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(8000+i)) for i,name in enumerate(names)]
-        with patch.dict(os.environ,fixture.config(),clear=True),patch.object(s,"approved_offers",return_value=rows):
+            price_cents=1999+i,image_url="https://approved.example/product.png",url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(8000+i)) for i,name in enumerate(names)]
+        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="approved.example"),clear=True),patch.object(s,"approved_offers",return_value=rows):
             data=s.localized_storefront_data()
         self.assertEqual(len(data["groups"]),8);self.assertEqual(len(data["products"]),8)
         script="""<script>const results={};function check(f){try{
@@ -185,16 +185,18 @@ function check(f){
           const sort=d.getElementById('product-sort');sort.value='price-desc';sort.dispatchEvent(event('change'));
           const prices=[...d.querySelectorAll('.local-product')].map(x=>Number(x.dataset.price));const descending=prices.every((p,i)=>!i||prices[i-1]>=p);
           const head=d.querySelector('.local-header-search'),hero=d.querySelector('.hero-illustration'),resources=d.querySelector('.local-resources');
+          const product=cards[0],photo=product.querySelector('.local-product-photo'),productImage=photo.querySelector('img'),box=photo.getBoundingClientRect(),pi=productImage.getBoundingClientRect(),price=product.querySelector('.product-price').getBoundingClientRect(),shipping=product.querySelector('.catalog-shipping').getBoundingClientRect(),cta=product.querySelector('.local-buy').getBoundingClientRect();
           const img=hero.querySelector('img'),caption=hero.querySelector('figcaption'),im=img.getBoundingClientRect(),fr=hero.getBoundingClientRect(),cr=caption.getBoundingClientRect(),section=hero.closest('.shophero').getBoundingClientRect();
           results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,
             hero:hero.getBoundingClientRect().width>0, imageWidth:im.width,imageHeight:im.height,figureHeight:fr.height,captionHeight:cr.height,heroHeight:section.height, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
             resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
-            filtered, favorites, compare, descending};
+            filtered, favorites, compare, descending, productPhotoHeight:box.height, productImageHeight:pi.height, productPhotoWidth:box.width, productImageWidth:pi.width, fit:w.getComputedStyle(productImage).objectFit==='contain', imageLoaded:productImage.naturalWidth===640&&productImage.naturalHeight===941, order:box.bottom<=price.top&&price.bottom<=shipping.top&&shipping.bottom<=cta.top};
           }catch(error){results[f.id]={error:String(error),stack:String(error.stack),card:f.contentDocument.querySelector(".local-product")?.outerHTML.slice(0,3000),saved:!!f.contentDocument.querySelector("#saved-products")}}document.getElementById('out').textContent=JSON.stringify(results);
         }</script>"""
         wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
+        fixture_image="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='640'%20height='941'%3E%3Crect%20width='640'%20height='941'%20fill='gray'/%3E%3C/svg%3E"
         for lang in europe.LANGS:
-            page=html.escape(europe.render(lang,s.PUBLIC_URL,buyable=True,storefront=data).decode(),quote=True)
+            page=html.escape(europe.render(lang,s.PUBLIC_URL,buyable=True,storefront=data).decode().replace("https://approved.example/product.png",fixture_image).replace('loading="lazy"','loading="eager"'),quote=True)
             for mode,width in (("phone",390),("desktop",1836)):
                 wrapper+='<iframe id="'+lang+'-'+mode+'" style="width:'+str(width)+'px;height:720px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe>'
         wrapper+='</body></html>'
@@ -216,10 +218,14 @@ function check(f){
             self.assertLessEqual(abs(row["imageHeight"]-row["imageWidth"]*941/1672),2,(mode,row))
             self.assertLessEqual(abs(row["figureHeight"]-row["imageHeight"]-row["captionHeight"]),3,(mode,row))
             self.assertLessEqual(row["heroHeight"],900 if mode.endswith("-phone") else 680,(mode,row))
+            self.assertGreaterEqual(row["productPhotoHeight"],128,mode)
+            self.assertLessEqual(row["productPhotoHeight"],160 if mode.endswith("-phone") else 220,(mode,row))
+            self.assertLessEqual(row["productImageHeight"],row["productPhotoHeight"],(mode,row))
+            self.assertLessEqual(row["productImageWidth"],row["productPhotoWidth"],(mode,row))
             self.assertEqual(row["direction"],"rtl" if mode.startswith("ar-") else "ltr",mode)
             self.assertEqual(row["filtered"],1,mode)
             self.assertEqual(row["favorites"],1,mode)
-            for key in ("hero","art","resourcesClosed","backdrop","form","compare","descending"):
+            for key in ("hero","art","resourcesClosed","backdrop","form","compare","descending","fit","imageLoaded","order"):
                 self.assertTrue(row[key],(mode,key,row))
 
     def test_support_card_mobile_desktop_all_locales(self):
@@ -265,6 +271,49 @@ function check(f){
             self.assertEqual(row["lang"],mode.split("-")[0],mode)
             self.assertEqual(row["dir"],"rtl" if mode.startswith("ar-") else "ltr",mode)
             for key in ("bothButtons","colors","hrefs","privacy","oneAboveOther" if mode.endswith("-phone") else "sideBySide"):
+                self.assertTrue(row[key],(mode,key,row))
+
+    def test_product_photo_geometry_root_and_catalog_cards(self):
+        chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
+        if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
+            if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
+            self.skipTest("Local browser binary unavailable")
+        fixture=test_server.StartupPartnerTests()
+        row=fixture.member(category="sports",title="Test Fahrradtasche",gtin="",offer_id="122456:8751",
+            price_cents=1999,image_url="https://approved.example/product.png",url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p=8751")
+        international=dict(row,market="US",currency="USD",_member=False)
+        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="approved.example"),clear=True),patch.object(s,"approved_offers",return_value=[row]),patch.object(s,"international_offers",return_value=[international]):
+            pages={"root":s.study_catalog_landing().decode(),"catalog":s.international_catalog_page({"buy":["1"]},full=True).decode(),"international":s.international_catalog_page({},full=False).decode()}
+        fixture_image="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='640'%20height='941'%3E%3Crect%20width='640'%20height='941'%20fill='gray'/%3E%3C/svg%3E"
+        script="""<script>const results={};function check(f){try{
+          const d=f.contentDocument,w=f.contentWindow,card=d.querySelector('.live-product,.product'),photo=card.querySelector('.live-image,.photo'),image=photo.querySelector('img');
+          const box=photo.getBoundingClientRect(),pi=image.getBoundingClientRect(),price=card.querySelector('.live-price,.price').getBoundingClientRect(),shipping=card.querySelector('.catalog-shipping').getBoundingClientRect(),cta=card.querySelector('.live-buy,.detail').getBoundingClientRect();
+          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,photoHeight:box.height,photoWidth:box.width,imageHeight:pi.height,imageWidth:pi.width,
+            fit:w.getComputedStyle(image).objectFit==='contain',loaded:image.naturalWidth===640&&image.naturalHeight===941,order:box.bottom<=price.top&&price.bottom<=shipping.top&&shipping.bottom<=cta.top};
+        }catch(error){results[f.id]={error:String(error)}}document.getElementById('out').textContent=JSON.stringify(results);}</script>"""
+        wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
+        for name,page in pages.items():
+            page=html.escape(page.replace("https://approved.example/product.png",fixture_image).replace('loading="lazy"','loading="eager"'),quote=True)
+            for mode,width in (("phone",390),("desktop",1836)):
+                wrapper+='<iframe id="'+name+'-'+mode+'" style="width:'+str(width)+'px;height:720px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe>'
+        wrapper+='</body></html>'
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"photos.html";path.write_text(wrapper)
+            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1900,1000","--user-data-dir="+str(Path(td)/"profile"),"--virtual-time-budget=10000","--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=70,check=True)
+        import re
+        match=re.search(r'<pre id="out">(.*?)</pre>',result.stdout,re.S)
+        self.assertIsNotNone(match)
+        self.assertTrue(match.group(1),result.stderr[-3000:])
+        data=json.loads(html.unescape(match.group(1)))
+        self.assertEqual(set(data),{name+"-"+mode for name in pages for mode in ("phone","desktop")})
+        for mode,row in data.items():
+            self.assertNotIn("error",row,(mode,row))
+            self.assertLessEqual(row["scroll"],row["inner"],mode)
+            self.assertGreaterEqual(row["photoHeight"],128,mode)
+            self.assertLessEqual(row["photoHeight"],160 if mode.endswith("-phone") else 220,(mode,row))
+            self.assertLessEqual(row["imageHeight"],row["photoHeight"],(mode,row))
+            self.assertLessEqual(row["imageWidth"],row["photoWidth"],(mode,row))
+            for key in ("fit","loaded","order"):
                 self.assertTrue(row[key],(mode,key,row))
 
 if __name__=="__main__": unittest.main()
