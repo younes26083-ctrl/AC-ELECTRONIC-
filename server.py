@@ -1096,11 +1096,12 @@ def affiliate_choice_html(o):
     if not affiliate_purchase_allowed(o): return ""
     consent=escape(consent_link(o["url"],1),quote=True)
     declined=escape(consent_link(o["url"],0),quote=True)
-    return ('<section aria-label="Zum Händler" class="affiliate-choice"><p><strong>Werbung · Affiliate-Link</strong><br>'
-            'Kauf, Zahlung, Lieferung und Rückgabe erfolgen beim Händler. AC GlobalShop kann bei einem vermittelten und qualifizierten Kauf eine Provision erhalten.</p>'
-            '<p>Mit deiner Zustimmung darf Awin die Weiterleitung und einen späteren Kauf mittels Tracking zuordnen. Ohne Zustimmung wird kein Awin-Tracking-Cookie gesetzt. Du kannst den Händler auch ohne Tracking besuchen. <a href="/datenschutz">Datenschutz und Informationen zu Awin</a> · <a href="https://www.awin.com/de/datenschutzerklarung" rel="noopener noreferrer" target="_blank">Awin-Datenschutz</a>.</p>'
-            '<p><a class="buy" href="'+consent+'" rel="sponsored nofollow noopener noreferrer" target="_blank">Ich stimme Awin-Tracking zu – zum Händler</a></p>'
-            '<p><a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank">Ohne Awin-Tracking – zum Händler</a></p></section>')
+    return ('<section aria-label="Partnerangebot" class="affiliate-choice"><p><strong>Werbung · Partnerangebot</strong><br>'
+            'Du bestellst direkt bei '+escape(o["shop"])+'. Dort erfolgen auch Zahlung, Versand und Rückgabe. Bei einem Kauf über unseren Partnerlink können wir eine Provision erhalten.</p>'
+            '<p><strong>Deine Datenschutzwahl</strong><br>Awin kann mit deiner Zustimmung den Klick und einen späteren Kauf mithilfe von Tracking-Cookies zuordnen. Ohne Zustimmung setzt Awin kein Tracking-Cookie. '
+            '<a href="/datenschutz">Datenschutz</a> · <a href="https://www.awin.com/de/datenschutzerklarung" rel="noopener noreferrer" target="_blank">Awin-Datenschutz</a>.</p>'
+            '<div class="affiliate-actions"><a class="buy" href="'+consent+'" rel="sponsored nofollow noopener noreferrer" target="_blank">Tracking erlauben und zum Angebot</a>'
+            '<a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank">Ohne Tracking zum Angebot</a></div></section>')
 APP_HEAD = """<meta name="theme-color" content="#183c30"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-192.png">"""
 APP_PANEL = r"""<section id="ac-app" class="notice">
 <style>
@@ -1865,7 +1866,7 @@ def public_product_page(o, catalogue=None, comparable=None):
     region=escape(str(o.get("market","DE")))
     canonical=PUBLIC_URL.rstrip("/")+product_path(o)
     images=preview_image_list(o)
-    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(product_summary(o),quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><nav aria-label="Brotkrumennavigation"><a href="/">AC GlobalShop</a> › <a href="/produkte">Produktkatalog</a> › '+title+'</nav><article class="product-detail"><div class="gallery">']
+    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(product_summary(o),quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}.offer-note{color:#38594c}.affiliate-choice{border-top:1px solid #dce6de;padding-top:8px}.affiliate-actions{display:grid;gap:10px;max-width:100%;margin:12px 0}.affiliate-actions .buy{display:block;text-align:center;font-weight:650;box-sizing:border-box;overflow-wrap:anywhere}.affiliate-actions .buy:focus-visible{outline:3px solid #16382d;outline-offset:3px}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><nav aria-label="Brotkrumennavigation"><a href="/">AC GlobalShop</a> › <a href="/produkte">Produktkatalog</a> › '+title+'</nav><article class="product-detail"><div class="gallery">']
     if images:
         parts.append('<button id="zoom" type="button" style="width:100%;border:0;background:white;cursor:zoom-in" aria-label="Produktbild vergrößern"><img id="main-image" src="'+escape(images[0],quote=True)+'" alt="'+title+'" referrerpolicy="no-referrer"></button><div class="thumbs">')
         for image in images:
@@ -1874,11 +1875,13 @@ def public_product_page(o, catalogue=None, comparable=None):
     else: parts.append('<p>Produktbild nicht verfügbar</p>')
     parts.append('</div><div><p>'+escape(CATEGORY_NAMES.get(o["category"],o["category"]))+'</p><h1>'+title+'</h1>')
     if o.get("brand"): parts.append('<p>Marke: '+escape(o["brand"])+'</p>')
-    parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+escape(price_label(o))+'</p><p>Originalwährung des Händlers · Versand und Verfügbarkeit beim Händler prüfen. Datenstand: '+escape(o["checked_at"])+'</p>')
+    stamp=catalog_timestamp(o.get("checked_at"))
+    price_date=stamp.astimezone(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y, %H:%M Uhr (deutsche Zeit)") if stamp else "nicht bekannt"
+    parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+escape(price_label(o))+'</p><p class="offer-note">Preis laut Händler. Versandkosten und Verfügbarkeit bitte beim Händler prüfen.<br><small>Stand: '+escape(price_date)+'</small></p>')
     if o.get("gtin"): parts.append('<p>GTIN: '+escape(o["gtin"])+'</p>')
     if affiliate_purchase_allowed(o): parts.append(affiliate_choice_html(o))
     elif commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
-    else: parts.append('<p>Unverbindlicher Händlerpreis laut zugelassenem Datenfeed. AC GlobalShop verkauft dieses Produkt nicht; Kaufvermittlung ist nicht freigeschaltet.</p>')
+    else: parts.append('<p>Dieses Angebot dient aktuell zur Information. Ein Partnerlink zum Kauf ist noch nicht verfügbar.</p>')
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
     related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
