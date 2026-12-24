@@ -1334,6 +1334,8 @@ def add_guides(page):
 
 
 def international_catalog_link():
+    if affiliate_pilot_enabled():
+        return '<p><a href="/international">Weitere internationale Angebote und Produktvorschauen ansehen</a></p>'
     count=len(international_offers())
     if not count: return '<p><a href="/international">Internationale Angebote in Originalwährung ansehen</a></p>'
     return '<a href="/international" class="hero-cta" style="display:inline-block;margin:16px 0">Internationale Angebote · '+str(count)+' Produkte in Originalwährung →</a>'
@@ -1631,11 +1633,20 @@ def public_landing():
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Internationale Auswahl</strong><span>Mehrere Händler und Märkte</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Zielmarkt beachten</span></div></div>'
     if affiliate_pilot_enabled(): page+='<aside class="editorial-note">Ausgewählte Partnerangebote: Kauf beim Händler. Andere Produkte bleiben Vorschau.</aside>'
     elif not live: page+='<aside class="editorial-note">Produktvorschau · Kaufvermittlung nach kommerzieller Freischaltung. In Vorbereitung sind ausschließlich die Kauf- und Provisionsfunktionen.</aside>'
-    page+=category_section+international_catalog_link()+public_catalog()
+    page+=category_section+public_catalog()+international_catalog_link() if affiliate_pilot_enabled() else category_section+international_catalog_link()+public_catalog()
     page+='<section class="utility-zone"><h2>Hilfreich vor dem Kauf</h2><p>Vergleiche den Gesamtpreis einschließlich Versand und nutze unsere Einkaufshilfen.</p>'+APP_PANEL+'</section>'
     # Keep legacy project films accessible in a secondary section; no distracting old ads in the hero.
     page+='<section class="films" aria-labelledby="film-title"><h2 id="film-title">Über AC GlobalShop</h2><details><summary>Projektfilme (DE / EN)</summary><div class="film-grid"><article class="film-card"><h3>Deutsch</h3><a class="film-link" href="https://static.metricool.com/planner/202612/8755326-file-11395565247585051582.mp4" target="_blank" rel="noopener noreferrer">Film ansehen</a></article><article class="film-card"><h3>English</h3><a class="film-link" href="https://static.metricool.com/planner/202612/8755326-file-4693082320010571927.mp4" target="_blank" rel="noopener noreferrer">Watch film</a></article></div></details></section>'
     page+='<section class="notice"><p>Preise und Verfügbarkeit können sich ändern. Maßgeblich sind die Angaben des jeweiligen Händlers. Die Bilder der Produkte stammen aus den Händlerdaten.</p></section></main><footer><strong>© AC GlobalShop</strong><a href="#produkte">Produkte</a><a href="#ratgeber">Kaufberatung</a><a href="/login" rel="nofollow">Owner login</a></footer></div>'+EDITORIAL_SCRIPT+'</body></html>'
+    if affiliate_pilot_enabled():
+        page=page.replace('id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search"', 'id="mast-global-search" class="mast-search" method="get" action="/produkte"><input type="hidden" name="buy" value="1"><input id="mast-query" name="q" type="search"',1)
+        page=page.replace('<div class="mast-actions"><a href="#produkte">Produkte</a>', '<div class="mast-actions"><a href="/produkte?buy=1">Kaufbare Angebote</a>',1)
+        page=page.replace('Entdecken.<br>Vergleichen.<br>Auswählen.','Finden.<br>Vergleichen.<br>Kaufen.',1)
+        page=page.replace('Eine Welt voller Produkte – entdecke aktuelle Preise und Angebote internationaler Händler an einem Ort.','Entdecke aktuell kaufbare Angebote. Vergleiche Preise und Lieferinformationen und kaufe direkt beim jeweiligen Händler.',1)
+        page=page.replace('<a class="hero-cta" href="#produkte">Jetzt Produkte entdecken','<a class="hero-cta" href="/produkte?buy=1">Kaufbare Angebote ansehen',1)
+        page=page.replace('<h2 id="products-title">Entdecke aktuelle Produkte</h2>','<h2 id="products-title">Aktuell kaufbare Partnerangebote</h2>',1)
+        page=page.replace(' EUR-Produkte und internationale Angebote durchsuchen →',' kaufbaren Partnerangebote durchsuchen →',1)
+        page=page.replace('Ausgewählte Partnerangebote: Kauf beim Händler. Andere Produkte bleiben Vorschau.','Kauf und Zahlung direkt beim jeweiligen Händler. Weitere Produkte findest du im getrennten Vorschaukatalog.',1)
     verification=os.getenv("GOOGLE_SITE_VERIFICATION","")
     if re.fullmatch(r"[a-zA-Z0-9_-]{10,160}",verification): page=page.replace("</head>",'<meta name="google-site-verification" content="'+verification+'"></head>',1)
     return add_guides(page).replace("__SITE__",PUBLIC_URL).encode()
