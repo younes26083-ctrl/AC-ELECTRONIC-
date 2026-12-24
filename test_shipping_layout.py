@@ -189,7 +189,7 @@ function check(f){
             hero:hero.getBoundingClientRect().width>0, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
             resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
             filtered, favorites, compare, descending};
-          }catch(error){results[f.id]={error:String(error),stack:String(error.stack)}}document.getElementById('out').textContent=JSON.stringify(results);
+          }catch(error){results[f.id]={error:String(error),stack:String(error.stack),card:f.contentDocument.querySelector(".local-product")?.outerHTML.slice(0,3000),saved:!!f.contentDocument.querySelector("#saved-products")}}document.getElementById('out').textContent=JSON.stringify(results);
         }</script>"""
         wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
         for lang in europe.LANGS:
