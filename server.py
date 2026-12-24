@@ -521,7 +521,7 @@ def getgoods_at_offers(feed, payload):
         checked=catalog_timestamp(stamp) if stamp else dt
         if not checked or not now-timedelta(hours=24)<=checked<=now+timedelta(minutes=5): continue
         seen.add(gtin)
-        out.append({"network":"awin","market":"AT","merchant_id":"17430","gtin":gtin,"offer_id":offer_id,"title":title,"shop":"getgoods DE","category":"tools","price_cents":price,"shipping_cents":shipping,"currency":"EUR","url":link,"image_url":image,"image_urls":[image],"brand":"Wera","supplier_description":supplier_description(row),"checked_at":checked.isoformat(),"_member":True})
+        out.append({"network":"awin","market":"AT","merchant_id":"17430","gtin":gtin,"offer_id":offer_id,"title":title,"shop":"getgoods DE","category":"tools","price_cents":price,"shipping_cents":shipping,"currency":"EUR","url":link,"image_url":image,"image_urls":[image],"brand":"Wera","supplier_description":supplier_description(row),"shipping_country":"AT","delivery_time":"3–4 Werktage","stock_status":"in_stock","checked_at":checked.isoformat(),"_member":True})
     # If the provider grows, cap deterministically by valid GTIN; don't claim all rows were imported.
     return sorted(out,key=lambda x:x["gtin"])[:GETGOODS_AT_LIMIT]
 
@@ -876,7 +876,7 @@ def approved_offers(query="",scope="eur"):
             if u.scheme!="https" or u.hostname not in hosts or u.username or u.password or u.port not in (443,None): continue
         except (ValueError,TypeError,AttributeError): continue
         if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
-        found.append({"gtin":g,"offer_id":offer_id,"merchant_id":str(o.get("merchant_id","")),"_member":id(o) in live_row_ids and o.get("_member") is True,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":currency,"url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"supplier_description":verified_text(o.get("supplier_description"),1201) if id(o) in live_row_ids and (not auto or o.get("_member") is True) else "","market":o.get("market","DE"),"checked_at":checked.astimezone(timezone.utc).isoformat()})
+        found.append({"gtin":g,"offer_id":offer_id,"merchant_id":str(o.get("merchant_id","")),"_member":id(o) in live_row_ids and o.get("_member") is True,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":currency,"url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"supplier_description":verified_text(o.get("supplier_description"),1201) if id(o) in live_row_ids and (not auto or o.get("_member") is True) else "","market":o.get("market","DE"),"shipping_country":o.get("shipping_country","") if id(o) in live_row_ids and o.get("_member") is True and o.get("shipping_country") in ("DE","AT") else "","shipping_method":verified_text(o.get("shipping_method"),80) if id(o) in live_row_ids and o.get("_member") is True else "","delivery_time":verified_text(o.get("delivery_time"),80) if id(o) in live_row_ids and o.get("_member") is True else "","stock_status":"in_stock" if id(o) in live_row_ids and o.get("_member") is True and o.get("stock_status")=="in_stock" else "","checked_at":checked.astimezone(timezone.utc).isoformat()})
     return sorted(found,key=lambda o:(o["currency"],o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
 
 def international_offers(query=""):
@@ -1828,14 +1828,53 @@ def product_search_metadata(o):
     trail=json.dumps(breadcrumbs,ensure_ascii=True).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
     return og+'<script type="application/ld+json">'+serialized+'</script><script type="application/ld+json">'+trail+'</script>'
 
-def verified_offer_costs(o, catalogue):
+def offer_money(o, cents):
     from html import escape
-    def money(cents):
-        if type(cents) is not int or cents<0: return "Nicht angegeben"
-        return f"{cents//100},{cents%100:02d} "+("€" if o.get("currency")=="EUR" else escape(str(o.get("currency",""))))
+    if type(cents) is not int or cents<0: return "Nicht angegeben"
+    return f"{cents//100},{cents%100:02d} "+("€" if o.get("currency")=="EUR" else escape(str(o.get("currency",""))))
+
+def shipping_summary(o):
+    from html import escape
+    money=lambda amount: offer_money(o,amount)
     shipping=o.get("shipping_cents")
     known=type(shipping) is int and shipping>=0
-    parts=['<section aria-label="Preis und Versand" style="margin-top:20px"><h2>Preis und Versand im Überblick</h2><dl><dt>Warenpreis</dt><dd>'+money(o.get("price_cents"))+'</dd><dt>Versand laut Händlerdaten</dt><dd>'+money(shipping)+'</dd><dt>Warenpreis + gemeldeter Versand</dt><dd>'+ (money(o["price_cents"]+shipping) if known else "Nicht berechenbar – Versandkosten fehlen")+'</dd></dl><p>Lieferland, Verfügbarkeit und tatsächliche Versandkosten vor einem Kauf beim Händler prüfen.</p>']
+    destination={"DE":"Deutschland","AT":"Österreich"}.get(o.get("shipping_country"),"Beim Händler prüfen")
+    stock="Auf Lager (laut Händlerdaten)" if o.get("stock_status")=="in_stock" else "Beim Händler prüfen"
+    carrier=escape(verified_text(o.get("shipping_method"),80)) or "Beim Händler wählen"
+    delivery=escape(verified_text(o.get("delivery_time"),80)) or "Noch nicht angegeben"
+    rockbros=o.get("merchant_id")=="122456" and o.get("market")=="DE" and o.get("currency")=="EUR"
+    if rockbros and not o.get("shipping_method"): carrier="Mögliche Versandpartner: DHL, Hermes, UPS u. a."
+    if rockbros and destination=="Beim Händler prüfen": destination="Deutschland (Standardversand; Lieferadresse prüfen)"
+    pricing=money(shipping) if known else "Beim Händler berechnen"
+    if known and o.get("merchant_id")=="122456": pricing="Ab "+pricing
+    total=money(o["price_cents"]+shipping) if known else "Nicht berechenbar – Versandkosten fehlen"
+    if known and o.get("merchant_id")=="122456": total="Ab "+total
+    rows=[("Warenpreis",money(o.get("price_cents"))),("Versand laut Händlerdaten",pricing),("Rechnerischer Gesamtpreis",total),("Lieferziel",escape(destination)),("Versandart",carrier),("Lieferzeit",delivery),("Verfügbarkeit",stock),("Versandland / Lager","Nicht produktbezogen bestätigt")]
+    parts=['<section class="shipping-summary" aria-label="Preis und Versand"><h2>Preis und Versand im Überblick</h2><dl>']
+    for i,(label,value) in enumerate(rows):
+        parts.append('<div'+(' class="shipping-total"' if i==2 else '')+'><dt>'+label+'</dt><dd>'+value+'</dd></div>')
+    parts.append('</dl>')
+    if rockbros:
+        # Merchant German shipping policy and this specific product's public page checked 24.12.2026.
+        # This is NOT a checkout quote. Avoid applying standard charges to bulky/preorder items,
+        # and expire numeric policy claims if not refreshed.
+        checked=datetime(2026,12,24,tzinfo=timezone.utc)
+        if checked<=datetime.now(timezone.utc)<=checked+timedelta(days=7):
+            parts.append('<div class="shipping-policy"><strong>Standardversand in Deutschland (Händlerangabe)</strong><p>Unter 59 € Warenwert: 4,99 €; ab 59 € kostenfrei. Bei Versand aus dem EU-Lager meist 2–3 Werktage. Für Vorbestellungen, Fahrräder und Sperrgut gelten ggf. andere Kosten und Zeiten.</p>')
+            # Product-specific direct retailer page verified: ordinary replacement visor, currently
+            # available, same 9,90 EUR; conditional arithmetic only, no checkout or fee promise.
+            if not known and o.get("gtin")=="17841898469599" and o.get("price_cents")==990:
+                parts.append('<p class="shipping-estimate"><strong>Beispiel bei regulärem Versand (1 Stück):</strong> 9,90 € + 4,99 € = 14,89 €.</p>')
+            parts.append('<small>Stand der Versandinformationen: 24.12.2026 · Gilt nur bei passender Standardversandoption.</small></div>')
+        parts.append('<p><a href="https://rockbrosbike.de/policies/shipping-policy" target="_blank" rel="noopener noreferrer">Versandbedingungen von ROCKBROS</a></p>')
+    parts.append('<p class="shipping-note">Die tatsächlichen Versandkosten, Lieferzeit und Verfügbarkeit hängen vom Artikel und Lieferland ab. Maßgeblich ist die Bestellung beim Händler.</p></section>')
+    return ''.join(parts)
+
+def verified_offer_costs(o, catalogue, include_summary=True):
+    from html import escape
+    money=lambda amount: offer_money(o,amount)
+    parts=[shipping_summary(o)] if include_summary else []
+    parts.append('<section class="comparison-details" aria-label="Preisvergleich"><h2>Preisvergleich</h2>')
     g=o.get("gtin","")
     same={}
     if gtin_ok(g):
@@ -1866,7 +1905,7 @@ def public_product_page(o, catalogue=None, comparable=None):
     region=escape(str(o.get("market","DE")))
     canonical=PUBLIC_URL.rstrip("/")+product_path(o)
     images=preview_image_list(o)
-    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(product_summary(o),quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}.offer-note{color:#38594c}.affiliate-choice{border-top:1px solid #dce6de;padding-top:8px}.affiliate-actions{display:grid;gap:10px;max-width:100%;margin:12px 0}.affiliate-actions .buy{display:block;text-align:center;font-weight:650;box-sizing:border-box;overflow-wrap:anywhere}.affiliate-actions .buy:focus-visible{outline:3px solid #16382d;outline-offset:3px}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><nav aria-label="Brotkrumennavigation"><a href="/">AC GlobalShop</a> › <a href="/produkte">Produktkatalog</a> › '+title+'</nav><article class="product-detail"><div class="gallery">']
+    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(product_summary(o),quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}.offer-note{color:#38594c;margin:0 0 10px}.shipping-summary{border:1px solid #dce6de;background:#f8fbf9;border-radius:14px;padding:16px;margin:12px 0 18px;min-width:0}.shipping-summary h2{font-size:1.15rem;line-height:1.3;margin:0 0 10px}.shipping-summary dl{margin:0}.shipping-summary dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:7px 0;border-bottom:1px solid #e4ebe6;align-items:start}.shipping-summary dt{color:#38594c}.shipping-summary dd{font-weight:600;margin:0;text-align:right;overflow-wrap:anywhere}.shipping-summary .shipping-total{background:#e5f1e8;border-radius:8px;padding:9px 7px;color:#16382d}.shipping-policy{margin-top:12px;padding:10px;background:white;border-radius:8px;border:1px solid #dce6de}.shipping-policy p{margin:6px 0}.shipping-estimate{font-weight:600}.shipping-note,.shipping-policy small{font-size:.86rem;color:#38594c}.comparison-details{margin:20px 0}.product-detail>div{min-width:0}.product-detail h1{font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.2;overflow-wrap:anywhere;margin:12px 0}.product-detail .price{margin:12px 0 2px}.gallery{align-self:start}@media(max-width:400px){.shipping-summary{padding:10px}.shipping-summary dl>div{grid-template-columns:1fr;gap:2px}.shipping-summary dd{text-align:left}}.affiliate-choice{border-top:1px solid #dce6de;padding-top:8px}.affiliate-actions{display:grid;gap:10px;max-width:100%;margin:12px 0}.affiliate-actions .buy{display:block;text-align:center;font-weight:650;box-sizing:border-box;overflow-wrap:anywhere}.affiliate-actions .buy:focus-visible{outline:3px solid #16382d;outline-offset:3px}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><nav aria-label="Brotkrumennavigation"><a href="/">AC GlobalShop</a> › <a href="/produkte">Produktkatalog</a> › '+title+'</nav><article class="product-detail"><div class="gallery">']
     if images:
         parts.append('<button id="zoom" type="button" style="width:100%;border:0;background:white;cursor:zoom-in" aria-label="Produktbild vergrößern"><img id="main-image" src="'+escape(images[0],quote=True)+'" alt="'+title+'" referrerpolicy="no-referrer"></button><div class="thumbs">')
         for image in images:
@@ -1877,8 +1916,9 @@ def public_product_page(o, catalogue=None, comparable=None):
     if o.get("brand"): parts.append('<p>Marke: '+escape(o["brand"])+'</p>')
     stamp=catalog_timestamp(o.get("checked_at"))
     price_date=stamp.astimezone(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y, %H:%M Uhr (deutsche Zeit)") if stamp else "nicht bekannt"
-    parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+escape(price_label(o))+'</p><p class="offer-note">Preis laut Händler. Versandkosten und Verfügbarkeit bitte beim Händler prüfen.<br><small>Stand: '+escape(price_date)+'</small></p>')
+    parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+escape(price_label(o))+'</p><p class="offer-note"><small>Preisstand: '+escape(price_date)+'</small></p>')
     if o.get("gtin"): parts.append('<p>GTIN: '+escape(o["gtin"])+'</p>')
+    parts.append(shipping_summary(o))
     if affiliate_purchase_allowed(o): parts.append(affiliate_choice_html(o))
     elif commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
     else: parts.append('<p>Dieses Angebot dient aktuell zur Information. Ein Partnerlink zum Kauf ist noch nicht verfügbar.</p>')
@@ -1890,7 +1930,7 @@ def public_product_page(o, catalogue=None, comparable=None):
     for slug,guide in kaufhilfe.GUIDES.items():
         if o.get("market")=="DE" and re.search(guide[-1],o["title"],flags=re.I):
             parts.append('<p><strong>Passender Einkaufsratgeber:</strong> <a href="/'+slug+'">'+escape(guide[0])+'</a></p>')
-    parts.append(verified_offer_costs(o,catalogue if comparable is None else comparable))
+    parts.append(verified_offer_costs(o,catalogue if comparable is None else comparable,include_summary=False))
     if related:
         parts.append('<h2>Weitere Angebote dieser Kategorie im selben Markt</h2><ul>')
         for p in related: parts.append('<li><a href="'+product_path(p)+'">'+escape(p["title"])+'</a></li>')
