@@ -392,7 +392,7 @@ const number=x=>x.toLocaleString(locale,{maximumFractionDigits:3});
 const money=(c,unit)=> (c/100).toLocaleString(locale,{style:'currency',currency:unit,currencyDisplay:'code',minimumFractionDigits:2,maximumFractionDigits:2});
 const names=typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([locale],{type:'region'}):null;
 for(const o of el('dest').options)if(o.value!=='EU')o.text=names?.of(o.value)||o.value;
-for(const x of document.querySelectorAll('[data-market]'))x.textContent=names?.of(x.dataset.market)||x.dataset.market;
+for(const x of document.querySelectorAll('#prices [data-market]'))x.textContent=names?.of(x.dataset.market)||x.dataset.market;
 function compare(){
  const fields=['a','as','b','bs'].map(el);
  if(fields.some(i=>!i.checkValidity()||i.value==='')){el('sum').textContent=t.invalid;return}
