@@ -111,6 +111,24 @@ class TestGuides(unittest.TestCase):
                         self.assertNotIn('secret',page)
                         self.assertNotIn('secret',str(output.call_args_list))
                         self.assertNotIn('href="https://simbye',page)
+                        localized=europe.SHOPPING_I18N[lang]
+                        self.assertIn('<h1>'+localized["headline"]+'</h1>',page)
+                        self.assertIn(localized["preview_cta"],page)
+                        self.assertIn(localized["preview_notice"],page)
+                        self.assertIn(localized["merchant_notice"],page)
+                        self.assertIn('href="/produkte?buy=0"',page)
+                        self.assertNotIn('href="/produkte?buy=1"',page)
+                        self.assertIn('method="get" action="/produkte"',page)
+                        self.assertIn('name="buy" value="0"',page)
+                        self.assertIn('name="q" maxlength="160"',page)
+                        self.assertLess(page.index('<h1>'),page.index('id="tools"'))
+                        self.assertLess(page.index('id="tools"'),page.index('id="cost"'))
+                        for other in europe.LANGS:
+                            self.assertIn('hreflang="'+other+'" href="'+server.PUBLIC_URL+other+'"',page)
+                        if lang=="ar":
+                            self.assertIn('<html lang="ar" dir="rtl">',page)
+                        if lang in ("ar","hi"):
+                            self.assertNotIn('/ratgeber/eu-'+lang+'.jpg',page)
                         output.assert_any_call('europe_event '+lang+' view tiktok',flush=True)
                         get('/'+lang+'?utm_source=tiktok')
                         output.assert_any_call('europe_event '+lang+' view other',flush=True)
@@ -134,6 +152,52 @@ class TestGuides(unittest.TestCase):
                 self.assertIn(b'/#produkte',get('/product/'+'f'*24,404))
                 self.assertNotIn(b'?via=',get('/reise'))
                 self.assertFalse(server.commercial_ready())
+            finally:
+                c.close()
+                httpd.shutdown()
+
+    def test_localized_storefront_uses_real_affiliate_gate(self):
+        self.assertEqual(set(europe.LANGS),{"de","en","fr","es","it","nl","pl","pt","ar","hi"})
+        self.assertEqual(set(europe.I18N),set(europe.LANGS))
+        self.assertEqual(set(europe.SHOPPING_I18N),set(europe.LANGS))
+        config=env(AC_STUDY_MODE="yes",AC_PREVIEW_LEGAL_APPROVED="yes",
+                   AC_PREVIEW_IMPRINT_TEXT="Fixture",AC_PREVIEW_PRIVACY_TEXT="Fixture",
+                   AC_AFFILIATE_PILOT_APPROVED="yes",AC_AFFILIATE_PAYOUT_PENDING_ACCEPTED="yes",
+                   AC_AFFILIATE_PRIVACY_APPROVED="yes",AC_AFFILIATE_PRIVACY_TEXT="Fixture")
+        with patch.dict(os.environ,config,clear=True), server.ThreadingHTTPServer(("127.0.0.1",0),server.Handler) as httpd:
+            self.assertTrue(server.affiliate_pilot_enabled())
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            c=http.client.HTTPConnection(*httpd.server_address,timeout=4)
+            try:
+                for lang in europe.LANGS:
+                    c.request("GET","/"+lang)
+                    response=c.getresponse();page=response.read().decode()
+                    self.assertEqual(response.status,200,lang)
+                    text=europe.SHOPPING_I18N[lang]
+                    self.assertIn(text["headline"],page)
+                    self.assertIn(text["active_cta"],page)
+                    self.assertIn(text["active_notice"],page)
+                    self.assertIn(text["merchant_notice"],page)
+                    self.assertNotIn(text["preview_notice"],page)
+                    self.assertIn('href="/produkte?buy=1"',page)
+                    self.assertIn('method="get" action="/produkte"',page)
+                    self.assertIn('name="buy" value="1"',page)
+                    self.assertIn('name="q" maxlength="160"',page)
+                    self.assertNotIn('href="https://www.awin',page)
+                    self.assertNotIn('href="/checkout',page)
+                    self.assertIn('id="sum"',page)
+                    self.assertIn('id="plans"',page)
+                    self.assertLess(page.index('class="shophero"'),page.index('id="tools"'))
+                    for other in europe.LANGS:
+                        self.assertIn('hreflang="'+other+'" href="'+server.PUBLIC_URL+other+'"',page)
+                    self.assertIn('hreflang="x-default" href="'+server.PUBLIC_URL+'en"',page)
+                    if lang=="ar": self.assertIn('dir="rtl"',page)
+                    if lang in ("ar","hi"): self.assertNotIn('property="og:image"',page)
+                c.request("GET","/sitemap-urls.xml")
+                response=c.getresponse();xml=response.read().decode()
+                self.assertEqual(response.status,200)
+                for lang in europe.LANGS:
+                    self.assertIn(server.PUBLIC_URL+lang+"</loc>",xml)
             finally:
                 c.close()
                 httpd.shutdown()

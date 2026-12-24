@@ -2318,7 +2318,7 @@ class Handler(BaseHTTPRequestHandler):
             if path[1:] in europe.LANGS:
                 lang=path[1:]
                 if self.command=="GET": europe.record(lang,urlsplit(self.path).query)
-                return self.send_body(200,europe.render(lang,PUBLIC_URL),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
+                return self.send_body(200,europe.render(lang,PUBLIC_URL,buyable=affiliate_pilot_enabled()),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
             if path[1:] in auswahl.GROUPS:
                 slug=path[1:]
                 tagged=kaufhilfe.tagged(urlsplit(self.path).query,slug)

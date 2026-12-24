@@ -1,12 +1,12 @@
-"""Public educational calculators. Dated observations only, no seller or affiliate links."""
+"""Localized shopping entry points and secondary editorial calculators."""
 from html import escape
 import json
 from string import Template
 from urllib.parse import parse_qs
 
 LANGS = dict(de="Deutsch", en="English", fr="Français", es="Español", it="Italiano",
-             nl="Nederlands", pl="Polski", pt="Português")
-POSTERS = tuple("eu-"+k for k in LANGS if k not in ("de", "pt"))
+             nl="Nederlands", pl="Polski", pt="Português", ar="العربية", hi="हिन्दी")
+POSTERS = tuple("eu-"+k for k in LANGS if k not in ("de", "pt", "ar", "hi"))
 # 19.12.2026. GB, days, cents. Single-destination rows are from Simbye, in EUR.
 PLANS = {
     "DE": [[1,7,195],[3,30,495],[5,30,695],[10,30,1095],[20,30,1995],[50,180,3995]],  # https://simbye.com/products/esim-germany
@@ -44,15 +44,152 @@ LABELS = {
 "it": """Confronta i prezzi e stima i giga in viaggio|Quanto pagherai con la spedizione? Quanti dati ti serviranno in viaggio?|Prezzo con spedizione|Giga per il viaggio|Esempi di calcolo · Nessuna vendita sul sito|Prezzo del prodotto|Spedizione|Valuta|Risparmio|Totale identico|Usa la stessa valuta e includi imposte e dazi nel prezzo del prodotto. Nessuna conversione.|eSIM da viaggio|Giorni di viaggio|MB al giorno|Destinazione|Europa · più paesi|Dati stimati|Durata e dati sufficienti|Nessun esempio copre entrambe le esigenze|Controlla prima il roaming incluso nella tua tariffa, la compatibilità con eSIM e i paesi coperti. I servizi variano in base al piano.|Prezzo con spedizione nazionale|Serve un codice sconto|Esempi del 19/12/2026. Prezzi, versioni e disponibilità possono cambiare. Verifica la spedizione internazionale.|Vedi il catalogo in tedesco|Verifica i valori inseriti|Attiva JavaScript per i calcolatori.|Giorni""",
 "nl": """Vergelijk prijzen en schat je dataverbruik|Wat betaal je inclusief bezorging? Hoeveel data heb je op reis nodig?|Prijs inclusief verzending|Data voor je reis|Rekenvoorbeelden · Geen verkoop op de site|Artikelprijs|Verzending|Valuta|Besparing|Zelfde totaalprijs|Gebruik één valuta en tel eventuele belastingen en invoerrechten op bij de artikelprijs. Geen omrekening.|eSIM voor op reis|Reisdagen|MB per dag|Bestemming|Europa · meerdere landen|Geschat verbruik|Voldoende data en geldigheidsduur|Geen voorbeeld voldoet aan beide eisen|Controleer eerst de roaming in je bundel, of je toestel eSIM ondersteunt en in welke landen het abonnement werkt. De diensten verschillen per bundel.|Prijs inclusief binnenlandse verzending|Kortingscode vereist|Prijsvoorbeelden van 19-12-2026. Prijzen, uitvoeringen en voorraad kunnen veranderen. Controleer of de verkoper over de grens levert.|Bekijk de Duitse catalogus|Controleer je invoer|Schakel JavaScript in voor de rekenhulpen.|Dagen""",
 "pl": """Porównaj ceny i oszacuj zużycie danych|Ile zapłacisz z dostawą? Ile danych potrzebujesz w podróży?|Cena z dostawą|Dane w podróży|Przykładowe obliczenia · Strona nie prowadzi sprzedaży|Cena produktu|Dostawa|Waluta|Oszczędność|Taka sama cena łączna|Użyj jednej waluty. Uwzględnij podatki i cło w cenie produktu. Kalkulator nie przelicza walut.|eSIM na wyjazd|Liczba dni|MB dziennie|Cel podróży|Europa · kilka krajów|Szacowane zużycie|Wystarczająca ilość danych i okres ważności|Żaden przykład nie spełnia obu warunków|Najpierw sprawdź roaming w swoim abonamencie, obsługę eSIM w telefonie i listę krajów. Zakres usług zależy od pakietu.|Cena z dostawą krajową|Wymagany kod rabatowy|Przykładowe ceny z 19.12.2026. Ceny, warianty i dostępność mogą się zmienić. Sprawdź możliwość dostawy za granicę.|Zobacz niemiecki katalog|Sprawdź wpisane wartości|Włącz JavaScript, aby użyć kalkulatorów.|Dni""",
-"pt": """Compare preços e calcule os dados para a viagem|Quanto vai pagar com os portes? De quantos dados móveis vai precisar na viagem?|Preço com portes|Dados para a viagem|Exemplos de cálculo · Sem vendas neste site|Preço do artigo|Portes|Moeda|Poupança|Mesmo total|Use a mesma moeda e inclua impostos e direitos aduaneiros no preço do artigo. Sem conversão de moeda.|eSIM de viagem|Dias de viagem|MB por dia|Destino|Europa · vários países|Consumo estimado|Duração e dados suficientes|Nenhum exemplo cobre ambas as necessidades|Verifique primeiro o roaming do seu tarifário, a compatibilidade com eSIM e os países abrangidos. Os serviços variam consoante o plano.|Preço com portes nacionais|Requer código de desconto|Exemplos de 19/12/2026. Os preços, as versões e a disponibilidade podem mudar. Confirme os envios internacionais.|Ver catálogo em alemão|Verifique os valores|Ative o JavaScript para usar as calculadoras.|Dias"""
+"pt": """Compare preços e calcule os dados para a viagem|Quanto vai pagar com os portes? De quantos dados móveis vai precisar na viagem?|Preço com portes|Dados para a viagem|Exemplos de cálculo · Sem vendas neste site|Preço do artigo|Portes|Moeda|Poupança|Mesmo total|Use a mesma moeda e inclua impostos e direitos aduaneiros no preço do artigo. Sem conversão de moeda.|eSIM de viagem|Dias de viagem|MB por dia|Destino|Europa · vários países|Consumo estimado|Duração e dados suficientes|Nenhum exemplo cobre ambas as necessidades|Verifique primeiro o roaming do seu tarifário, a compatibilidade com eSIM e os países abrangidos. Os serviços variam consoante o plano.|Preço com portes nacionais|Requer código de desconto|Exemplos de 19/12/2026. Os preços, as versões e a disponibilidade podem mudar. Confirme os envios internacionais.|Ver catálogo em alemão|Verifique os valores|Ative o JavaScript para usar as calculadoras.|Dias""",
+"ar": "قارن أسعار التسوق وبيانات السفر|كم ستدفع مع التوصيل؟ وكم تحتاج من بيانات الهاتف أثناء الرحلة؟|السعر مع التوصيل|حاسبة بيانات السفر|أمثلة حسابية · لا بيع على هذه الصفحة|سعر المنتج|التوصيل|العملة|التوفير|التكلفة الإجمالية متساوية|استخدم عملة واحدة وأضف الضرائب أو الرسوم الجمركية إلى سعر المنتج. لا يتم تحويل العملات.|شريحة eSIM للسفر|عدد أيام السفر|ميغابايت يومياً|وجهة السفر|أوروبا · عدة دول|البيانات المقدرة|يغطي مدة الرحلة وحاجتها من البيانات|لا يوجد مثال يغطي الحاجتين|تحقق أولاً من التجوال المتاح في باقتك وتوافق جهازك مع eSIM والدول المشمولة. تختلف الخدمات بحسب الباقة.|السعر شاملاً التوصيل داخل البلد|يتطلب رمز خصم|أمثلة أسعار مسجلة في 19/12/2026. قد تتغير الأسعار والإصدارات والتوفر. لم يتم تأكيد التوصيل عبر الحدود.|تصفح الكتالوج باللغة الألمانية|تحقق من القيم المدخلة|فعّل JavaScript لاستخدام الحاسبات.|أيام",
+"hi": "खरीदारी की कीमतों और यात्रा के डेटा की तुलना करें|डिलीवरी सहित कितना खर्च होगा? यात्रा के लिए कितना मोबाइल डेटा चाहिए?|डिलीवरी सहित कीमत|यात्रा डेटा कैलकुलेटर|गणना के उदाहरण · इस पेज पर बिक्री नहीं|उत्पाद की कीमत|डिलीवरी|मुद्रा|बचत|कुल कीमत समान है|एक ही मुद्रा का उपयोग करें। लागू कर और सीमा शुल्क उत्पाद की कीमत में जोड़ें। मुद्रा परिवर्तन नहीं होता।|यात्रा के लिए eSIM|यात्रा के दिन|प्रतिदिन MB|गंतव्य|यूरोप · कई देश|अनुमानित डेटा|यात्रा अवधि और डेटा की ज़रूरत के लिए पर्याप्त|कोई उदाहरण दोनों ज़रूरतें पूरी नहीं करता|पहले अपने मौजूदा रोमिंग पैक, डिवाइस की eSIM संगतता और शामिल देशों की जाँच करें। पैक के अनुसार सेवाएँ बदलती हैं।|देश के भीतर डिलीवरी सहित कीमत|कूपन कोड आवश्यक|19/12/2026 को दर्ज कीमतों के उदाहरण। कीमत, संस्करण और उपलब्धता बदल सकते हैं। सीमा पार डिलीवरी की पुष्टि नहीं है।|जर्मन कैटलॉग देखें|भरी गई जानकारी जाँचें|कैलकुलेटर के लिए JavaScript चालू करें।|दिन"
 }
 I18N = {k: dict(zip(KEYS, v.split("|"), strict=True)) for k, v in LABELS.items()}
+
+SHOPPING_KEYS = ("headline","intro","active_cta","preview_cta","search_label","placeholder","search_button","active_notice","preview_notice","merchant_notice","tools")
+SHOPPING_LABELS = {
+    "de": [
+        "Produkte finden. Preise vergleichen.",
+        "Entdecken Sie Produkte und vergleichen Sie Händlerangebote.",
+        "Aktuell kaufbare Partnerangebote ansehen",
+        "Katalogvorschau ansehen",
+        "Produkte oder Händler suchen",
+        "z. B. Kopfhörer, Werkzeug",
+        "Suchen",
+        "Bestellung und Bezahlung erfolgen beim jeweiligen Partnerhändler. Bei berechtigten Käufen können wir eine Provision erhalten.",
+        "Katalogvorschau: Bestellungen und Zahlungen sind nicht aktiviert.",
+        "Prüfen Sie Preis, Lieferkosten und Verfügbarkeit beim Händler. Katalog und Produktdetails können auf Deutsch angezeigt werden.",
+        "Rechner und historische Preisbeispiele"
+    ],
+    "en": [
+        "Find products. Compare prices.",
+        "Discover products and compare retailer offers.",
+        "View available partner offers",
+        "Browse catalogue preview",
+        "Search products or retailers",
+        "e.g. headphones, tools",
+        "Search",
+        "Ordering and payment take place on the partner retailer’s site. We may earn a commission on eligible purchases.",
+        "Catalogue preview: ordering and payments are not enabled.",
+        "Check final price, delivery costs and availability with the retailer. The catalogue and product details may be in German.",
+        "Calculators and historical price examples"
+    ],
+    "fr": [
+        "Trouvez vos produits. Comparez les prix.",
+        "Découvrez les produits et comparez les offres des marchands.",
+        "Voir les offres partenaires disponibles",
+        "Voir l’aperçu du catalogue",
+        "Rechercher un produit ou un marchand",
+        "p. ex. écouteurs, outils",
+        "Rechercher",
+        "La commande et le paiement se font sur le site du marchand partenaire. Nous pouvons toucher une commission sur les achats éligibles.",
+        "Aperçu du catalogue : les commandes et les paiements ne sont pas activés.",
+        "Vérifiez le prix final, les frais de livraison et la disponibilité auprès du marchand. Le catalogue et les fiches produits peuvent être en allemand.",
+        "Calculateurs et exemples de prix historiques"
+    ],
+    "es": [
+        "Encuentra productos. Compara precios.",
+        "Descubre productos y compara las ofertas de los comercios.",
+        "Ver ofertas de socios disponibles",
+        "Ver el catálogo de muestra",
+        "Busca productos o comercios",
+        "p. ej. auriculares, herramientas",
+        "Buscar",
+        "El pedido y el pago se realizan en la web del comercio asociado. Podemos recibir una comisión por las compras que cumplan los requisitos.",
+        "Catálogo de muestra: los pedidos y pagos no están habilitados.",
+        "Comprueba el precio final, el coste del envío y la disponibilidad con el comercio. El catálogo y las fichas pueden estar en alemán.",
+        "Calculadoras y ejemplos de precios históricos"
+    ],
+    "it": [
+        "Trova prodotti. Confronta i prezzi.",
+        "Scopri i prodotti e confronta le offerte dei negozi.",
+        "Vedi le offerte disponibili dei partner",
+        "Vedi l’anteprima del catalogo",
+        "Cerca prodotti o negozi",
+        "ad es. cuffie, utensili",
+        "Cerca",
+        "Ordine e pagamento avvengono sul sito del negozio partner. Potremmo ricevere una commissione sugli acquisti idonei.",
+        "Anteprima del catalogo: ordini e pagamenti non sono abilitati.",
+        "Verifica il prezzo finale, i costi di spedizione e la disponibilità con il negozio. Il catalogo e le schede potrebbero essere in tedesco.",
+        "Calcolatori ed esempi di prezzi storici"
+    ],
+    "nl": [
+        "Vind producten. Vergelijk prijzen.",
+        "Ontdek producten en vergelijk aanbiedingen van winkels.",
+        "Bekijk beschikbare partneraanbiedingen",
+        "Bekijk de catalogusvoorvertoning",
+        "Zoek producten of winkels",
+        "bijv. koptelefoon, gereedschap",
+        "Zoeken",
+        "Bestellen en betalen doe je bij de aangesloten winkel. Wij kunnen een commissie ontvangen voor aankopen die daarvoor in aanmerking komen.",
+        "Catalogusvoorvertoning: bestellen en betalen zijn niet ingeschakeld.",
+        "Controleer eindprijs, verzendkosten en beschikbaarheid bij de winkel. De catalogus en productdetails kunnen in het Duits zijn.",
+        "Rekenhulpen en historische prijsvoorbeelden"
+    ],
+    "pl": [
+        "Znajdź produkty. Porównaj ceny.",
+        "Odkrywaj produkty i porównuj oferty sklepów.",
+        "Zobacz dostępne oferty partnerów",
+        "Zobacz podgląd katalogu",
+        "Szukaj produktów lub sklepów",
+        "np. słuchawki, narzędzia",
+        "Szukaj",
+        "Zamówienie i płatność odbywają się w sklepie partnerskim. Możemy otrzymać prowizję od kwalifikujących się zakupów.",
+        "Podgląd katalogu: zamówienia i płatności nie są włączone.",
+        "Sprawdź cenę końcową, koszty dostawy i dostępność u sprzedawcy. Katalog i szczegóły mogą być po niemiecku.",
+        "Kalkulatory i historyczne przykłady cen"
+    ],
+    "pt": [
+        "Encontre produtos. Compare preços.",
+        "Descubra produtos e compare as ofertas dos comerciantes.",
+        "Ver ofertas de parceiros disponíveis",
+        "Ver pré-visualização do catálogo",
+        "Pesquisar produtos ou comerciantes",
+        "p. ex. auscultadores, ferramentas",
+        "Pesquisar",
+        "A encomenda e o pagamento são feitos no site do comerciante parceiro. Podemos receber uma comissão pelas compras elegíveis.",
+        "Pré-visualização do catálogo: encomendas e pagamentos não estão ativados.",
+        "Confirme o preço final, os portes e a disponibilidade junto do comerciante. O catálogo e as fichas podem estar em alemão.",
+        "Calculadoras e exemplos históricos de preços"
+    ],
+    "ar": [
+        "اعثر على المنتجات. قارن الأسعار.",
+        "اكتشف المنتجات وقارن عروض المتاجر.",
+        "عرض عروض الشركاء المتاحة",
+        "تصفح معاينة الكتالوج",
+        "ابحث عن المنتجات أو المتاجر",
+        "مثلاً سماعات، أدوات",
+        "بحث",
+        "يتم الطلب والدفع في موقع المتجر الشريك. قد نحصل على عمولة من المشتريات المؤهلة.",
+        "معاينة الكتالوج: الطلبات والدفع غير مفعّلين.",
+        "تحقق من السعر النهائي وتكاليف التوصيل والتوفر لدى المتجر. قد يظهر الكتالوج وتفاصيل المنتجات باللغة الألمانية.",
+        "الحاسبات وأمثلة الأسعار التاريخية"
+    ],
+    "hi": [
+        "उत्पाद खोजें। कीमतों की तुलना करें।",
+        "उत्पाद देखें और दुकानों के ऑफ़र की तुलना करें।",
+        "उपलब्ध पार्टनर ऑफ़र देखें",
+        "कैटलॉग का पूर्वावलोकन देखें",
+        "उत्पाद या दुकानें खोजें",
+        "जैसे हेडफ़ोन, औज़ार",
+        "खोजें",
+        "ऑर्डर और भुगतान पार्टनर विक्रेता की वेबसाइट पर होता है। योग्य खरीदारी पर हमें कमीशन मिल सकता है।",
+        "कैटलॉग पूर्वावलोकन: ऑर्डर और भुगतान सक्षम नहीं हैं।",
+        "अंतिम कीमत, डिलीवरी शुल्क और उपलब्धता विक्रेता से जाँचें। कैटलॉग और उत्पाद विवरण जर्मन में हो सकते हैं।",
+        "कैलकुलेटर और पुराने मूल्य उदाहरण"
+    ]
+}
+SHOPPING_I18N = {k: dict(zip(SHOPPING_KEYS, v, strict=True)) for k, v in SHOPPING_LABELS.items()}
 
 def home():
     links = ''.join(f'<a style="font-weight:700;color:#1554a5;padding:6px" href="/{k}" lang="{k}" hreflang="{k}">{v}</a>' for k,v in LANGS.items())
     return ('<nav style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 7px;margin:12px 0;padding:9px 14px;'
             'background:#eef6ff;color:#13253c;border-radius:13px;font-size:14px" aria-label="Europa">'
-            '<strong>Europa · Versand &amp; Reisedaten</strong>'+links+'</nav>')
+            '<strong>Sprachen · Languages</strong>'+links+'</nav>')
 
 def record(lang, query):
     try:
@@ -80,7 +217,15 @@ nav a{font-size:.91rem;padding:7px}nav a[aria-current],a:hover{background:#e5eff
 @supports (width:1cqh){.hero figure:after{content:"";position:absolute;inset:0;background-image:inherit;background-size:max(102cqw,205cqh) auto;background-position:50% 44%}}
 h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(29px,4vw,43px);line-height:1.08;letter-spacing:-.04em;max-width:20ch}
 h2{font-size:clamp(21px,3vw,30px);line-height:1.17;letter-spacing:-.025em}h3{margin:26px 0 8px;font-size:20px}
-.hero p{color:#deebfb;margin:0}.kicker{display:block;font-size:13px;font-weight:700;color:#97e3dd;margin-bottom:12px}
+.hero p{color:#deebfb;margin:0}.hero.simple{grid-template-columns:1fr}.shophero{background:#fff;border:1px solid #c5d6eb;padding:clamp(20px,4vw,42px);margin:20px 0}
+.shophero h1{max-width:24ch}.shophero>p{max-width:72ch}.shophero .kicker{color:#1756a3}
+.shop-primary,.shop-search button{background:#1357bb;color:white;border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:750;text-decoration:none;display:inline-block;text-align:center}
+.shop-primary:hover,.shop-primary:focus-visible,.shop-search button:hover{background:#0c438d;color:white}
+.shop-search{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin:16px 0}
+.shop-search label{flex:1 1 245px;max-width:640px}.shop-search button{min-height:47px;cursor:pointer}
+.shopnotice{font-size:.94rem;color:#465f77;margin:12px 0 0}
+@media(max-width:480px){.shop-search label,.shop-search button{flex:1 1 100%}.shop-primary{width:100%}}
+.kicker{display:block;font-size:13px;font-weight:700;color:#97e3dd;margin-bottom:12px}
 .jump a{font-size:15px;padding:10px 15px;border-radius:50px;background:#dce9fe}.jump a:first-child{background:#1357bb;color:white}
 section{margin:16px 0;background:white;padding:clamp(17px,3vw,32px);border:1px solid #dce6f2;border-radius:20px;scroll-margin-top:12px}
 small,.muted,footer{color:#465f77;font-size:.93rem}.inline{justify-content:space-between}.inputs{margin:12px 0;align-items:end}
@@ -141,12 +286,29 @@ el('dest').addEventListener('change',trip);el('currency').addEventListener('chan
 compare(); trip();
 """
 
-def render(lang, url):
+def render(lang, url, *, buyable=False):
     title = I18N[lang]["title"]
     base = escape(url, quote=True)
     alternates = ''.join(f'<link rel="alternate" hreflang="{k}" href="{base}{k}">' for k in LANGS)
     nav = ''.join('<a href="/'+k+'" lang="'+k+'" hreflang="'+k+'"'+(' aria-current="page"' if k==lang else '')+'>'+v+'</a>' for k,v in LANGS.items())
-    photo = "eu-"+lang if "eu-"+lang in POSTERS else ("eu-en" if lang=="de" else "eu-es")
+    photo = "" if lang in ("ar","hi") else ("eu-"+lang if "eu-"+lang in POSTERS else ("eu-en" if lang=="de" else "eu-es"))
+    poster_meta=f'<meta property="og:image" content="{base}ratgeber/{photo}.jpg">' if photo else ""
+    poster_html=f'<figure style="background-image:url(\'/ratgeber/{photo}.jpg\')"></figure>' if photo else ""
+    tool_class="hero" if photo else "hero simple"
+    shop=SHOPPING_I18N[lang]
+    shop_label=escape(shop["active_cta"] if buyable else shop["preview_cta"])
+    shop_notice=escape(shop["active_notice"] if buyable else shop["preview_notice"])
+    buy_filter="1" if buyable else "0"
+    direction="rtl" if lang=="ar" else "ltr"
+    shopping_title=escape(shop["headline"])
+    shopping_intro=escape(shop["intro"])
+    shopping_hero=(f'<section class="shophero" aria-label="{shopping_title}"><span class="kicker">AC GlobalShop</span>'
+                   f'<h1>{shopping_title}</h1><p>{shopping_intro}</p>'
+                   f'<a class="shop-primary" href="/produkte?buy={buy_filter}">{shop_label} →</a>'
+                   f'<form class="shop-search" method="get" action="/produkte"><input type="hidden" name="buy" value="{buy_filter}">'
+                   f'<label>{escape(shop["search_label"])}<input type="search" name="q" maxlength="160" placeholder="{escape(shop["placeholder"],quote=True)}"></label>'
+                   f'<button type="submit">{escape(shop["search_button"])}</button></form>'
+                   f'<p class="shopnotice">{shop_notice}</p><p class="shopnotice">{escape(shop["merchant_notice"])}</p></section>')
     labels = dict(I18N[lang],gb="Go" if lang=="fr" else "GB",unit="Mo" if lang=="fr" else "MB")
     currency = "PLN" if lang=="pl" else "EUR"
     currencies = ''.join(f'<option>{c}</option>' for c in dict.fromkeys((currency,*"EUR GBP CHF PLN CZK DKK SEK NOK ISK RON HUF TRY ALL BAM GEL MDL MKD RSD UAH AMD AZN USD".split())))
@@ -167,24 +329,24 @@ def render(lang, url):
         prices += f'<article><strong data-market="{market}">{market}</strong><b>{total} {cur}</b><small>{src}</small>{extra}</article>'
     shopping = SHOP.substitute(labels,currencies=currencies,inputpairs=pairs,prices=prices)
     d,mb = {"pl":(6,500),"it":(5,800)}.get(lang,(7,500))
-    first={"en":"ES","fr":"IT","de":"AT","es":"FR","it":"ES","pt":"ES","nl":"DE","pl":"DE"}[lang]
+    first={"en":"ES","fr":"IT","de":"AT","es":"FR","it":"ES","pt":"ES","nl":"DE","pl":"DE","ar":"DE","hi":"DE"}[lang]
     dest = ''.join(f'<option value="{k}">{k}</option>' for k in dict.fromkeys((first,*PLANS)))
     dest = dest.replace('value="EU">EU<','value="EU">'+labels["region"]+'<')
     travel = TRAVEL.substitute(labels,d=d,mb=mb,destinations=dest)
     blocks = [("cost",labels["shopping"],shopping),("data",labels["mobile"],travel)]
-    if lang in ("en","it","pl","de"): blocks.reverse()
+    # Price comparison precedes travel examples; both remain available.
     jump = ''.join(f'<a href="#{k}">{v} ↓</a>' for k,v,_ in blocks)
     content = ''.join(b[2] for b in blocks)
     script = "const t="+json.dumps(labels)+",plans="+json.dumps(PLANS)+";"+SCRIPT
-    return f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} | AC GlobalShop</title>
-<meta name="description" content="{labels['intro']} {labels['demo']}"><meta name="robots" content="index,follow">
+    return f"""<!doctype html><html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{shopping_title} | AC GlobalShop</title>
+<meta name="description" content="{shopping_intro} {shop_notice}"><meta name="robots" content="index,follow">
 <link rel="canonical" href="{base}{lang}">{alternates}<link rel="alternate" hreflang="x-default" href="{base}en">
-<meta property="og:title" content="{title}"><meta property="og:url" content="{base}{lang}">
-<meta property="og:image" content="{base}ratgeber/{photo}.jpg"><style>{CSS}</style></head>
+<meta property="og:title" content="{shopping_title}"><meta property="og:url" content="{base}{lang}">
+{poster_meta}<style>{CSS}</style></head>
 <body><header><div><a class="logo" href="/"><span>AC</span> Global<b>Shop</b></a><nav>{nav}</nav></div></header>
-<main><div class="hero"><div><span class="kicker">{labels['demo']}</span><h1>{title}</h1><p>{labels['intro']}</p></div>
-<figure style="background-image:url('/ratgeber/{photo}.jpg')"></figure></div>
+<main>{shopping_hero}<div class="{tool_class}" id="tools"><div><span class="kicker">{escape(shop['tools'])}</span><h2>{title}</h2><p>{labels['intro']}</p><p>{labels['demo']}</p></div>
+{poster_html}</div>
 <div class="jump">{jump}</div><noscript>{labels['js']}</noscript>{content}</main>
 <footer><a href="/#produkte" hreflang="de">{labels["other"]} →</a><p>© AC GlobalShop · {labels['demo']}</p></footer>
 <script>{script}</script></body></html>""".encode()
