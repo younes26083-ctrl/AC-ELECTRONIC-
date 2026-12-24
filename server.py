@@ -1361,7 +1361,10 @@ def international_catalog_page(params,pending=False,full=False):
     terms=query.casefold().split()
     selected=[o for o in offers if (not market or o["market"]==market) and (not currency or o["currency"]==currency) and all(t in (o["title"]+" "+o["shop"]+" "+o["category"]+" "+o["brand"]+" "+o["gtin"]).casefold() for t in terms)]
     if currency: selected.sort(key=lambda o:(o["price_cents"],o["title"].casefold()))
-    elif full: selected.sort(key=lambda o:(o["market"]!="DE",o["currency"]!="EUR",o["currency"],o["title"].casefold(),product_path(o)))
+    elif full:
+        # The complete catalogue remains accessible, but shoppers see eligible
+        # partner offers before preview-only listings in the default ordering.
+        selected.sort(key=lambda o:(not affiliate_purchase_allowed(o),o["market"]!="DE",o["currency"]!="EUR",o["currency"],o["title"].casefold(),product_path(o)))
     else: selected.sort(key=lambda o:(o["currency"],o["title"].casefold(),product_path(o)))
     page_size=48; total_pages=max(1,(len(selected)+page_size-1)//page_size)
     page=max(1,min(page,total_pages))
@@ -1376,7 +1379,14 @@ def international_catalog_page(params,pending=False,full=False):
     if pending: head+='<meta http-equiv="refresh" content="8">'
     parts=[head+'</head><body><header><div class="wrap"><a href="/">AC GlobalShop</a></div></header><main><div class="lead"><a href="/#produkte">← EUR-Katalog</a><h1>Internationale Angebote / Global offers</h1><p id="international-count">'+str(total)+' Produkte in Originalwährungen</p></div><p class="notice">Händlerpreise in ihrer Originalwährung. Keine Umrechnung, kein Vergleich unterschiedlicher Währungen. Händlerland ist nicht das Liefergebiet. Versand, Einfuhrabgaben und Verfügbarkeit beim Händler prüfen. Original merchant currency; no conversion or cross-currency price comparison. Check shipping, import duties and availability with the merchant. '+('Werbung · Ausgewählte Angebote sind beim jeweiligen Händler kaufbar. AC GlobalShop kann bei einem qualifizierten Kauf eine Provision erhalten; andere Angebote bleiben Vorschau.' if affiliate_pilot_enabled() else ('Werbung · Kauf und Versand beim jeweiligen Händler.' if commercial_ready() else 'Unverbindliche Konzeptvorschau · kein Verkauf über AC GlobalShop.'))+'</p>']
     if full and affiliate_pilot_enabled():
-        parts.append('<div class="ac-shop-quick"><a href="/produkte?buy=1">Nur kaufbare Partnerangebote</a><a href="/produkte">Alle Händlerangebote</a></div>')
+        purchase_parameters={k:v for k,v in {"q":query,"market":market,"currency":currency,"buy":"1"}.items() if v}
+        all_parameters={k:v for k,v in {"q":query,"market":market,"currency":currency}.items() if v}
+        purchase_url="/produkte?"+urlencode(purchase_parameters)
+        all_url="/produkte"+("?"+urlencode(all_parameters) if all_parameters else "")
+        parts.append('<div class="ac-shop-quick"><a href="'+escape(purchase_url,quote=True)+'"'+(' aria-current="page"' if partner_only else '')+'>Nur kaufbare Partnerangebote</a><a href="'+escape(all_url,quote=True)+'"'+(' aria-current="page"' if not partner_only else '')+'>Gesamtkatalog inkl. Vorschau</a></div>')
+        if not partner_only:
+            eligible_count=sum(affiliate_purchase_allowed(o) for o in selected)
+            parts.append('<p class="notice"><strong>'+str(eligible_count)+' Angebote mit Kaufvermittlung</strong> von '+str(len(selected))+' Treffern. Die übrigen Angebote sind reine Produktvorschau. <a href="'+escape(purchase_url,quote=True)+'">Nur kaufbare Treffer anzeigen →</a></p>')
     if full and page==1 and not query and not partner_only: parts.append(preview_campaign(total,compact=True))
     if partner_only: parts.append('<p><strong>Nur Angebote mit freigeschalteter Kaufvermittlung.</strong> Kauf und Zahlung beim Händler; Tracking-Auswahl auf der Produktseite.</p>')
     parts.append('<form class="filters" method="get" action="/international">'+('<input type="hidden" name="buy" value="1">' if partner_only else '')+'<label>Produkt oder Händler / Product or merchant<input name="q" type="search" maxlength="160" value="'+escape(query,quote=True)+'" placeholder="z. B. Kopfhörer"></label><label>Händlermarkt / Merchant market<select id="international-market" name="market">'+options(markets,market,"Alle Märkte")+'</select></label><label>Originalwährung / Currency<select id="international-currency" name="currency">'+options(currencies,currency,"Alle Währungen")+'</select></label><button type="submit">Suchen / Search</button></form><p id="international-results">'+str(len(selected))+' Treffer · Seite '+str(page)+' von '+str(total_pages)+'</p>')
@@ -1387,7 +1397,11 @@ def international_catalog_page(params,pending=False,full=False):
         title=escape(o["title"]); path=product_path(o); images=preview_image_list(o); image=images[0] if images else ""
         parts.append('<article class="product" data-currency="'+escape(o["currency"],quote=True)+'" data-market="'+escape(o["market"],quote=True)+'">')
         if image: parts.append('<a class="photo" href="'+path+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+escape(image,quote=True)+'" alt="'+title+'"></a>')
-        parts.append('<small>'+escape(o["market"])+' · '+escape(o["shop"])+'</small><h2>'+title+'</h2><strong class="price">'+escape(price_label(o))+'</strong><small>Preis laut Händlerdaten</small><a class="detail" href="'+path+'">'+('Zum Kauf beim Partner · Werbung' if affiliate_purchase_allowed(o) else 'Produktdetails / Details')+'</a></article>')
+        eligible=affiliate_purchase_allowed(o)
+        parts.append('<small>'+escape(o["market"])+' · '+escape(o["shop"])+'</small><h2>'+title+'</h2><strong class="price">'+escape(price_label(o))+'</strong><small>Preis laut Händlerdaten</small>')
+        if affiliate_pilot_enabled() and not eligible:
+            parts.append('<small><strong>Produktvorschau · kein Kauflink verfügbar</strong></small>')
+        parts.append('<a class="detail" href="'+path+'">'+('Zum Kauf beim Partner · Werbung' if eligible else ('Vorschau ansehen' if affiliate_pilot_enabled() else 'Produktdetails / Details'))+'</a></article>')
     parts.append('</section><nav class="pagination" aria-label="Ergebnisseiten">')
     if page>1: parts.append('<a href="'+escape(href(page-1),quote=True)+'">Zurück</a>')
     parts.append('<span>'+str(page)+' / '+str(total_pages)+'</span>')
@@ -1921,7 +1935,9 @@ def public_product_page(o, catalogue=None, comparable=None):
     parts.append(shipping_summary(o))
     if affiliate_purchase_allowed(o): parts.append(affiliate_choice_html(o))
     elif commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
-    else: parts.append('<p>Dieses Angebot dient aktuell zur Information. Ein Partnerlink zum Kauf ist noch nicht verfügbar.</p>')
+    else:
+        parts.append('<p><strong>Produktvorschau:</strong> Dieses Angebot dient aktuell zur Information. Ein Partnerlink zum Kauf ist noch nicht verfügbar.</p>')
+        if affiliate_pilot_enabled(): parts.append('<p><a href="/produkte?buy=1">Aktuell kaufbare Partnerangebote ansehen →</a></p>')
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
     related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
