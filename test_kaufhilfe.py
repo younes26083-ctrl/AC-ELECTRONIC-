@@ -256,7 +256,7 @@ class TestGuides(unittest.TestCase):
                 self.assertIn(europe.localized_price(rows[0]["price_cents"],lang),page)
                 self.assertIn('src="https://cdn.example.com/approved.jpg"',page)
                 self.assertIn('class="catalog-shipping"',page)
-                self.assertIn('lang="de" dir="ltr"',page)
+                self.assertIn('class="catalog-shipping" lang="'+lang+'" dir="'+('rtl' if lang=='ar' else 'ltr')+'"',page)
                 for key in ("product-search","product-category","product-market","product-sort","saved-products","compare-result"):
                     self.assertIn('id="'+key+'"',page)
                 for row in data["groups"]:
