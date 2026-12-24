@@ -27,7 +27,8 @@ const results={};
 function check(f){
  const d=f.contentDocument,w=f.contentWindow;
  const s=d.querySelector('.shipping-summary'), b=[...d.querySelectorAll('.affiliate-actions .buy')];
- results[f.id]={inner:w.innerWidth, scroll:d.documentElement.scrollWidth, before:s.getBoundingClientRect().bottom<b[0].getBoundingClientRect().top, count:b.length, equal:Math.abs(b[0].getBoundingClientRect().width-b[1].getBoundingClientRect().width)<1};
+ const a=b[0].getBoundingClientRect(),z=b[1].getBoundingClientRect(),ca=w.getComputedStyle(b[0]),cz=w.getComputedStyle(b[1]);
+ results[f.id]={inner:w.innerWidth, scroll:d.documentElement.scrollWidth, before:s.getBoundingClientRect().bottom<b[0].getBoundingClientRect().top, count:b.length, equal:Math.abs(a.width-z.width)<1&&Math.abs(a.height-z.height)<1, sameStyle:ca.backgroundColor===cz.backgroundColor&&ca.color===cz.color&&ca.fontWeight===cz.fontWeight, touch:a.height>=44&&z.height>=44, arrangement:w.innerWidth>700?Math.abs(a.top-z.top)<1&&z.left>=a.right:s&&z.top>=a.bottom, choices:new URL(b[0].href).searchParams.get('cons')==='1'&&new URL(b[1].href).searchParams.get('cons')==='0'};
  document.getElementById('out').textContent=JSON.stringify(results);
 }
 </script>"""
@@ -48,6 +49,7 @@ function check(f){
             self.assertTrue(result["before"],size)
             self.assertEqual(result["count"],2)
             self.assertTrue(result["equal"],size)
+            for key in ("sameStyle","touch","arrangement","choices"):self.assertTrue(result[key],(size,key,result))
     def test_mobile_and_desktop_catalog_shipping_before_purchase(self):
         chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
         if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
