@@ -488,6 +488,49 @@ class Tests(unittest.TestCase):
             finally:
                 conn.close()
                 httpd.shutdown()
+    def test_category_illustrations_asset_and_responsive_geometry(self):
+        import hashlib, http.client, threading
+        expected={
+            "sport-clothing":"0% 0%", "sport-other":"33.333333% 0%",
+            "sport-bags":"66.666667% 0%", "sport-parts":"100% 0%",
+            "sport-protection":"0% 100%", "sport-bikes":"33.333333% 100%",
+            "sport-tools":"66.666667% 100%", "sport-tech":"100% 100%",
+        }
+        self.assertEqual({key:crop[0] for key,crop in s.CATEGORY_PHOTO_CROPS.items()},expected)
+        one=s.department_cards([],pilot=True,groups={"sport-bikes":1})
+        self.assertEqual(len(one),1)
+        self.assertIn('class="department-photo"',one[0])
+        self.assertNotIn('department-icon',one[0])
+        self.assertIn('width:min(100%,112px);aspect-ratio:85/96',s.EDITORIAL_STYLE)
+        self.assertIn('background-size:400% 200%',s.EDITORIAL_STYLE)
+        self.assertEqual(s.department_cards([],pilot=True,groups={}),[])
+        self.assertNotIn('department-photo',s.department_cards([],pilot=False,groups={"sports":1})[0])
+        with patch.dict(os.environ,{"PREVIEW_USER":"fixture","PREVIEW_PASSWORD":"fixture"},clear=True),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            threading.Thread(target=httpd.serve_forever,daemon=True).start()
+            conn=http.client.HTTPConnection(*httpd.server_address,timeout=3)
+            try:
+                path="/ratgeber/"+s.CATEGORY_PHOTO_ASSET
+                conn.request("GET",path)
+                response=conn.getresponse()
+                self.assertEqual(response.status,200)
+                self.assertEqual(response.getheader("Content-Type"),"image/webp")
+                body=response.read()
+                self.assertEqual(body[:4],b"RIFF")
+                self.assertEqual(body[8:12],b"WEBP")
+                self.assertEqual(len(body),140334)
+                self.assertEqual(hashlib.sha256(body).hexdigest(),"3a52d32fde89d02490c19575a303b8ed78fd3b3c1a10f9f1bfbf3d8bfe41265f")
+                conn.request("HEAD",path)
+                response=conn.getresponse()
+                self.assertEqual(response.status,200)
+                self.assertEqual(int(response.getheader("Content-Length")),len(body))
+                self.assertEqual(response.read(),b"")
+                conn.request("GET","/ratgeber/unknown-art.webp")
+                response=conn.getresponse()
+                self.assertEqual(response.status,404)
+                response.read()
+            finally:
+                conn.close()
+                httpd.shutdown()
     def test_expanded_catalog_category_order_and_language(self):
         self.assertGreaterEqual(s.CATALOG_LIMIT,400)
         self.assertEqual(s.classify_category("Automotive accessories"),"auto")
@@ -685,6 +728,19 @@ class StartupPartnerTests(unittest.TestCase):
                 cards=re.findall(r'data-group="([^"]+)".*?<small>([0-9]+) Angebote</small>',section)
                 self.assertEqual(dict(cards),{"sport-bags":"52","sport-protection":"1","sport-clothing":"1","sport-tools":"1","sport-tech":"1","sport-parts":"1","sport-bikes":"1","sport-other":"1","tools":"1"})
                 self.assertNotIn("<img",section)
+                self.assertEqual(section.count('class="department-photo"'),8)
+                self.assertEqual(section.count('class="department-icon"'),1)
+                self.assertEqual(section.count('KI-Illustrationen · keine konkreten Produktabbildungen'),1)
+                self.assertLess(home.index('id="products-title"'),home.index('id="kategorien"'))
+                self.assertLess(home.index('id="kategorien"'),home.index('id="product-grid"'))
+                self.assertIn('background-size:400% 200%',home)
+                self.assertIn('aspect-ratio:85/96',home)
+                for key,(position,description) in s.CATEGORY_PHOTO_CROPS.items():
+                    card=section.split('data-group="'+key+'"',1)[1].split('</a>',1)[0]
+                    self.assertIn('class="department-photo"',card)
+                    self.assertIn('background-position:'+position,card)
+                    self.assertIn('aria-label="KI-Illustration: '+description+'"',card)
+                    self.assertNotIn('class="department-icon"',card)
                 self.assertIn('/produkte?buy=1&amp;group=sport-bags',section)
                 self.assertIn('/produkte?buy=1">Alle ansehen',section)
                 nav=home.split('<nav class="department-nav"',1)[1].split('</nav>',1)[0]

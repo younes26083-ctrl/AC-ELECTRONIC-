@@ -90,13 +90,17 @@ function check(f){
         one=[fixture.member(category="sports",title="Fahrradpumpe")]
         many=[fixture.member(category="sports",title=title,gtin="",offer_id="122456:"+str(i),
             url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(i))
-            for i,title in enumerate(["Lenkertasche","Krempe für Kinderhelm","Radtrikot","Fahrradpumpe","Fahrradlicht","Fahrradpedale"],start=4000)]
+            for i,title in enumerate(["Lenkertasche","Krempe für Kinderhelm","Radtrikot","Fahrradpumpe","Fahrradlicht","Fahrradpedale","Mountainbike","Fitnessband"],start=4000)]
         script="""<script>const results={};function check(f){
           const d=f.contentDocument,w=f.contentWindow,b=[...d.querySelectorAll('.department-card')];
-          const rects=b.map(x=>x.getBoundingClientRect());
+          const rects=b.map(x=>x.getBoundingClientRect()), photos=[...d.querySelectorAll('.department-photo')], photoRects=photos.map(x=>x.getBoundingClientRect());
           results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,cardCount:b.length,
             maxWidth:Math.max(...rects.map(r=>r.width)),maxHeight:Math.max(...rects.map(r=>r.height)),
-            images:d.querySelectorAll('.department-card img').length,icons:d.querySelectorAll('.department-icon svg').length};
+            images:d.querySelectorAll('.department-card img').length,icons:d.querySelectorAll('.department-icon svg').length,
+            photos:photos.length, correctRatios:photoRects.every(r=>r.width>0&&Math.abs(r.width/r.height-85/96)<0.02),
+            correctSprite:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&w.getComputedStyle(x).backgroundImage.includes('sport-category-illustrations.webp')),
+            positionCount:new Set(photos.map(x=>w.getComputedStyle(x).backgroundPosition)).size,
+            maxPhotoWidth:Math.max(...photoRects.map(r=>r.width))};
           document.getElementById('out').textContent=JSON.stringify(results);
         }</script>"""
         wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
@@ -116,12 +120,17 @@ function check(f){
         data=json.loads(html.unescape(match.group(1)))
         self.assertEqual(set(data),{"single-phone","single-desktop","multiple-phone","multiple-desktop"})
         for mode,row in data.items():
-            self.assertEqual(row["cardCount"],1 if mode.startswith("single") else 6)
-            self.assertEqual(row["icons"],row["cardCount"])
+            self.assertEqual(row["cardCount"],1 if mode.startswith("single") else 8)
+            self.assertEqual(row["photos"],row["cardCount"])
+            self.assertEqual(row["icons"],0)
             self.assertEqual(row["images"],0)
+            self.assertTrue(row["correctRatios"],mode)
+            self.assertTrue(row["correctSprite"],mode)
+            self.assertEqual(row["positionCount"],row["cardCount"])
+            self.assertLessEqual(row["maxPhotoWidth"],112,mode)
             self.assertLessEqual(row["scroll"],row["inner"],mode)
             self.assertLessEqual(row["maxWidth"],190 if mode.endswith("phone") else 270,mode)
-            self.assertLessEqual(row["maxHeight"],180,mode)
+            self.assertLessEqual(row["maxHeight"],210,mode)
     def test_department_cards_are_compact_despite_intrinsic_image_size(self):
         chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
         self.assertIn("height:clamp(64px,6vw,100px)",s.EDITORIAL_STYLE)
