@@ -16,14 +16,16 @@ on:
       - '.github/workflows/ac-group-checks.yml'
   schedule:
     - cron: '23 5 * * *'
+    - cron: '7,17,27,37,47,57 * * * *' # Lightweight public metadata monitor only
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ac-globalshop-regression-${{ github.ref }}
+  group: ac-globalshop-${{ github.ref }}-${{ github.event_name == 'schedule' && github.event.schedule == '7,17,27,37,47,57 * * * *' && 'watch' || 'regression' }}
   cancel-in-progress: true
 jobs:
   storefront:
+    if: github.event_name != 'schedule' || github.event.schedule == '23 5 * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -39,3 +41,30 @@ jobs:
 
       - name: Verify responsive shipping and consent layout (offline)
         run: python3 -m unittest test_shipping_layout -v
+
+  availability-watch:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '7,17,27,37,47,57 * * * *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check public metadata and Railway DNS without waking service
+        shell: bash
+        run: |
+          # HEAD only: no user visits, no tracking, no checkout. Do not fetch Railway HTTP.
+          failures=0
+          for url in https://acelectronic-shop.de/robots.txt https://vermillion-biscuit-45e99e.netlify.app/robots.txt; do
+            if code=$(curl --silent --show-error --head --max-time 12 --output /dev/null --write-out '%{http_code}' "$url") && [ "$code" = "200" ]; then
+              echo "PASS HTTP 200 $url"
+            else
+              echo "::error::Public metadata did not return HTTP 200: $url (status ${code:-unknown})"
+              failures=$((failures + 1))
+            fi
+          done
+          # DNS check is NOT storefront uptime. A failing lookup requires diagnosis.
+          if timeout 10 getent ahosts globalshop.acelectronic-shop.de >/dev/null; then
+            echo "PASS Railway domain DNS (no app health claim)"
+          else
+            echo "::error::Railway domain DNS lookup failed; investigate without artificial wake"
+            failures=$((failures + 1))
+          fi
+          [ "$failures" -eq 0 ]
