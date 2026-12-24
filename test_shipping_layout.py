@@ -185,8 +185,9 @@ function check(f){
           const sort=d.getElementById('product-sort');sort.value='price-desc';sort.dispatchEvent(event('change'));
           const prices=[...d.querySelectorAll('.local-product')].map(x=>Number(x.dataset.price));const descending=prices.every((p,i)=>!i||prices[i-1]>=p);
           const head=d.querySelector('.local-header-search'),hero=d.querySelector('.hero-illustration'),resources=d.querySelector('.local-resources');
+          const img=hero.querySelector('img'),caption=hero.querySelector('figcaption'),im=img.getBoundingClientRect(),fr=hero.getBoundingClientRect(),cr=caption.getBoundingClientRect(),section=hero.closest('.shophero').getBoundingClientRect();
           results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,
-            hero:hero.getBoundingClientRect().width>0, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
+            hero:hero.getBoundingClientRect().width>0, imageWidth:im.width,imageHeight:im.height,figureHeight:fr.height,captionHeight:cr.height,heroHeight:section.height, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
             resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
             filtered, favorites, compare, descending};
           }catch(error){results[f.id]={error:String(error),stack:String(error.stack),card:f.contentDocument.querySelector(".local-product")?.outerHTML.slice(0,3000),saved:!!f.contentDocument.querySelector("#saved-products")}}document.getElementById('out').textContent=JSON.stringify(results);
@@ -211,6 +212,10 @@ function check(f){
             self.assertLessEqual(row["scroll"],row["inner"],mode)
             self.assertEqual(row["count"],8,mode)
             self.assertEqual(row["products"],8,mode)
+            self.assertGreater(row["imageWidth"],100,mode)
+            self.assertLessEqual(abs(row["imageHeight"]-row["imageWidth"]*941/1672),2,(mode,row))
+            self.assertLessEqual(abs(row["figureHeight"]-row["imageHeight"]-row["captionHeight"]),3,(mode,row))
+            self.assertLessEqual(row["heroHeight"],900 if mode.endswith("-phone") else 680,(mode,row))
             self.assertEqual(row["direction"],"rtl" if mode.startswith("ar-") else "ltr",mode)
             self.assertEqual(row["filtered"],1,mode)
             self.assertEqual(row["favorites"],1,mode)
