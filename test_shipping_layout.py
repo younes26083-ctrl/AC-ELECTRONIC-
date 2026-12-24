@@ -27,8 +27,14 @@ const results={};
 function check(f){
  const d=f.contentDocument,w=f.contentWindow;
  const s=d.querySelector('.shipping-summary'), b=[...d.querySelectorAll('.affiliate-actions .buy')];
- const a=b[0].getBoundingClientRect(),z=b[1].getBoundingClientRect(),ca=w.getComputedStyle(b[0]),cz=w.getComputedStyle(b[1]);
- results[f.id]={inner:w.innerWidth, scroll:d.documentElement.scrollWidth, before:s.getBoundingClientRect().bottom<b[0].getBoundingClientRect().top, count:b.length, equal:Math.abs(a.width-z.width)<1&&Math.abs(a.height-z.height)<1, sameStyle:ca.backgroundColor===cz.backgroundColor&&ca.color===cz.color&&ca.fontWeight===cz.fontWeight, touch:a.height>=44&&z.height>=44, arrangement:w.innerWidth>700?Math.abs(a.top-z.top)<1&&z.left>=a.right:s&&z.top>=a.bottom, choices:new URL(b[0].href).searchParams.get('cons')==='1'&&new URL(b[1].href).searchParams.get('cons')==='0'};
+ const link=b[0],c=d.getElementById('affiliate-consent'),label=d.getElementById('affiliate-opt-in'),a=link.getBoundingClientRect(),r=label.getBoundingClientRect(),ca=w.getComputedStyle(link);
+ const before=link.href,initial=!c.checked&&new URL(before).searchParams.get('cons')==='0';
+ c.click();const opted=c.checked&&new URL(link.href).searchParams.get('cons')==='1';
+ const u0=new URL(before),u1=new URL(link.href);u0.searchParams.delete('cons');u1.searchParams.delete('cons');const sameDestination=u0.href===u1.href;
+ c.click();const declined=!c.checked&&link.href===before;
+ c.click();w.dispatchEvent(new w.Event('pageshow'));const reset=!c.checked&&link.href===before;
+ results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,before:s.getBoundingClientRect().bottom<a.top,count:b.length,width:a.width,full:Math.abs(a.width-d.querySelector('.affiliate-actions').getBoundingClientRect().width)<1,touch:a.height>=44&&r.height>=44,arrangement:r.bottom<=a.top,enabled:!label.hidden&&!c.disabled,text:link.textContent.trim()==='Zum Angebot →',initial,opted,declined,reset,sameDestination,contrast:ca.color==='rgb(255, 255, 255)'};
+
  document.getElementById('out').textContent=JSON.stringify(results);
 }
 </script>"""
@@ -47,9 +53,8 @@ function check(f){
         for size, result in data.items():
             self.assertLessEqual(result["scroll"],result["inner"],size)
             self.assertTrue(result["before"],size)
-            self.assertEqual(result["count"],2)
-            self.assertTrue(result["equal"],size)
-            for key in ("sameStyle","touch","arrangement","choices"):self.assertTrue(result[key],(size,key,result))
+            self.assertEqual(result["count"],1)
+            for key in ("full","touch","arrangement","enabled","text","initial","opted","declined","reset","sameDestination","contrast"):self.assertTrue(result[key],(size,key,result))
     def test_mobile_and_desktop_catalog_shipping_before_purchase(self):
         chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
         if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
