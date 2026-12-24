@@ -1398,7 +1398,7 @@ def international_catalog_page(params,pending=False,full=False):
         parts.append('<article class="product" data-currency="'+escape(o["currency"],quote=True)+'" data-market="'+escape(o["market"],quote=True)+'">')
         if image: parts.append('<a class="photo" href="'+path+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+escape(image,quote=True)+'" alt="'+title+'"></a>')
         eligible=affiliate_purchase_allowed(o)
-        parts.append('<small>'+escape(o["market"])+' · '+escape(o["shop"])+'</small><h2>'+title+'</h2><strong class="price">'+escape(price_label(o))+'</strong><small>Preis laut Händlerdaten</small>')
+        parts.append('<small>'+escape(o["market"])+' · '+escape(o["shop"])+'</small><h2>'+title+'</h2><strong class="price">'+escape(price_label(o))+'</strong><small>Preis laut Händlerdaten</small>'+shipping_card_html(o))
         if affiliate_pilot_enabled() and not eligible:
             parts.append('<small><strong>Produktvorschau · kein Kauflink verfügbar</strong></small>')
         if eligible:
@@ -1482,7 +1482,7 @@ def public_catalog(offers=None):
                 parts.append('<div class="live-image">'+editorial_picture(o)+'</div>')
             else:
                 parts.append('<div class="live-image no-photo">Produktbild nicht verfügbar</div>')
-            parts.append('<span class="product-category">'+escape(CATEGORY_NAMES.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3><a href="'+product_path(o)+'">'+title+'</a></h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong><p>'+('Versandkosten beim Händler prüfen' if shipping is None else f'Versand laut Feed: {shipping//100},{shipping%100:02d} € (Zielgebiet prüfen)')+'</p><small>Datenstand: '+stamp+'</small>')
+            parts.append('<span class="product-category">'+escape(CATEGORY_NAMES.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3><a href="'+product_path(o)+'">'+title+'</a></h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong>'+shipping_card_html(o)+'<small>Datenstand: '+stamp+'</small>')
             parts.append('<a class="detail-link" href="'+product_path(o)+'">Produktdetails / Details</a><div class="card-actions"><button type="button" class="save-product" aria-pressed="false">♡ Merken</button><label><input type="checkbox" class="compare-check"> Vergleichen</label></div>')
             if affiliate_purchase_allowed(o):
                 parts.append('<small>Werbung · Kauf beim Händler</small><a class="live-buy" href="'+product_path(o)+'">Jetzt kaufen</a>')
@@ -1850,40 +1850,73 @@ def offer_money(o, cents):
     if type(cents) is not int or cents<0: return "Nicht angegeben"
     return f"{cents//100},{cents%100:02d} "+("€" if o.get("currency")=="EUR" else escape(str(o.get("currency",""))))
 
+# ROCKBROS published German shipping policy, verified 2026-12-24.
+# The merchant applies the same standard Germany tariff from EU and China.
+# It is a calculation scenario, not a cart/checkout quote. Do not mutate feed costs.
+ROCKBROS_SHIPPING_POLICY_URL="https://rockbrosbike.de/pages/versandbedingungen"
+
+def shipping_quote(o):
+    checked=datetime(2026,12,24,tzinfo=timezone.utc)
+    now=datetime.now(timezone.utc)
+    rockbros=(o.get("merchant_id")=="122456" and o.get("market")=="DE"
+              and o.get("currency")=="EUR")
+    policy_current=rockbros and checked<=now<=checked+timedelta(days=7)
+    holiday=policy_current and now.astimezone(ZoneInfo("Europe/Berlin")).date()<=checked.date()+timedelta(days=3)
+    country=o.get("shipping_country")
+    destination={"DE":"Deutschland","AT":"Österreich"}.get(country,"Lieferland beim Händler prüfen")
+    ship=o.get("shipping_cents"); price=o.get("price_cents")
+    known=type(ship) is int and ship>=0 and type(price) is int and price>0
+    if known:
+        prefix="Ab " if rockbros else ""
+        return dict(mode="feed",shipping=prefix+offer_money(o,ship),total=prefix+offer_money(o,price+ship),
+                    shipping_label="Versand laut Händlerdaten",total_label="Gesamtpreis (1 Stück)",
+                    destination=destination,note="Versandpreis und Lieferland beim Händler bestätigen.",
+                    policy_current=policy_current,holiday=holiday)
+    # Known complete bikes / explicitly oversized products have separate rates.
+    special=bool(re.search(r"\b(?:komplettrad|sperrgut|großgerät|e-bike|faltrad|kinderfahrrad|gravelbike|mountainbike|rennrad)\b",str(o.get("title","")),re.I))
+    if policy_current and o.get("_member") is True and country in (None,"","DE") and type(price) is int and price>0 and not special:
+        shipping=499 if price<5900 else 0
+        return dict(mode="standard",shipping=offer_money(o,shipping),total=offer_money(o,price+shipping),
+                    shipping_label="Versand (Standard, DE)",total_label="Gesamtpreis geschätzt (1 Stück)",
+                    destination="Deutschland",note="Rechenbeispiel nach Händler-Standardtarif. Sonderversand, Sperrgut und Warenkorb können abweichen.",
+                    policy_current=True,holiday=holiday)
+    return dict(mode="unknown",shipping="Beim Händler berechnen",total="Nicht berechenbar – Versandkosten fehlen",
+                shipping_label="Versand",total_label="Gesamtpreis (1 Stück)",destination=destination,
+                note="Abhängig von Produkt, Zielgebiet und Versandoption.",policy_current=policy_current,holiday=holiday)
+
+def shipping_card_html(o):
+    from html import escape
+    q=shipping_quote(o)
+    note=q["note"]
+    if q["mode"]=="feed": note=q["destination"]+" · "+note
+    if q["holiday"]: note+=" EU-Lager: Versand wieder ab 28.12."
+    return ('<div class="catalog-shipping" style="padding:8px 10px;border:1px solid #dce6de;border-radius:8px;background:#f8fbf9;color:#16382d;font-size:.82rem;line-height:1.4;overflow-wrap:anywhere">'
+            '<div>'+escape(q["shipping_label"])+': <strong>'+q["shipping"]+'</strong></div>'
+            '<div><strong>'+escape(q["total_label"])+': '+q["total"]+'</strong></div>'
+            '<small>'+escape(note)+'</small></div>')
+
 def shipping_summary(o):
     from html import escape
     money=lambda amount: offer_money(o,amount)
-    shipping=o.get("shipping_cents")
-    known=type(shipping) is int and shipping>=0
-    destination={"DE":"Deutschland","AT":"Österreich"}.get(o.get("shipping_country"),"Beim Händler prüfen")
+    q=shipping_quote(o)
     stock="Auf Lager (laut Händlerdaten)" if o.get("stock_status")=="in_stock" else "Beim Händler prüfen"
     carrier=escape(verified_text(o.get("shipping_method"),80)) or "Beim Händler wählen"
     delivery=escape(verified_text(o.get("delivery_time"),80)) or "Noch nicht angegeben"
     rockbros=o.get("merchant_id")=="122456" and o.get("market")=="DE" and o.get("currency")=="EUR"
     if rockbros and not o.get("shipping_method"): carrier="Mögliche Versandpartner: DHL, Hermes, UPS u. a."
-    if rockbros and destination=="Beim Händler prüfen": destination="Deutschland (Standardversand; Lieferadresse prüfen)"
-    pricing=money(shipping) if known else "Beim Händler berechnen"
-    if known and o.get("merchant_id")=="122456": pricing="Ab "+pricing
-    total=money(o["price_cents"]+shipping) if known else "Nicht berechenbar – Versandkosten fehlen"
-    if known and o.get("merchant_id")=="122456": total="Ab "+total
-    rows=[("Warenpreis",money(o.get("price_cents"))),("Versand laut Händlerdaten",pricing),("Rechnerischer Gesamtpreis",total),("Lieferziel",escape(destination)),("Versandart",carrier),("Lieferzeit",delivery),("Verfügbarkeit",stock),("Versandland / Lager","Nicht produktbezogen bestätigt")]
+    if rockbros and q["policy_current"] and not o.get("delivery_time"):delivery="Standard EU-Lager: meist 2–3 Werktage nach Versand"
+    if q["holiday"]: delivery+=". EU-Lager: Versand wieder ab 28.12."
+    rows=[("Warenpreis",money(o.get("price_cents"))),(q["shipping_label"],q["shipping"]),(q["total_label"],q["total"]),("Lieferziel",escape(q["destination"])),("Versandart",carrier),("Lieferzeit",delivery),("Verfügbarkeit",stock),("Versandland / Lager","Nicht produktbezogen bestätigt")]
     parts=['<section class="shipping-summary" aria-label="Preis und Versand"><h2>Preis und Versand im Überblick</h2><dl>']
     for i,(label,value) in enumerate(rows):
-        parts.append('<div'+(' class="shipping-total"' if i==2 else '')+'><dt>'+label+'</dt><dd>'+value+'</dd></div>')
-    parts.append('</dl>')
+        parts.append('<div'+(' class="shipping-total"' if i==2 else '')+'><dt>'+escape(label)+'</dt><dd>'+value+'</dd></div>')
+    parts.append('</dl><p class="shipping-note">'+escape(q["note"])+'</p>')
     if rockbros:
-        # Merchant German shipping policy and this specific product's public page checked 24.12.2026.
-        # This is NOT a checkout quote. Avoid applying standard charges to bulky/preorder items,
-        # and expire numeric policy claims if not refreshed.
-        checked=datetime(2026,12,24,tzinfo=timezone.utc)
-        if checked<=datetime.now(timezone.utc)<=checked+timedelta(days=7):
-            parts.append('<div class="shipping-policy"><strong>Standardversand in Deutschland (Händlerangabe)</strong><p>Unter 59 € Warenwert: 4,99 €; ab 59 € kostenfrei. Bei Versand aus dem EU-Lager meist 2–3 Werktage. Für Vorbestellungen, Fahrräder und Sperrgut gelten ggf. andere Kosten und Zeiten.</p>')
-            # Product-specific direct retailer page verified: ordinary replacement visor, currently
-            # available, same 9,90 EUR; conditional arithmetic only, no checkout or fee promise.
-            if not known and o.get("gtin")=="17841898469599" and o.get("price_cents")==990:
-                parts.append('<p class="shipping-estimate"><strong>Beispiel bei regulärem Versand (1 Stück):</strong> 9,90 € + 4,99 € = 14,89 €.</p>')
-            parts.append('<small>Stand der Versandinformationen: 24.12.2026 · Gilt nur bei passender Standardversandoption.</small></div>')
-        parts.append('<p><a href="https://rockbrosbike.de/policies/shipping-policy" target="_blank" rel="noopener noreferrer">Versandbedingungen von ROCKBROS</a></p>')
+        if q["policy_current"]:
+            parts.append('<div class="shipping-policy"><strong>Standardversand nach Deutschland (Händlerangabe)</strong><p>Unter 59 € Warenwert: 4,99 €; ab 59 €: 0,00 €. Bei Versand aus dem EU-Lager meist 2–3 Werktage nach Versand. Sperrgut, Kompletträder, Vorbestellungen und andere Warenkörbe können abweichen.</p>')
+            if q["holiday"]:parts.append('<p><strong>Feiertage:</strong> EU-Lager versendet erst wieder ab 28.12.2026 (Händlerangabe).</p>')
+            parts.append('<small>Stand: 24.12.2026 · Preise und Lieferoptionen im Händler-Checkout maßgeblich.</small></div>')
+        parts.append('<p><a href="'+ROCKBROS_SHIPPING_POLICY_URL+'" target="_blank" rel="noopener noreferrer">Versandbedingungen von ROCKBROS</a></p>')
     parts.append('<p class="shipping-note">Die tatsächlichen Versandkosten, Lieferzeit und Verfügbarkeit hängen vom Artikel und Lieferland ab. Maßgeblich ist die Bestellung beim Händler.</p></section>')
     return ''.join(parts)
 
