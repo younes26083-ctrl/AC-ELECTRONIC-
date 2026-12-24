@@ -623,11 +623,30 @@ class StartupPartnerTests(unittest.TestCase):
             self.assertTrue(s._sync_rows["awin"][0]["_member"])
             self.assertFalse(s._sync_rows["awin"][1]["_member"])
             page=s.international_catalog_page({"buy":["1"]},full=True).decode()
-            self.assertIn("1 Treffer",page);self.assertIn("Zum Kauf beim Partner",page)
+            self.assertIn("1 Treffer",page);self.assertIn("Jetzt kaufen",page);self.assertIn("Werbung · Kauf beim Händler",page)
             self.assertNotIn("Other legitimate preview",page)
             self.assertEqual(s.lookup_product(s.product_path(fresh))[1]["_member"],True)
             s._first_sync_complete.set()
             self.assertEqual(s.publish_startup_partner_rows([fresh]),0)
+    def test_all_catalogue_labels_purchase_state_and_prioritizes_eligible(self):
+        preview=self.member(_member=False,title="A Preview Glove",offer_id="122456:124")
+        buy=self.member(title="Z Partner Glove")
+        with patch.dict(os.environ,self.config(),clear=True):
+            s._sync_rows["awin"]=[preview,buy]
+            s._sync_state["awin"]={"state":"ready"}
+            page=s.international_catalog_page({"q":["Glove"]},full=True).decode()
+            self.assertIn("1 Angebote mit Kaufvermittlung",page)
+            self.assertIn("2 Treffern",page)
+            self.assertIn("Produktvorschau · kein Kauflink verfügbar",page)
+            self.assertLess(page.index("Z Partner Glove"),page.index("A Preview Glove"))
+            self.assertIn('/produkte?q=Glove&amp;buy=1',page)
+            only=s.international_catalog_page({"q":["Glove"],"buy":["1"]},full=True).decode()
+            self.assertIn("Jetzt kaufen",only);self.assertIn("Werbung · Kauf beim Händler",only)
+            self.assertNotIn("A Preview Glove",only)
+            detail=s.public_product_page(preview,[preview,buy]).decode()
+            self.assertIn("Aktuell kaufbare Partnerangebote ansehen",detail)
+            self.assertNotIn("Tracking erlauben und zum Angebot",detail)
+
     def test_empty_partner_page_indicates_verification_not_zero(self):
         with patch.dict(os.environ,self.config(),clear=True):
             s._sync_rows["awin"]=[dict(self.member(),_member=False)]
@@ -637,7 +656,7 @@ class StartupPartnerTests(unittest.TestCase):
             self.assertIn("Verfügbarkeit wird aktualisiert",page)
             self.assertIn('http-equiv="refresh"',page)
             self.assertNotIn("Keine passenden aktuellen Angebote",page)
-            self.assertNotIn("Zum Kauf beim Partner",page)
+            self.assertNotIn(">Jetzt kaufen</a>",page)
             s._first_sync_complete.set()
             page=s.international_catalog_page({"buy":["1"]},full=True).decode()
             self.assertIn("0 Treffer",page)
