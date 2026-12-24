@@ -1413,7 +1413,22 @@ def unique_catalog_offers(offers):
 def eligible_catalog_offers(offers):
     return unique_catalog_offers(o for o in offers if affiliate_purchase_allowed(o))
 
-# Fixed neutral inline icons are purely category navigation, not product images.
+# Original authorized AI collage: Canva AaKpbo6GevJenMBtFJ4mZA / MAHeq6nmpQA.
+# Every fixed crop is an illustration, never a supplier product image.
+CATEGORY_PHOTO_ASSET = "sport-category-illustrations.webp"
+CATEGORY_PHOTO_CROPS = {
+    "sport-clothing": ("0% 0%", "Sportbekleidung und Handschuhe"),
+    "sport-other": ("33.333333% 0%", "Trinkflasche, Sporthandtuch und Zubehör"),
+    "sport-bags": ("66.666667% 0%", "Lenker- und Satteltaschen am Fahrrad"),
+    "sport-parts": ("100% 0%", "Kassette, Kette und Pedale"),
+    "sport-protection": ("0% 100%", "Fahrradhelm und Sportbrille"),
+    "sport-bikes": ("33.333333% 100%", "Fahrrad vor einer Küstenlandschaft"),
+    "sport-tools": ("66.666667% 100%", "Luftpumpe und Fahrradwerkzeug"),
+    "sport-tech": ("100% 100%", "Fahrradlampe und Fahrradcomputer"),
+}
+CATEGORY_PHOTO_NOTICE = '<p class="category-photo-notice">KI-Illustrationen · keine konkreten Produktabbildungen</p>'
+
+# Neutral icons remain for unillustrated categories and preview mode.
 _DEPARTMENT_ICONS={
     "sport-bags":'<path d="M6 8h12l2 13H4L6 8zM9 8V6a3 3 0 0 1 6 0v2"/>',
     "sport-protection":'<path d="M3 13a9 9 0 0 1 18 0v4H10l-3-3H3zM13 17v4"/>',
@@ -1454,7 +1469,13 @@ def department_cards(offers,pilot=False,groups=None):
         label=GROUP_LABELS.get(key,key)
         icon=_DEPARTMENT_ICONS.get(key,'<path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v6H4zM14 15h6v6h-6z"/>')
         attrs=('href="'+escape(department_group_href(key),quote=True)+'" data-group="'+escape(key,quote=True)+'"' if pilot else 'href="#produkte" data-department="'+escape(key,quote=True)+'"')
-        cards.append('<a class="department-card" '+attrs+'><span class="department-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+icon+'</svg></span><span class="department-name">'+escape(label)+'</span><small>'+str(count)+(' Angebote' if pilot else ' Produkte')+'</small></a>')
+        crop=CATEGORY_PHOTO_CROPS.get(key) if pilot else None
+        if crop and Path(__file__).with_name("ratgeber").joinpath(CATEGORY_PHOTO_ASSET).is_file():
+            position,description=crop
+            illustration='<span class="department-photo" role="img" aria-label="KI-Illustration: '+escape(description,quote=True)+'" style="background-position:'+position+'"></span>'
+        else:
+            illustration='<span class="department-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+icon+'</svg></span>'
+        cards.append('<a class="department-card" '+attrs+'>'+illustration+'<span class="department-name">'+escape(label)+'</span><small>'+str(count)+(' Angebote' if pilot else ' Produkte')+'</small></a>')
     return cards
 
 def international_catalog_page(params,pending=False,full=False):
@@ -1560,7 +1581,7 @@ def international_catalog_page(params,pending=False,full=False):
 
 PUBLIC_HOME_PRODUCTS_PER_CATEGORY=12
 
-def public_catalog(offers=None):
+def public_catalog(offers=None, *, category_section=""):
     from html import escape
     offers=approved_offers() if offers is None else offers
     if affiliate_pilot_enabled():
@@ -1580,7 +1601,7 @@ def public_catalog(offers=None):
         offers=sample
     live=commercial_ready()
     parts=['<section id="produkte" class="live-products" aria-labelledby="products-title"><div class="catalog-head"><div><p class="catalog-kicker">AC GLOBALSHOP · MARKTPLATZ</p><h2 id="products-title">Entdecke aktuelle Produkte</h2><p>Aktuelle Preise und Originalbilder aus Händlerdaten.</p></div><strong class="catalog-count">'+str(total)+' Produkte</strong></div>']
-    if affiliate_pilot_enabled(): parts.append(offer_illustrations(offers))
+    if affiliate_pilot_enabled(): parts.append(category_section)
     if study_mode():
         parts.append('<p><a class="hero-cta" href="/produkte">Alle '+str(total)+' EUR-Produkte und internationale Angebote durchsuchen →</a><br>Auf der Startseite: ausgewählte Produkte je Kategorie. Im vollständigen Katalog: Suche und Seitenwechsel.</p>')
     if affiliate_pilot_enabled():
@@ -1680,7 +1701,7 @@ EDITORIAL_STYLE="""<style>
 .topline{background:var(--navy);color:white;padding:8px 0;font-size:.76rem;letter-spacing:.02em}.topline .wrap{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.header-main{display:grid;grid-template-columns:220px 1fr auto;align-items:center;gap:26px;padding:23px 0}.brand{display:inline-flex;gap:10px;align-items:center;text-decoration:none;font-size:1.45rem;font-weight:800;letter-spacing:-.07em;white-space:nowrap}.brand-mark{background:var(--navy);color:white;width:42px;height:42px;display:grid;place-items:center;border-radius:12px;letter-spacing:-.08em;position:relative;font-size:1rem}.brand-mark:after{content:"";width:9px;height:9px;background:var(--orange);position:absolute;right:5px;bottom:5px;border-radius:50%}.brand em{color:var(--orange);font-style:normal}.mast-search{display:flex;align-items:center;border:1px solid #b4c0ce;border-radius:10px;overflow:hidden;background:#f8fafc}.mast-search input{width:100%;min-width:0;border:0;background:transparent;padding:14px;outline:none}.mast-search button{background:var(--orange);color:#fff;border:0;padding:14px 24px;cursor:pointer;font-weight:750}.mast-actions{display:flex;gap:18px;align-items:center;font-size:.84rem;font-weight:650}.mast-actions a{text-decoration:none;white-space:nowrap}
 .department-nav{border-block:1px solid var(--line);display:flex;gap:23px;overflow:auto;scrollbar-width:thin;white-space:nowrap;padding:12px 0;align-items:center}.department-nav a{text-decoration:none;font-size:.86rem;font-weight:650}.department-nav a:first-child{color:#ba451e}.department-nav a:hover{color:#ba451e}
 .hero-market{margin:22px 0 18px;border-radius:22px;background:linear-gradient(122deg,#172d46 0%,#203f59 60%,#304e61 100%);display:grid;grid-template-columns:1.05fr 1.15fr;gap:24px;overflow:hidden;padding:clamp(24px,4vw,56px);color:#fff;align-items:center;min-height:350px}.hero-eyebrow{font-size:.75rem;letter-spacing:.17em;font-weight:750;color:#ffcc9c}.hero-market h1{font-size:clamp(2.25rem,4.8vw,4.8rem);line-height:1.02;letter-spacing:-.065em;margin:14px 0}.hero-market p{max-width:40ch;color:#dce7f0;font-size:1rem}.hero-cta{display:inline-flex;background:#f8f3e8;color:#142439;border-radius:8px;padding:13px 20px;font-weight:750;text-decoration:none;margin-top:10px;gap:12px;align-items:center}.hero-visual{display:grid;grid-template-columns:1.15fr 1fr;grid-template-rows:repeat(2,minmax(100px,1fr));gap:13px;min-height:285px}.hero-tile{position:relative;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:15px;overflow:hidden;min-width:0;text-decoration:none;color:var(--ink)}.hero-tile:first-child{grid-row:span 2}.hero-tile img{width:100%;height:100%;max-height:230px;object-fit:contain;padding:18px}.hero-tile:first-child img{max-height:280px}.hero-tile .hero-tag{position:absolute;bottom:10px;left:10px;right:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f8fafbdf;border-radius:7px;padding:8px;font-size:.7rem}.hero-tag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hero-tag strong{white-space:nowrap;font-size:.83rem}.hero-visual:empty{display:none}.hero-visual.hero-illustration{display:block;margin:0;min-height:0;min-width:0;border-radius:16px;overflow:hidden;background:#13253c;border:1px solid #f8f3e824;box-shadow:0 12px 28px #10223855}.hero-illustration img{display:block;width:100%;height:auto;aspect-ratio:1672/941;object-fit:contain}.hero-illustration figcaption{padding:6px 11px;font-size:.7rem;color:#dce7f0;text-align:end;line-height:1.4}.trustline{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:12px;padding:14px 18px;gap:15px;font-size:.83rem}.trustline strong{display:block;font-size:.94rem}.trustline span{color:var(--muted)}
-.department-section{margin:32px 0}.section-title{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:16px}.section-title h2{font-size:clamp(1.35rem,2.6vw,2rem);letter-spacing:-.04em;margin:0}.section-title p{margin:0;color:var(--muted);font-size:.87rem}.department-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;max-width:1180px}.department-card{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;border:1px solid #dce5ec;border-radius:13px;text-align:center;text-decoration:none;padding:16px 10px;gap:8px;font-weight:700;min-width:0;min-height:125px;box-shadow:0 2px 12px #1730470c;transition:border-color .15s,transform .15s}.department-card:hover{border-color:var(--orange);transform:translateY(-2px)}.department-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:#f4f7fb;color:#21435e;flex:0 0 auto}.department-icon svg{width:29px;height:29px}.department-name{overflow-wrap:anywhere;line-height:1.2}.department-card img{display:block;width:100%;height:clamp(64px,6vw,100px);max-height:100px;aspect-ratio:auto;flex:0 0 auto;object-fit:contain;mix-blend-mode:multiply}.department-card small{font-weight:400;color:var(--muted)}.editorial-note{margin:22px 0 0;border-left:3px solid var(--orange);background:#fff7ee;padding:10px 14px;color:#5a4333;font-size:.83rem}
+.department-section{margin:32px 0}.section-title{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:16px}.section-title h2{font-size:clamp(1.35rem,2.6vw,2rem);letter-spacing:-.04em;margin:0}.section-title p{margin:0;color:var(--muted);font-size:.87rem}.department-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;max-width:1180px}.department-card{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;border:1px solid #dce5ec;border-radius:13px;text-align:center;text-decoration:none;padding:16px 10px;gap:8px;font-weight:700;min-width:0;min-height:125px;box-shadow:0 2px 12px #1730470c;transition:border-color .15s,transform .15s}.department-card:hover{border-color:var(--orange);transform:translateY(-2px)}.department-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:#f4f7fb;color:#21435e;flex:0 0 auto}.department-icon svg{width:29px;height:29px}.department-photo{display:block;width:min(100%,142px);aspect-ratio:85/96;flex:0 0 auto;border-radius:9px;background-image:url("/ratgeber/sport-category-illustrations.webp");background-size:400% 200%;background-repeat:no-repeat;background-color:#edf1f5}.category-photo-notice{margin:0 0 9px;font-size:.78rem;color:var(--muted);text-align:left}#produkte>.department-section{margin:18px 0 20px}.department-name{overflow-wrap:anywhere;line-height:1.2}.department-card img{display:block;width:100%;height:clamp(64px,6vw,100px);max-height:100px;aspect-ratio:auto;flex:0 0 auto;object-fit:contain;mix-blend-mode:multiply}.department-card small{font-weight:400;color:var(--muted)}.editorial-note{margin:22px 0 0;border-left:3px solid var(--orange);background:#fff7ee;padding:10px 14px;color:#5a4333;font-size:.83rem}
 .catalog-category-heading{grid-column:1/-1;font-size:1.3rem!important;font-weight:750;margin:22px 0 2px;padding:14px 0 8px;border-bottom:2px solid #e1e6ec;color:#142439;letter-spacing:-.025em}.catalog-more{display:block;margin:22px auto 0;padding:12px 25px;border:1px solid #b4c0ce;border-radius:10px;background:#13253c;color:#fff;font-weight:700;cursor:pointer}.catalog-more[hidden]{display:none}.live-image img{image-rendering:auto}
 .live-products{margin:32px 0!important;padding:0!important}.catalog-head h2{font-size:clamp(1.5rem,3vw,2.4rem)!important;color:var(--ink)!important}.catalog-kicker,.product-category{color:#9e3e20!important}.catalog-head p{color:var(--muted)}.catalog-controls{background:#f2f5f8!important;border:1px solid var(--line)}.catalog-controls input,.catalog-controls select{border-color:#cdd6df!important;color:var(--ink)!important}.catalog-count{border-color:var(--line)!important}.live-product-grid{grid-template-columns:repeat(auto-fill,minmax(235px,1fr))!important;gap:18px!important}.live-product{padding:14px!important;border:1px solid var(--line)!important;box-shadow:none!important;border-radius:13px!important;gap:8px!important;position:relative;min-width:0}.live-image{background:#fff!important;border:0!important;aspect-ratio:1/1!important;border-radius:9px!important}.live-image img{padding:9px!important;object-fit:contain!important}.live-image.no-photo,.photo-empty{background:#f2f4f6!important;color:var(--muted);padding:12px;font-size:.8rem}.live-product h3{color:var(--ink)!important;font-size:1rem!important;font-weight:650;line-height:1.4!important;min-height:2.8em}.live-product .market{color:var(--muted)!important}.live-price{color:var(--ink)!important;font-size:1.65rem!important;letter-spacing:-.045em}.live-product p{color:var(--muted)}.detail-link{background:var(--navy)!important;color:white!important;border:none!important;border-radius:8px!important;font-size:.85rem;padding:12px 6px!important}.live-buy{background:#d74e22!important}.catalog-tools button,.card-actions button{border-color:var(--line)!important;color:var(--ink)!important}.card-actions{font-size:.75rem!important}.catalog-tools button[aria-pressed=true],.card-actions button[aria-pressed=true]{background:#ffe8d6!important}.catalog-status{color:var(--muted)}
 .utility-zone{margin:36px 0;padding:24px;background:#f3f6f9;border-radius:16px}.utility-zone h2{margin-top:0}.notice{padding:14px 0;margin:12px 0}.films{margin:36px 0}.films .film-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.film-card{padding:16px;border:1px solid var(--line);border-radius:12px;background:#fff}.film-card h3{margin:0 0 4px}.film-link{font-weight:650;color:var(--ink)}footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--muted);font-size:.85rem;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -1772,14 +1793,14 @@ def public_landing():
         tiles=department_cards((),pilot=True,groups=groups)
     else:
         tiles=department_cards(offers)
-    category_section='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Direkt zu den verfügbaren Kategorien.</p></div>'+('<a href="/produkte?buy=1">Alle ansehen →</a>' if affiliate_pilot_enabled() else '<a href="#produkte" data-department="all">Alle ansehen →</a>')+'</div><div class="department-grid">'+''.join(tiles)+'</div></section>' if tiles else ''
+    category_section='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Direkt zu den verfügbaren Kategorien.</p></div>'+('<a href="/produkte?buy=1">Alle ansehen →</a>' if affiliate_pilot_enabled() else '<a href="#produkte" data-department="all">Alle ansehen →</a>')+'</div>'+ (CATEGORY_PHOTO_NOTICE if any('class="department-photo"' in card for card in tiles) else '') +'<div class="department-grid">'+''.join(tiles)+'</div></section>' if tiles else ''
     page='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC GlobalShop – International shoppen &amp; Preise vergleichen</title><meta name="description" content="Entdecke aktuelle Produkte internationaler Händler. Finde passende Angebote, vergleiche Preise und erkunde unsere Einkaufswelten."><meta name="robots" content="index,follow"><link rel="canonical" href="__SITE__"><meta property="og:url" content="__SITE__"><meta property="og:title" content="AC GlobalShop – Shopping ohne Grenzen"><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"AC GlobalShop","url":"__SITE__"}</script>'+APP_HEAD+PUBLIC_CATALOG_STYLE+EDITORIAL_STYLE+'</head><body>'
     page+='<div class="topline"><div class="wrap"><span>AC GlobalShop · International Shopping</span><span>EUR € · International</span></div></div><div class="wrap"><header class="header-main"><a href="/" class="brand" aria-label="AC GlobalShop Startseite"><span class="brand-mark">AC</span><span>Global<em>Shop</em></span></a><form id="mast-search" class="mast-search" action="#produkte"><input id="mast-query" type="search" aria-label="Produkte suchen" placeholder="Was suchst du? Produkte, Marken, Händler …"><button type="submit">Suchen</button></form><div class="mast-actions"><a href="#produkte">Produkte</a><a href="#ac-app">Preisrechner</a></div></header><nav class="department-nav" aria-label="Produktkategorien">'+nav+'</nav><main>'
     page+='<section class="hero-market"><div><div class="hero-eyebrow">SHOPPING OHNE GRENZEN</div><h1>Entdecken.<br>Vergleichen.<br>Auswählen.</h1><p>Eine Welt voller Produkte – entdecke aktuelle Preise und Angebote internationaler Händler an einem Ort.</p><a class="hero-cta" href="#produkte">Jetzt Produkte entdecken <span aria-hidden="true">→</span></a></div>'+hero+'</section>'
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Internationale Auswahl</strong><span>Mehrere Händler und Märkte</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Zielmarkt beachten</span></div></div>'
     if affiliate_pilot_enabled(): page+='<aside class="editorial-note">Ausgewählte Partnerangebote: Kauf beim Händler. Andere Produkte bleiben Vorschau.</aside>'
     elif not live: page+='<aside class="editorial-note">Produktvorschau · Kaufvermittlung nach kommerzieller Freischaltung. In Vorbereitung sind ausschließlich die Kauf- und Provisionsfunktionen.</aside>'
-    page+=category_section+public_catalog()+international_catalog_link() if affiliate_pilot_enabled() else category_section+international_catalog_link()+public_catalog()
+    page+=public_catalog(category_section=category_section)+international_catalog_link() if affiliate_pilot_enabled() else category_section+international_catalog_link()+public_catalog()
     if affiliate_pilot_enabled(): page+=secondary_shop_resources()+'<details class="shop-secondary"><summary>Weitere Rechner, Kaufberatung und Projektfilme</summary>'
     page+='<section class="utility-zone"><h2>Hilfreich vor dem Kauf</h2><p>Vergleiche den Gesamtpreis einschließlich Versand und nutze unsere Einkaufshilfen.</p>'+APP_PANEL+'</section>'
     # Keep legacy project films accessible in a secondary section; no distracting old ads in the hero.
@@ -1838,9 +1859,10 @@ def study_catalog_landing():
         page+=preview_campaign(len(offers))
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>'+('Kauf beim Partner' if affiliate_pilot_enabled() else 'Produktvorschau')+'</strong><span>'+('Bestellung und Versand beim Händler' if affiliate_pilot_enabled() else 'Keine Bestellungen')+'</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Datenstand beachten</span></div></div>'
     if not pilot: page+=auswahl.home()
-    if tiles: page+='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div>'+('<a href="/produkte?buy=1">Alle ansehen →</a>' if pilot else '<a href="#produkte" data-department="all">Alle ansehen →</a>')+'</div><div class="department-grid">'+''.join(tiles)+'</div></section>'
+    category_section='<section id="kategorien" class="department-section"><div class="section-title"><div><h2>Entdecke unsere Einkaufswelten</h2><p>Produktkategorien zur unverbindlichen Ansicht.</p></div>'+('<a href="/produkte?buy=1">Alle ansehen →</a>' if pilot else '<a href="#produkte" data-department="all">Alle ansehen →</a>')+'</div>'+ (CATEGORY_PHOTO_NOTICE if any('class="department-photo"' in card for card in tiles) else '') +'<div class="department-grid">'+''.join(tiles)+'</div></section>' if tiles else ''
+    if not pilot: page+=category_section
     if pilot:
-        page+=public_catalog(offers).replace('<h2 id="products-title">Entdecke aktuelle Produkte</h2>','<h2 id="products-title">Aktuelle Angebote</h2>',1).replace(' EUR-Produkte und internationale Angebote durchsuchen →',' kaufbaren Angebote durchsuchen →',1)
+        page+=public_catalog(offers,category_section=category_section).replace('<h2 id="products-title">Entdecke aktuelle Produkte</h2>','<h2 id="products-title">Aktuelle Angebote</h2>',1).replace(' EUR-Produkte und internationale Angebote durchsuchen →',' kaufbaren Angebote durchsuchen →',1)
         page+=international_catalog_link()+secondary_shop_resources()
         page=page.replace('Produktkategorien zur unverbindlichen Ansicht.','Finde aktuell kaufbare Produkte nach Kategorie.',1)
     else:
@@ -2396,7 +2418,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.do_GET()
         if urlsplit(self.path).path[1:] in europe.LANGS and study_mode():
             return self.do_GET()
-        if urlsplit(self.path).path in {"/ratgeber/"+asset for asset in offer_illustration_assets() | {"hero-shopping.webp"}}:
+        if urlsplit(self.path).path in {"/ratgeber/"+asset for asset in offer_illustration_assets() | {"hero-shopping.webp",CATEGORY_PHOTO_ASSET}}:
             return self.do_GET()
         if urlsplit(self.path).path in {"/ratgeber/"+slug+".jpg" for slug in (*kaufhilfe.GUIDES,*auswahl.GROUPS,*europe.POSTERS)}:
             return self.do_GET()
@@ -2437,7 +2459,7 @@ class Handler(BaseHTTPRequestHandler):
             try: poster=(Path(__file__).parent/path[1:]).read_bytes()
             except OSError: return self.send_body(404,b"Not found")
             return self.send_body(200,poster,"image/jpeg",{"Cache-Control":"public, max-age=3600"})
-        if path in {"/ratgeber/"+asset for asset in offer_illustration_assets() | {"hero-shopping.webp"}}:
+        if path in {"/ratgeber/"+asset for asset in offer_illustration_assets() | {"hero-shopping.webp",CATEGORY_PHOTO_ASSET}}:
             try: img=(Path(__file__).parent/path[1:]).read_bytes()
             except OSError: return self.send_body(404,b"Not found")
             return self.send_body(200,img,"image/webp",{"Cache-Control":"public, max-age=604800"})
