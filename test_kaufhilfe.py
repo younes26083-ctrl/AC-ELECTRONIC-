@@ -202,6 +202,42 @@ class TestGuides(unittest.TestCase):
                 c.close()
                 httpd.shutdown()
 
+    def test_compact_home_language_and_pilot_resources(self):
+        # Check both home renderers; actual provider eligibility remains separate.
+        for renderer in (server.public_landing, server.study_catalog_landing):
+            with patch.object(server,"affiliate_pilot_enabled",return_value=True), patch.object(server,"approved_offers",return_value=[]):
+                page=renderer().decode()
+                self.assertEqual(page.count('class="home-language"'),1)
+                self.assertLess(page.index('class="home-language"'),page.index('class="department-nav"'))
+                self.assertLess(page.index('class="home-language"'),page.index('<main>'))
+                picker=page.split('class="home-language"',1)[1].split('</details>',1)[0]
+                for lang,label in europe.LANGS.items():
+                    self.assertIn('href="/'+lang+'" lang="'+lang+'" hreflang="'+lang+'"',picker)
+                    self.assertIn(label,picker)
+                self.assertIn('Produktdetails können weiterhin auf Deutsch sein',picker)
+                self.assertNotIn('Deine nächste<br>Entdeckung.',page)
+                self.assertNotIn('class="acgrid"',page)
+                self.assertNotIn('class="ac-campaign"',page)
+                self.assertEqual(page.count('id="vergleich"'),1)
+                self.assertIn('Historische Preisbeispiele vom 19.12.2026',page)
+                self.assertIn('Keine aktuellen Live-Preise oder Verfügbarkeitszusagen',page)
+                self.assertLess(page.index('id="products-title"'),page.index('id="vergleich"'))
+                for slug in (*auswahl.GROUPS,*guides.GUIDES):
+                    self.assertIn('href="/'+slug+'"',page)
+                self.assertNotIn('aria-label="Illustrative Einkaufswelten"',page)
+                self.assertIn('href="/produkte?buy=1"',page)
+        with patch.object(server,"affiliate_pilot_enabled",return_value=False), patch.object(server,"approved_offers",return_value=[]):
+            page=server.study_catalog_landing().decode()
+            self.assertEqual(page.count('class="home-language"'),1)
+            self.assertLess(page.index('class="home-language"'),page.index('class="department-nav"'))
+            self.assertIn('Deine nächste<br>Entdeckung.',page)
+            self.assertIn('class="acgrid"',page)
+            self.assertIn('Redaktionelle Vorschau · keine Kaufangebote',page)
+        # Reject inappropriate and absent generated assets; no broken images.
+        with patch.object(server,"OFFER_ILLUSTRATIONS",(("sport","../x.webp","Test"),("sport","hero-shopping.webp","Test"),("sport","not-existing.webp","Test"))):
+            self.assertEqual(server.offer_illustration_assets(),{"not-existing.webp"})
+            self.assertEqual(server.offer_illustrations([{"category":"sport"}]),"")
+
     def test_filtering(self):
         for k,t,bad in [('hose','Black pants','Black shoes'),('reise','Austria eSIM 1 GB','France eSIM 1 GB'),('tasten','ISO Keyboard','Keyboard Carrying Case')]:
             o=offer(title=t)
