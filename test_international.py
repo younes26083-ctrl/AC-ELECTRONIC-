@@ -188,3 +188,93 @@ class DeliveryDestinationTests(unittest.TestCase):
                         self.assertIn('id="ac-awin-panel" class="ac-awin-panel" lang="'+lang+'"',body)
                         self.assertIn(s.awin_consent.COPY[lang][3],body)
                 finally:c.close();httpd.shutdown()
+
+    def test_source_currency_and_all_catalog_visible_copy_in_every_locale(self):
+        from html import escape
+        from html.parser import HTMLParser
+        from urllib.parse import urlencode
+        import re
+        fx=test_server.StartupPartnerTests()
+        usd=fx.member(gtin="",title="Fixture USD drill",merchant_id="131974",offer_id="131974:801",
+                      market="US",currency="USD",price_cents=12345,_member=False,
+                      url="https://www.awin1.com/pclick.php?a=3184717&m=131974&p=801")
+        gbp=dict(usd,title="Fixture GBP drill",market="GB",currency="GBP",price_cents=987,offer_id="131974:802",
+                 url="https://www.awin1.com/pclick.php?a=3184717&m=131974&p=802")
+        eur=fx.member(gtin="",title="Fixture EUR drill",offer_id="122456:803",shipping_country="DE",price_cents=2150,
+                      url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p=803")
+        ready=threading.Event();ready.set()
+        self.assertEqual(set(s.CATALOG_PAGE_I18N),set(s.europe.LANGS))
+        # JPY is currently rejected by the approved source importer (unchanged).
+        # Exercise the direct formatting boundary with integer minor-unit test
+        # inputs, not a fictional production JPY product or altered currency gate.
+        test_amounts={"USD":12345,"GBP":987,"JPY":123400,"EUR":2150}
+        class PriceParser(HTMLParser):
+            def __init__(self):super().__init__();self.currency=None;self.inprice=False;self.prices={}
+            def handle_starttag(self,t,a):
+                a=dict(a)
+                if t=="article" and a.get("class")=="product":self.currency=a["data-currency"]
+                if t=="strong" and a.get("class")=="price":self.inprice=True
+            def handle_data(self,text):
+                if self.inprice:self.prices[self.currency]=self.prices.get(self.currency,"")+text
+            def handle_endtag(self,t):
+                if t=="strong":self.inprice=False
+        with patch.dict(os.environ,fx.config(),clear=True),patch.dict(s._sync_rows,{"awin":[usd,gbp,eur]}),patch.dict(s._sync_state,{"awin":{"state":"ready"}}),patch.object(s,"_first_sync_complete",ready):
+            with s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start()
+                c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
+                try:
+                    def get(base,lang,**params):
+                        url=base+"?"+urlencode(dict(lang=lang,**params))
+                        c.request("GET",url);reply=c.getresponse();body=reply.read().decode()
+                        self.assertEqual(reply.status,200,url)
+                        self.assertEqual(reply.getheader("X-Robots-Tag"),"noindex, follow")
+                        return body
+                    for lang in s.europe.LANGS:
+                        decimal="." if lang in ("en","hi") else ("٫" if lang=="ar" else ",")
+                        exact={code:str(n//100)+decimal+f"{n%100:02d} "+code for code,n in test_amounts.items()}
+                        for code,n in test_amounts.items():
+                            self.assertEqual(s.catalog_source_price(n,code,lang),exact[code],(lang,code))
+                        copy=s.CATALOG_PAGE_I18N[lang]
+                        page=get("/international",lang)
+                        parser=PriceParser();parser.feed(page)
+                        self.assertEqual(parser.prices,{c:exact[c] for c in ("USD","GBP")},lang)
+                        self.assertIn("<title>"+escape(copy["global_title"])+" | AC GlobalShop</title>",page)
+                        self.assertIn("<h1>"+escape(copy["global_heading"])+"</h1>",page)
+                        self.assertIn(escape(copy["results"].format(n=2,page=1,pages=1)),page)
+                        for key in ("pilot_disclosure","preview_badge","preview_cta","grid_aria","pagination","footer","imprint","privacy"):
+                            self.assertIn(escape(copy[key]),page,(lang,key))
+                        self.assertNotIn('id="affiliate-offer-link"',page)
+                        self.assertNotIn(usd["url"],page);self.assertNotIn(gbp["url"],page)
+                        self.assertIn(s.awin_consent.COPY[lang][3],page)
+                        full=get("/produkte",lang,buy="0",q="Fixture")
+                        parser=PriceParser();parser.feed(full)
+                        self.assertEqual(parser.prices,{c:exact[c] for c in ("USD","GBP","EUR")},lang)
+                        self.assertIn("<h1>"+escape(copy["full_heading"])+"</h1>",full)
+                        for key in ("buy_only","all_catalog","show_eligible","preview_badge","ad_badge","purchase","preview_cta"):
+                            self.assertIn(escape(copy[key]),full,(lang,key))
+                        self.assertIn(escape(copy["eligible_count"].format(n=1)),full)
+                        paid=get("/produkte",lang,buy="1",q="Fixture")
+                        self.assertIn("<h1>"+escape(copy["partner_heading"])+"</h1>",paid)
+                        for key in ("partner_only","partner_payment","purchase","ad_badge"):
+                            self.assertIn(escape(copy[key]),paid,(lang,key))
+                        self.assertNotIn("Fixture USD drill",paid)
+                        self.assertNotIn("Fixture GBP drill",paid)
+                        jpy=get("/international",lang,currency="JPY")
+                        self.assertIn(escape(copy["results"].format(n=0,page=1,pages=1)),jpy)
+                        self.assertNotIn('article class="product"',jpy)
+                finally:c.close();httpd.shutdown()
+
+    def test_all_catalog_pagination_labels_keep_locale(self):
+        fx=test_server.StartupPartnerTests()
+        rows=[fx.member(title="Fixture item "+str(i),gtin="",offer_id="122456:"+str(9000+i),
+                        shipping_country="DE",url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(9000+i))
+              for i in range(100)]
+        from html import escape
+        with patch.dict(os.environ,fx.config(),clear=True),patch.object(s,"approved_offers",return_value=rows):
+            for lang in s.europe.LANGS:
+                copy=s.CATALOG_PAGE_I18N[lang]
+                body=s.international_catalog_page({"buy":["1"],"page":["2"],"delivery":["DE"],"lang":[lang]},full=True).decode()
+                self.assertIn(escape(copy["results"].format(n=100,page=2,pages=3)),body)
+                for key in ("previous","next"):
+                    self.assertIn(">"+escape(copy[key])+"</a>",body)
+                if lang!="de":self.assertIn("&amp;lang="+lang,body)
