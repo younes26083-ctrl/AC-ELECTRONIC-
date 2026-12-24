@@ -642,6 +642,36 @@ class StartupPartnerTests(unittest.TestCase):
             page=s.international_catalog_page({"buy":["1"]},full=True).decode()
             self.assertIn("0 Treffer",page)
             self.assertNotIn("Partnerangebote werden geprüft",page)
+    def test_partner_copy_keeps_consent_and_disclosure(self):
+        from html import unescape
+        from urllib.parse import parse_qs
+        import re
+        row=self.member(shop="ROCKBROS & Partner")
+        with patch.dict(os.environ,self.config(),clear=True):
+            page=s.public_product_page(row,[row]).decode()
+            self.assertIn("Werbung · Partnerangebot",page)
+            self.assertIn("Du bestellst direkt bei ROCKBROS &amp; Partner.",page)
+            self.assertIn("Provision erhalten",page)
+            self.assertIn("Deine Datenschutzwahl",page)
+            self.assertIn("Tracking-Cookies",page)
+            self.assertIn('href="/datenschutz"',page)
+            self.assertIn("Awin-Datenschutz",page)
+            links=re.findall(r'<a class="buy" href="([^"]+)" rel="sponsored nofollow noopener noreferrer" target="_blank">([^<]+)</a>',page)
+            self.assertEqual(len(links),2)
+            for (href,label),choice in zip(links,("1","0")):
+                actual=urlsplit(unescape(href))
+                expected=urlsplit(row["url"])
+                self.assertEqual((actual.scheme,actual.netloc,actual.path),(expected.scheme,expected.netloc,expected.path))
+                q=parse_qs(actual.query)
+                self.assertEqual(q.pop("cons"),[choice])
+                self.assertEqual(q,parse_qs(expected.query))
+            self.assertEqual([label for _,label in links],["Tracking erlauben und zum Angebot","Ohne Tracking zum Angebot"])
+            self.assertIn('class="affiliate-actions"',page)
+            self.assertIn("Uhr (deutsche Zeit)",page)
+            self.assertNotIn("Datenstand:",page)
+            blocked=s.public_product_page(dict(row,_member=False),[row]).decode()
+            self.assertNotIn('class="affiliate-actions"',blocked)
+            self.assertIn("Ein Partnerlink zum Kauf ist noch nicht verfügbar.",blocked)
     def test_startup_never_promotes_without_legal_gate(self):
         cfg=self.config();cfg.pop("AC_AFFILIATE_PRIVACY_APPROVED")
         with patch.dict(os.environ,cfg,clear=True):
