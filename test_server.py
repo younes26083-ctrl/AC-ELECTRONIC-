@@ -505,7 +505,7 @@ class Tests(unittest.TestCase):
         self.assertIn('background-size:400% 200%',s.EDITORIAL_STYLE)
         self.assertEqual(s.department_cards([],pilot=True,groups={}),[])
         self.assertNotIn('department-photo',s.department_cards([],pilot=False,groups={"sports":1})[0])
-        with patch.dict(os.environ,{},clear=True),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+        with patch.dict(os.environ,{"PREVIEW_USER":"fixture","PREVIEW_PASSWORD":"fixture"},clear=True),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
             threading.Thread(target=httpd.serve_forever,daemon=True).start()
             conn=http.client.HTTPConnection(*httpd.server_address,timeout=3)
             try:
