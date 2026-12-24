@@ -1172,9 +1172,9 @@ def affiliate_choice_html(o):
     consent=escape(consent_link(o["url"],1),quote=True)
     declined=escape(consent_link(o["url"],0),quote=True)
     return ('<section aria-label="Partnerangebot" class="affiliate-choice"><div class="affiliate-disclosure"><span class="affiliate-kicker">Werbung · Partnerangebot</span>'
-            '<h2>Zum Angebot beim Händler</h2><p>Du bestellst direkt bei '+escape(o["shop"])+'. Dort erfolgen auch Zahlung, Versand und Rückgabe. Bei einem Kauf über unseren Partnerlink können wir eine Provision erhalten.</p></div>'
-            '<div class="affiliate-privacy"><h3 id="affiliate-privacy-title">Deine Datenschutzwahl</h3><p>Beide Optionen führen zum Angebot beim Händler. Mit deiner Zustimmung kann Awin den Klick und einen späteren Kauf über Tracking-Cookies zuordnen. Ohne Zustimmung setzt Awin kein Tracking-Cookie.</p>'
-            '<div class="affiliate-actions" role="group" aria-labelledby="affiliate-privacy-title"><a class="buy" href="'+consent+'" rel="sponsored nofollow noopener noreferrer" target="_blank">Tracking erlauben und zum Angebot</a>'
+            '<h2>Dein ausgewähltes Angebot</h2><p>Bestelle bei '+escape(o["shop"])+'. Kauf, Zahlung, Versand und Rückgabe erfolgen direkt dort. Bei qualifizierten Käufen können wir eine Provision erhalten.</p></div>'
+            '<div class="affiliate-privacy"><h3 id="affiliate-privacy-title">So öffnest du dein Angebot</h3><p>Beide Wege führen zum selben Angebot. Mit deiner Zustimmung kann Awin Klick und Kauf über Tracking-Cookies zuordnen. Ohne Zustimmung setzt Awin kein Tracking-Cookie.</p>'
+            '<div class="affiliate-actions" role="group" aria-labelledby="affiliate-privacy-title"><a class="buy" href="'+consent+'" rel="sponsored nofollow noopener noreferrer" target="_blank">Mit Tracking zum Angebot</a>'
             '<a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank">Ohne Tracking zum Angebot</a></div>'
             '<p class="affiliate-privacy-links"><a href="/datenschutz">Datenschutz</a> · <a href="https://www.awin.com/de/datenschutzerklarung" rel="noopener noreferrer" target="_blank">Awin-Datenschutz</a></p></div></section>')
 APP_HEAD = """<meta name="theme-color" content="#183c30"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-192.png">"""

@@ -847,7 +847,7 @@ class StartupPartnerTests(unittest.TestCase):
             self.assertNotIn("A Preview Glove",only)
             detail=s.public_product_page(preview,[preview,buy]).decode()
             self.assertIn("Aktuell kaufbare Partnerangebote ansehen",detail)
-            self.assertNotIn("Tracking erlauben und zum Angebot",detail)
+            self.assertNotIn("Mit Tracking zum Angebot",detail)
 
     def test_empty_partner_page_indicates_verification_not_zero(self):
         with patch.dict(os.environ,self.config(),clear=True):
@@ -871,9 +871,11 @@ class StartupPartnerTests(unittest.TestCase):
         with patch.dict(os.environ,self.config(),clear=True):
             page=s.public_product_page(row,[row]).decode()
             self.assertIn("Werbung · Partnerangebot",page)
-            self.assertIn("Du bestellst direkt bei ROCKBROS &amp; Partner.",page)
+            self.assertIn("Bestelle bei ROCKBROS &amp; Partner.",page)
             self.assertIn("Provision erhalten",page)
-            self.assertIn("Deine Datenschutzwahl",page)
+            self.assertIn("Kauf, Zahlung, Versand und Rückgabe erfolgen direkt dort.",page)
+            self.assertIn("Ohne Zustimmung setzt Awin kein Tracking-Cookie.",page)
+            self.assertIn("So öffnest du dein Angebot",page)
             self.assertIn("Tracking-Cookies",page)
             self.assertIn('href="/datenschutz"',page)
             self.assertIn("Awin-Datenschutz",page)
@@ -886,9 +888,9 @@ class StartupPartnerTests(unittest.TestCase):
                 q=parse_qs(actual.query)
                 self.assertEqual(q.pop("cons"),[choice])
                 self.assertEqual(q,parse_qs(expected.query))
-            self.assertEqual([label for _,label in links],["Tracking erlauben und zum Angebot","Ohne Tracking zum Angebot"])
+            self.assertEqual([label for _,label in links],["Mit Tracking zum Angebot","Ohne Tracking zum Angebot"])
             self.assertIn('class="affiliate-actions"',page)
-            self.assertIn('Beide Optionen führen zum Angebot beim Händler.',page)
+            self.assertIn('Beide Wege führen zum selben Angebot.',page)
             self.assertIn('role="group" aria-labelledby="affiliate-privacy-title"',page)
             self.assertEqual(page.count('id="affiliate-privacy-title"'),1)
             self.assertIn("Uhr (deutsche Zeit)",page)
@@ -954,7 +956,7 @@ class StartupPartnerTests(unittest.TestCase):
                 self.assertLess(listing.index("41,98 €"),listing.index(">Jetzt kaufen</a>"))
                 detail=s.public_product_page(rock,[rock]).decode()
                 self.assertIn("41,98 €",detail)
-                self.assertIn("Tracking erlauben und zum Angebot",detail)
+                self.assertIn("Mit Tracking zum Angebot",detail)
             dt.now.return_value=datetime(2026,12,29,12,tzinfo=timezone.utc)
             self.assertFalse(s.shipping_quote(rock)["holiday"])
             dt.now.return_value=datetime(2027,1,2,12,tzinfo=timezone.utc)
