@@ -491,39 +491,62 @@ def getgoods_at_feed(key, directory_row):
 
 def getgoods_at_offers(feed, payload):
     # Separate bounded reserve, so the existing preview catalog does not lose its slots.
-    if feed.get("pilot")!="getgoods_at_wera" or feed.get("merchant_id")!="17430" or feed.get("region")!="AT" or feed.get("membership") not in ("active","joined"): return []
+    # Diagnostic counters contain only fixed labels and numbers, never row data,
+    # provider URLs, account credentials, or customer details.
+    counters={}
+    def reject(code):
+        counters[code]=counters.get(code,0)+1
+    def finish(rows,accepted):
+        print("getgoods_validation_summary "+json.dumps({"rows":rows,"accepted":len(accepted),"rejected":counters}),flush=True)
+        return accepted
+    if feed.get("pilot")!="getgoods_at_wera" or feed.get("merchant_id")!="17430" or feed.get("region")!="AT" or feed.get("membership") not in ("active","joined"):
+        reject("unapproved_feed_identity"); return finish(0,[])
     dt=catalog_timestamp(feed.get("last_imported")); now=datetime.now(timezone.utc)
-    if not dt or not now-timedelta(hours=24)<=dt<=now+timedelta(minutes=5): return []
+    if not dt or not now-timedelta(hours=24)<=dt<=now+timedelta(minutes=5):
+        reject("directory_timestamp_invalid_or_stale"); return finish(0,[])
     if not payload.startswith(b"\x1f\x8b"): raise ValueError("unexpected filtered feed format")
     with gzip.GzipFile(fileobj=io.BytesIO(payload)) as gz: raw=gz.read(12_000_001)
     if len(raw)>12_000_000: raise ValueError("filtered feed exceeds size limit")
     reader=csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
     required={"data_feed_id","merchant_id","merchant_name","brand_name","condition","in_stock","is_for_sale","currency","delivery_time","ean","merchant_deep_link","aw_deep_link","merchant_image_url","search_price","delivery_cost","product_name"}
     if not reader.fieldnames or not required.issubset(reader.fieldnames): raise ValueError("filtered feed missing required columns")
-    out=[]; seen=set()
+    out=[]; seen=set(); rows=0
     for i,row in enumerate(reader):
         if i>=5000: raise ValueError("filtered feed exceeds row cap")
-        if any(row.get(k)!=v for k,v in {"data_feed_id":"40071","merchant_id":"17430","merchant_name":"getgoods DE","brand_name":"Wera","condition":"neu","in_stock":"1","is_for_sale":"1","currency":"EUR","delivery_time":"Auf Lager, Lieferzeit 3-4 Werktage"}.items()): continue
+        rows+=1
+        mismatch=next((k for k,v in {"data_feed_id":"40071","merchant_id":"17430","merchant_name":"getgoods DE","brand_name":"Wera","condition":"neu","in_stock":"1","is_for_sale":"1","currency":"EUR","delivery_time":"Auf Lager, Lieferzeit 3-4 Werktage"}.items() if row.get(k)!=v),None)
+        if mismatch:
+            reject("row_"+mismatch); continue
         gtin=(row.get("product_GTIN") or row.get("ean") or "").strip()
-        if not gtin_ok(gtin) or gtin in seen: continue
+        if not gtin_ok(gtin) or gtin in seen:
+            reject("gtin_invalid_or_duplicate"); continue
         # A direct merchant URL, never followed for tracking tests, explicitly identifies Austria.
         try:
             u=urlsplit(row["merchant_deep_link"])
-            if u.scheme!="https" or u.hostname!="www.getgoods.com" or u.username or u.password or u.port not in (443,None) or parse_qs(u.query).get("dciso")!=["AT"]: continue
-        except ValueError: continue
+            if u.scheme!="https" or u.hostname!="www.getgoods.com" or u.username or u.password or u.port not in (443,None) or parse_qs(u.query).get("dciso")!=["AT"]:
+                reject("merchant_url_or_market_invalid"); continue
+        except ValueError:
+            reject("merchant_url_or_market_invalid"); continue
         link=row["aw_deep_link"]
         offer_id=awin_offer_id(link,"17430")
-        if not offer_id: continue
+        if not offer_id:
+            reject("tracking_link_invalid"); continue
         price=cents(row["search_price"]); shipping=cents(row["delivery_cost"])
         title=verified_text(row["product_name"]); image=product_image_url(row["merchant_image_url"])
-        if not price or shipping is None or not title or not image or urlsplit(image).hostname!="asset.re-in.de": continue
+        if not price or shipping is None or not title or not image or urlsplit(image).hostname!="asset.re-in.de":
+            reject("price_shipping_title_image_invalid"); continue
         stamp=(row.get("last_updated") or "").strip()
         checked=catalog_timestamp(stamp) if stamp else dt
-        if not checked or not now-timedelta(hours=24)<=checked<=now+timedelta(minutes=5): continue
+        if not checked:
+            reject("row_timestamp_invalid"); continue
+        if not now-timedelta(hours=24)<=checked<=now+timedelta(minutes=5):
+            reject("row_timestamp_stale_or_future"); continue
         seen.add(gtin)
         out.append({"network":"awin","market":"AT","merchant_id":"17430","gtin":gtin,"offer_id":offer_id,"title":title,"shop":"getgoods DE","category":"tools","price_cents":price,"shipping_cents":shipping,"currency":"EUR","url":link,"image_url":image,"image_urls":[image],"brand":"Wera","supplier_description":supplier_description(row),"shipping_country":"AT","delivery_time":"3–4 Werktage","stock_status":"in_stock","checked_at":checked.isoformat(),"_member":True})
     # If the provider grows, cap deterministically by valid GTIN; don't claim all rows were imported.
-    return sorted(out,key=lambda x:x["gtin"])[:GETGOODS_AT_LIMIT]
+    accepted=sorted(out,key=lambda x:x["gtin"])[:GETGOODS_AT_LIMIT]
+    if len(out)>len(accepted): counters["row_limit"]=len(out)-len(accepted)
+    return finish(rows,accepted)
 
 def awin_refresh():
     global _last_directory, _last_full_scan

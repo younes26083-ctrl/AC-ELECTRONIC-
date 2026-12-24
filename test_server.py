@@ -259,6 +259,36 @@ class Tests(unittest.TestCase):
         self.assertIn("rel=\"noopener noreferrer\"",h)
         self.assertNotIn("<video",h)
         self.assertNotIn("GlobalShop AI",h)
+    def test_getgoods_validation_diagnostics_keep_existing_gates(self):
+        import csv,gzip,io
+        now=datetime.now(timezone.utc)
+        base={"data_feed_id":"40071","merchant_id":"17430","merchant_name":"getgoods DE",
+              "brand_name":"Wera","condition":"neu","in_stock":"1","is_for_sale":"1",
+              "currency":"EUR","delivery_time":"Auf Lager, Lieferzeit 3-4 Werktage",
+              "ean":G,"merchant_deep_link":"https://www.getgoods.com/index.php?dciso=AT",
+              "aw_deep_link":"https://www.awin1.com/pclick.php?a=3184717&m=17430&p=123",
+              "merchant_image_url":"https://asset.re-in.de/sample.jpg","search_price":"15.00",
+              "delivery_cost":"2.95","product_name":"Fixture private row data","last_updated":now.isoformat()}
+        feed={"pilot":"getgoods_at_wera","merchant_id":"17430","region":"AT","membership":"active","last_imported":now.isoformat()}
+        stale=dict(base,last_updated=(now-timedelta(hours=25)).isoformat())
+        invalid_delivery=dict(base,delivery_time="unverified delivery")
+        bad_market=dict(base,merchant_deep_link="https://www.getgoods.com/index.php?dciso=DE")
+        stream=io.StringIO();w=csv.DictWriter(stream,fieldnames=list(base));w.writeheader()
+        w.writerows([stale,invalid_delivery,bad_market,base])
+        payload=gzip.compress(stream.getvalue().encode())
+        with patch("builtins.print") as log:
+            result=s.getgoods_at_offers(feed,payload)
+        self.assertEqual(len(result),1)
+        self.assertTrue(result[0]["_member"])
+        line=log.call_args.args[0]
+        self.assertTrue(line.startswith("getgoods_validation_summary "))
+        self.assertNotIn("https://",line);self.assertNotIn("Fixture private row data",line)
+        summary=json.loads(line.split(" ",1)[1])
+        self.assertEqual(summary,{"rows":4,"accepted":1,"rejected":{"row_timestamp_stale_or_future":1,"row_delivery_time":1,"merchant_url_or_market_invalid":1}})
+        with patch("builtins.print") as log:
+            self.assertEqual(s.getgoods_at_offers(dict(feed,last_imported=(now-timedelta(hours=25)).isoformat()),payload),[])
+        self.assertEqual(json.loads(log.call_args.args[0].split(" ",1)[1])["rejected"],{"directory_timestamp_invalid_or_stale":1})
+
     def test_getgoods_config_and_links(self):
         u="https://productdata.awin.com/datafeed/download/apikey/fake/fid/42/"
         payload=("Advertiser ID,Primary Region,Membership Status,Datafeed Format,Feed ID,URL\n"
