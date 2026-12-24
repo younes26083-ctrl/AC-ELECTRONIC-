@@ -77,14 +77,16 @@ def parse_stream(stream, *, now, directory_updated, helpers):
         if not helpers.valid_product_link(url,MERCHANT): continue
         ships=f.get("shipping")
         if isinstance(ships,dict): ships=[ships]
-        matching=[eur_cents(x.get("price")) for x in ships if isinstance(x,dict) and x.get("country")=="DE"] if isinstance(ships,list) else []
-        known=[p for p in matching if p is not None]
-        shipping=min(known) if known else None
+        matching=[(eur_cents(x.get("price")),helpers.verified_text(x.get("service"),80)) for x in ships if isinstance(x,dict) and x.get("country")=="DE"] if isinstance(ships,list) else []
+        known=[(p,method) for p,method in matching if p is not None]
+        shipping=min(p for p,_ in known) if known else None
+        methods={method for p,method in known if p==shipping and method}
+        shipping_method=next(iter(methods)) if len(methods)==1 else ""
         category=helpers.catalog_category(title,"ROCKBROS","sports")
         if category is None: continue
         seen.add(key)
         if len(accepted)<MAX_ACCEPTED:
-            accepted.append({"network":"awin","market":"DE","merchant_id":MERCHANT,"gtin":gtin,"offer_id":MERCHANT+":enhanced:"+ident,"title":title,"shop":"ROCKBROS","category":category,"price_cents":price,"shipping_cents":shipping,"currency":"EUR","url":url,"image_url":image,"image_urls":[image],"brand":helpers.verified_text(f.get("brand"),100),"checked_at":directory_updated.isoformat(),"_member":True})
+            accepted.append({"network":"awin","market":"DE","merchant_id":MERCHANT,"gtin":gtin,"offer_id":MERCHANT+":enhanced:"+ident,"title":title,"shop":"ROCKBROS","category":category,"price_cents":price,"shipping_cents":shipping,"shipping_country":"DE" if shipping is not None else "","shipping_method":shipping_method,"stock_status":"in_stock","currency":"EUR","url":url,"image_url":image,"image_urls":[image],"brand":helpers.verified_text(f.get("brand"),100),"checked_at":directory_updated.isoformat(),"_member":True})
     if not rows: raise ValueError("empty feed")
     return accepted,{"rows":rows,"valid_unique":len(seen),"accepted":len(accepted),"bytes":bytes_seen}
 
