@@ -83,7 +83,7 @@ function check(f){
             self.assertTrue(result["text"],size)
     def test_department_cards_are_compact_despite_intrinsic_image_size(self):
         chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
-        self.assertIn("height:clamp(64px,7vw,120px)",s.EDITORIAL_STYLE)
+        self.assertIn("height:clamp(64px,6vw,100px)",s.EDITORIAL_STYLE)
         self.assertIn(".department-card img{height:70px;max-height:70px}",s.EDITORIAL_STYLE)
         if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
             if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
@@ -110,6 +110,6 @@ function check(f){
             self.assertEqual(value["cards"],8)
             self.assertLessEqual(value["scroll"],value["width"],mode)
             self.assertLessEqual(value["card"],220,mode)
-            self.assertLessEqual(value["image"],120,mode)
+            self.assertLessEqual(value["image"],100,mode)
 
 if __name__=="__main__": unittest.main()
