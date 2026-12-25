@@ -2353,7 +2353,7 @@ def verified_offer_costs(o, catalogue, include_summary=True):
     parts.append('<p><a href="/produkte">Alle Händlerangebote durchsuchen</a></p></section>')
     return ''.join(parts)
 
-# Pilot: original buying guidance for two exact, currently eligible ROCKBROS variants.
+# Original buying guidance for exact, currently eligible ROCKBROS variants.
 # Manufacturer specifications checked against the exact SKU/GTIN on 2026-12-25.
 # Never infer fit, protection certification, stock, or shipping from these static notes.
 def verified_buyer_guide(o):
@@ -2361,6 +2361,15 @@ def verified_buyer_guide(o):
     if (str(o.get("merchant_id","")),o.get("market"),o.get("currency"))!=("122456","DE","EUR") or not affiliate_purchase_allowed(o):
         return ""
     items={
+        "17908825":("30120141001","Oberrohrtasche für kurze Wege oder kleine Touren?",
+            "0,9 Liter sind besonders interessant, wenn Schlüssel, ein Telefon oder ein kleines Reparaturset griffbereit am Rad bleiben sollen. Miss vor der Bestellung den verfügbaren Platz am Oberrohr und vergleiche die Maße deiner Ausrüstung. Für längere Touren mit zusätzlicher Kleidung ist eine größere Rahmentasche sinnvoller.",
+            "Der Hersteller beschreibt einen Drehverschluss, verstellbare Klettbänder und eine etwa 6 cm breite Tasche. Prüfe, dass die Tasche bei der Fahrt nicht an den Beinen reibt und keine Züge behindert. Öffne sie erst beim Anhalten."),
+        "8581708543577":("30110105001","Lenkertasche AS-160: passt die Befestigung zu deinem Rad?",
+            "Mit 1,3 Litern bietet diese Tasche mehr Platz als eine kleine Oberrohrtasche, ohne gleich das Volumen einer großen Tourentasche zu benötigen. Für kleine Alltagsgegenstände und Snacks ist die Öffnung am Lenker praktisch; bei wenig Platz am Cockpit ist eine Rahmentasche die passendere Alternative.",
+            "Laut Hersteller wiegt sie 159 g, hat einen Magnetdeckel, einen Schultergurt und 14 Befestigungspunkte. Prüfe vorab, dass Bremshebel, Leitungen, Licht und Lenkbewegung frei bleiben. Keine unabhängige Prüfung des Nässeschutzes."),
+        "6978457616003":("30120135001","Rahmentasche AS-152: Platz für Werkzeug und Tourenzubehör",
+            "Die Dreiecktasche mit etwa 1,9 Litern eignet sich eher für kleinere Pannenhelfer und Zubehör als für sperrige Kleidung. Wer Trinkflaschen im Rahmendreieck nutzt, sollte die verfügbare Fläche zuerst ausmessen. Vergleiche die Tasche mit einer Lenkertasche, wenn das Rahmendreieck schon belegt ist.",
+            "Der Hersteller nennt eine innenliegende PP-Stützplatte, einen seitlichen Reißverschluss und drei Befestigungspunkte mit Klettbändern; er empfiehlt viele Rennrad- und Gravelrahmen ab Größe M. Das ist keine Passformgarantie. Prüfe Größe, Flaschenhalter und Bewegungsfreiheit."),
         "720073146855":("22210089001","Schaltpad oder Motorradstiefel?",
             "Dieses Schaltpad wird am vorhandenen Schuh befestigt. Es ist eine Option, wenn der Schaltkontakt am Schuh Spuren hinterlässt. Wer bereits einen passenden Motorradstiefel mit Schaltverstärkung hat, braucht möglicherweise kein zusätzliches Pad.",
             "Nach Herstellerangaben: etwa 30 g, 32 × 5,5 cm, PVC mit elastischen Bändern und Klettverschluss. Prüfe vor dem Kauf, ob das Band zu deinem Schuh passt. Das Pad ersetzt keine Motorradschutzbekleidung."),

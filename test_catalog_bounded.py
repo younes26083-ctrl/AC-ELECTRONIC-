@@ -150,6 +150,10 @@ class BoundedPreviewTests(unittest.TestCase):
         with patch.object(s,"affiliate_purchase_allowed",side_effect=lambda o:o.get("_member") is True):
             self.assertIn("22210089001",s.verified_buyer_guide(dict(row,gtin="720073146855")))
             self.assertIn("14210004001",s.verified_buyer_guide(dict(row,gtin="720073143120")))
+            for gtin,sku in (("17908825","30120141001"),("8581708543577","30110105001"),("6978457616003","30120135001")):
+                self.assertIn(sku,s.verified_buyer_guide(dict(row,gtin=gtin)))
+                for rejected in ({"merchant_id":"other"},{"market":"AT"},{"currency":"USD"},{"_member":False}):
+                    self.assertEqual(s.verified_buyer_guide({**row,"gtin":gtin,**rejected}),"")
             for change in ({"gtin":"unknown"},{"merchant_id":"other"},{"market":"AT"},{"currency":"USD"},{"_member":False}):
                 self.assertEqual(s.verified_buyer_guide({**row,"gtin":"720073146855",**change}),"")
 
