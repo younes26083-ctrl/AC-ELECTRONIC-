@@ -5,6 +5,32 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_verified_retailer_locale_mapping_preserves_offer_and_tracking(self):
+        from urllib.parse import urlencode,urlsplit,parse_qs
+        from test_server import StartupPartnerTests
+        fx=StartupPartnerTests()
+        destination="https://rockbrosbike.de/products/100-wasserdichte-lenkertasche-1-3l-as-160?variant=57406760091993"
+        link="https://www.awin1.com/cread.php?"+urlencode({"awinmid":"122456","awinaffid":"3184717","ued":destination,"clickref":"fixture"})
+        row=fx.member(title="100% wasserdichte Lenkertasche 1,3L - AS-160",brand="ROCKBROS",gtin="8581708543577",category="sports",price_cents=3399,url=link)
+        with patch.dict(os.environ,fx.config(),clear=True):
+            self.assertTrue(s.affiliate_purchase_allowed(row))
+            for lang in ("en","fr"):
+                local,matched,verified=s.verified_locale_destination(row,lang)
+                self.assertTrue(matched and verified)
+                q=parse_qs(urlsplit(local).query)
+                self.assertEqual(q["ued"],[destination.replace("/products/","/"+lang+"/products/")])
+                self.assertEqual(q["awinaffid"],["3184717"]);self.assertEqual(q["awinmid"],["122456"]);self.assertEqual(q["clickref"],["fixture"])
+                for consent in (0,1):
+                    self.assertEqual(parse_qs(urlsplit(s.consent_link(local,consent)).query)["cons"],[str(consent)])
+            for lang in ("es","it","nl","pl","pt","ar","hi"):
+                self.assertEqual(s.verified_locale_destination(row,lang),(link,False,True))
+                page=s.localized_product_detail(row,[row],[row],lang).decode()
+                self.assertIn('retailer-language-note',page)
+            self.assertEqual(s.verified_locale_destination(row,"de"),(link,True,True))
+            for changed in (dict(row,gtin="unknown"),dict(row,url=link.replace("57406760091993","57406760091994")),dict(row,url=link.replace("rockbrosbike.de","other.de")),dict(row,_member=False)):
+                self.assertEqual(s.verified_locale_destination(changed,"es")[0],changed["url"])
+                self.assertFalse(s.verified_locale_destination(changed,"en")[1])
+
     def test_full_product_language_journey_over_http(self):
         import http.client,threading
         from test_server import StartupPartnerTests
