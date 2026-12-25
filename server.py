@@ -1171,6 +1171,49 @@ def consent_link(url, choice):
     query=[(k,v) for k,v in parse_qsl(u.query,keep_blank_values=True) if k not in ("cons","gdpr","gdpr_consent")]
     query.append(("cons",str(choice)))
     return urlunsplit((u.scheme,u.netloc,u.path,urlencode(query),""))
+# Exact same-merchant locale mapping; no cross-country or guessed destinations.
+# Official retailer hreflang/variant/SKU/GTIN independently checked 2026-12-25.
+_ROCKBROS_AS160_PATH="/products/100-wasserdichte-lenkertasche-1-3l-as-160"
+_ROCKBROS_AS160_VARIANT="57406760091993"
+_RETAILER_LANGUAGE_NOTE={
+"en":"The retailer's site may use a different language.",
+"fr":"Le site du commerçant peut s'ouvrir dans une autre langue.",
+"es":"La tienda puede abrirse en otro idioma; puedes usar el traductor del navegador.",
+"it":"Il sito del negozio potrebbe aprirsi in un'altra lingua.",
+"nl":"De winkelwebsite kan in een andere taal openen.",
+"pl":"Witryna sklepu może otworzyć się w innym języku.",
+"pt":"A loja pode abrir noutro idioma.",
+"ar":"قد يُفتح موقع المتجر بلغة أخرى؛ يمكنك استعمال ترجمة المتصفح.",
+"hi":"विक्रेता की वेबसाइट किसी दूसरी भाषा में खुल सकती है।"
+}
+_ROCKBROS_AS160_LANG_NOTE={
+"es":"Esta oferta se abre en la tienda alemana; puedes traducirla con el navegador.",
+"it":"Questa offerta apre il negozio tedesco; puoi usare la traduzione del browser.",
+"nl":"Deze aanbieding opent de Duitse winkel; je kunt de browservertaling gebruiken.",
+"pl":"Ta oferta otwiera niemiecki sklep; możesz użyć tłumaczenia przeglądarki.",
+"pt":"Esta oferta abre a loja alemã; pode usar a tradução do navegador.",
+"ar":"يفتح هذا العرض المتجر الألماني؛ يمكنك استعمال ترجمة المتصفح.",
+"hi":"यह ऑफ़र जर्मन स्टोर खोलता है; आप ब्राउज़र का अनुवाद इस्तेमाल कर सकते हैं।"
+}
+def verified_locale_destination(o,lang):
+    from urllib.parse import parse_qsl,urlunsplit,urlencode
+    original=o.get("url","")
+    if not affiliate_purchase_allowed(o): return original,False,False
+    if str(o.get("merchant_id"))!="122456" or o.get("market")!="DE" or o.get("currency")!="EUR" or str(o.get("gtin"))!="8581708543577": return original,False,False
+    try:
+        u=urlsplit(original); fields=parse_qsl(u.query,keep_blank_values=True)
+        dests=[v for k,v in fields if k=="ued"]
+        if u.path!="/cread.php" or len(dests)!=1: return original,False,False
+        dest=urlsplit(dests[0]); params=parse_qs(dest.query,keep_blank_values=True)
+        if (dest.scheme!="https" or dest.netloc!="rockbrosbike.de" or dest.path!=_ROCKBROS_AS160_PATH or dest.fragment or params.get("variant")!=[_ROCKBROS_AS160_VARIANT] or set(params)!={"variant"}):
+            return original,False,False
+        if lang not in ("en","fr"): return original,lang=="de",True
+        localized=urlunsplit((dest.scheme,dest.netloc,"/"+lang+dest.path,dest.query,""))
+        result=urlunsplit((u.scheme,u.netloc,u.path,urlencode([(k,localized if k=="ued" else v) for k,v in fields]),""))
+        return (result,True,True) if valid_product_link(result,"122456") else (original,False,True)
+    except (TypeError,ValueError):
+        return original,False,False
+
 def affiliate_choice_html(o):
     from html import escape
     if not affiliate_purchase_allowed(o): return ""
@@ -2478,8 +2521,10 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     elif q["mode"]=="beshap_policy": parts.append('<p><a href="'+BESHAP_SHIPPING_POLICY_URL+'" rel="noopener noreferrer" target="_blank">'+safe(d["terms"])+' · BESHAP</a></p>')
     parts.append('</section>')
     if qualified:
-        consent=safe(consent_link(o["url"],1));declined=safe(consent_link(o["url"],0))
-        parts.append('<section aria-label="'+safe(d["partner"])+'" class="affiliate-choice"><div class="affiliate-disclosure"><span class="affiliate-kicker">'+safe(CATALOG_PAGE_I18N[lang]["ad_badge"])+'</span><h2>'+safe(d["selected"])+'</h2><p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p></div><div class="affiliate-actions"><a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank" data-opt-in-url="'+consent+'" id="affiliate-offer-link" data-ac-awin-offer="" data-opt-out-url="'+declined+'">'+safe(d["offer"])+' →</a></div></section>')
+        offer_url,language_matched,known_rockbros=verified_locale_destination(o,lang)
+        consent=safe(consent_link(offer_url,1));declined=safe(consent_link(offer_url,0))
+        locale_note="" if language_matched else ('<p class="retailer-language-note">'+safe(_ROCKBROS_AS160_LANG_NOTE.get(lang,_RETAILER_LANGUAGE_NOTE[lang]) if known_rockbros else _RETAILER_LANGUAGE_NOTE[lang])+'</p>')
+        parts.append('<section aria-label="'+safe(d["partner"])+'" class="affiliate-choice"><div class="affiliate-disclosure"><span class="affiliate-kicker">'+safe(CATALOG_PAGE_I18N[lang]["ad_badge"])+'</span><h2>'+safe(d["selected"])+'</h2><p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p></div><div class="affiliate-actions"><a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank" data-opt-in-url="'+consent+'" id="affiliate-offer-link" data-ac-awin-offer="" data-opt-out-url="'+declined+'">'+safe(d["offer"])+' →</a>'+locale_note+'</div></section>')
     elif commercial_ready() and (not delivery or country==delivery):
         parts.append('<p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p><a class="buy" href="'+safe(o["url"])+'" rel="sponsored noopener noreferrer" target="_blank">'+safe(d["offer"])+' →</a>')
     else: parts.append('<p>'+safe(d["preview"])+'</p><p><a href="'+safe(catalog_href)+'">'+safe(d["all_offers"])+' →</a></p>')
