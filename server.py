@@ -4,6 +4,7 @@ import auswahl
 import europe
 import rockbros_enhanced
 import awin_consent
+import awin_clickref
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -1129,6 +1130,8 @@ def preview_legal_page(path):
         legal_text=legal_text.replace(old,new)
         affiliate_text=os.environ["AC_AFFILIATE_PRIVACY_TEXT"]
         affiliate_text=awin_consent.update_privacy_notice(affiliate_text)
+        if awin_clickref.cohort(os.getenv("AC_AWIN_CLICKREF_COHORT","")):
+            affiliate_text += "\n\n"+awin_clickref.PRIVACY_NOTE
         legal_text += "\n\n"+affiliate_text
     if path=="/datenschutz" and study_mode():
         legal_text += "\n\nErgänzung vom 23. Dezember 2026 zu Abschnitt 3: Bei ausgewählten getgoods-Angeboten der Marke Wera werden die bereitgestellten Originalbilder über unseren Website-Server geladen (Quelle asset.re-in.de), nicht direkt über den Browser der Besuchenden. Unser Server übermittelt dem Bilddienst keine IP-Adresse, Cookies oder Referrer der Besuchenden. Der Browser ruft das Bild wie andere Ressourcen von unserer eigenen Domain ab; Abschnitt 2 gilt entsprechend. Die Originalbilder werden unverändert und zeitlich begrenzt zwischengespeichert."
@@ -1168,7 +1171,7 @@ def consent_link(url, choice):
     from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
     if choice not in (0,1): raise ValueError("invalid consent")
     u=urlsplit(url)
-    query=[(k,v) for k,v in parse_qsl(u.query,keep_blank_values=True) if k not in ("cons","gdpr","gdpr_consent")]
+    query=[(k,v) for k,v in parse_qsl(u.query,keep_blank_values=True) if k.casefold() not in ("cons","gdpr","gdpr_consent")]
     query.append(("cons",str(choice)))
     return urlunsplit((u.scheme,u.netloc,u.path,urlencode(query),""))
 # Exact same-merchant locale mapping; no cross-country or guessed destinations.
@@ -1214,11 +1217,27 @@ def verified_locale_destination(o,lang):
     except (TypeError,ValueError):
         return original,False,False
 
+def affiliate_consent_urls(o, offer_url=None):
+    # Never accept channel/campaign/reference values from query strings, headers or cookies.
+    # The verified locale mapping is selected by the caller; validate its merchant, and
+    # preserve the original approved destination except for that existing verified mapping.
+    original=o.get("url", "")
+    selected=original if offer_url is None else offer_url
+    if selected!=original and (not valid_product_link(selected,str(o.get("merchant_id",""))) or selected not in (verified_locale_destination(o,"en")[0],verified_locale_destination(o,"fr")[0])):
+        selected=original
+    opt_out=consent_link(selected,0)
+    opt_in=consent_link(selected,1)
+    if not affiliate_purchase_allowed(o):
+        return opt_out,opt_in
+    ref=awin_clickref.placement_ref(product_path(o),o.get("merchant_id"),o.get("market"),awin_clickref.cohort(os.getenv("AC_AWIN_CLICKREF_COHORT","")))
+    return opt_out,awin_clickref.insert_ref(opt_in,ref)
+
 def affiliate_choice_html(o):
     from html import escape
     if not affiliate_purchase_allowed(o): return ""
-    consent=escape(consent_link(o["url"],1),quote=True)
-    declined=escape(consent_link(o["url"],0),quote=True)
+    opt_out,opt_in=affiliate_consent_urls(o)
+    consent=escape(opt_in,quote=True)
+    declined=escape(opt_out,quote=True)
     return ('<section aria-label="Partnerangebot" class="affiliate-choice"><div class="affiliate-disclosure"><span class="affiliate-kicker">Werbung · Partnerangebot</span>'
             '<h2>Dein ausgewähltes Angebot</h2><p>Bestelle bei '+escape(o["shop"])+'. Kauf, Zahlung, Versand und Rückgabe erfolgen direkt dort. Bei qualifizierten Käufen können wir eine Provision erhalten.</p></div>'
             '<div class="affiliate-actions"><a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank" data-opt-in-url="'+consent+'" id="affiliate-offer-link" data-ac-awin-offer="" data-opt-out-url="'+declined+'">Zum Angebot →</a></div></section>')
@@ -2539,7 +2558,8 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     parts.append('</section>')
     if qualified:
         offer_url,language_matched,known_rockbros=verified_locale_destination(o,lang)
-        consent=safe(consent_link(offer_url,1));declined=safe(consent_link(offer_url,0))
+        opt_out,opt_in=affiliate_consent_urls(o,offer_url)
+        consent=safe(opt_in);declined=safe(opt_out)
         locale_note="" if language_matched else ('<p class="retailer-language-note">'+safe(_ROCKBROS_AS160_LANG_NOTE.get(lang,_RETAILER_LANGUAGE_NOTE[lang]) if known_rockbros else _RETAILER_LANGUAGE_NOTE[lang])+'</p>')
         parts.append('<section aria-label="'+safe(d["partner"])+'" class="affiliate-choice"><div class="affiliate-disclosure"><span class="affiliate-kicker">'+safe(CATALOG_PAGE_I18N[lang]["ad_badge"])+'</span><h2>'+safe(d["selected"])+'</h2><p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p></div><div class="affiliate-actions"><a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank" data-opt-in-url="'+consent+'" id="affiliate-offer-link" data-ac-awin-offer="" data-opt-out-url="'+declined+'">'+safe(d["offer"])+' →</a>'+locale_note+'</div></section>')
     elif commercial_ready() and (not delivery or country==delivery):
