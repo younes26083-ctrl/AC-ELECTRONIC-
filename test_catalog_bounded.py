@@ -5,6 +5,53 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_exact_bottle_display_title_catalog_home_detail_search_all_languages(self):
+        import html,http.client,json,re,threading
+        from urllib.parse import urlencode,parse_qs,urlsplit
+        from test_server import StartupPartnerTests
+        fx=StartupPartnerTests();original=s.europe.DETAIL_BOTTLE_TITLES['de']
+        destination='https://rockbrosbike.de/products/rockbros-trinkflasche-faltbare-wasserflasche-500ml-fur-laufen-wandern-radfahren?variant=48184420270425'
+        link='https://www.awin1.com/cread.php?'+urlencode({'awinmid':'122456','awinaffid':'3184717','ued':destination})
+        row=fx.member(gtin='720073146978',title=original,brand='ROCKBROS',category='sports',stock_status='in_stock',price_cents=1399,shipping_cents=None,url=link)
+        path=s.product_path(row);self.assertEqual(path,'/product/e22f9fad7cee24ca7c76cbde');ref='ac1-122456-de-web-'+path.split('/')[-1]
+        ready=threading.Event();ready.set()
+        with patch.dict(os.environ,fx.config(AC_AWIN_CLICKREF_COHORT=path.split('/')[-1]),clear=True),patch.dict(s._sync_rows,{'awin':[row]}),patch.dict(s._sync_state,{'awin':{'state':'ready'}}),patch.object(s,'_first_sync_complete',ready),patch.object(s,'_product_index',None),patch.object(s.europe,'record'):
+            self.assertEqual(set(s.europe.DETAIL_BOTTLE_TITLES),set(s.europe.LANGS))
+            for bad in (dict(row,gtin='720073146977'),dict(row,shop='Other shop'),dict(row,merchant_id='17430'),dict(row,market='AT'),dict(row,currency='USD'),dict(row,_member=False),dict(row,title='changed source title'),dict(row,checked_at='2020-01-01T00:00:00Z'),dict(row,url=link.replace('48184420270425','48184420270426')),dict(row,url=link.replace('rockbrosbike.de','other.invalid')),dict(row,url=link+'&ued=duplicate'),dict(row,url=fx.member()['url'])):
+                self.assertEqual(s.verified_bottle_titles(bad),{})
+                self.assertEqual(s.localized_offer_title(bad,'ar'),bad['title'])
+            self.assertEqual(s.localized_offer_title(row,'unsupported'),original)
+            # Existing translated/unreviewed title mechanics remain in place for all other offers.
+            self.assertEqual(s.localized_offer_title(dict(row,gtin='720073146977',title='unreviewed original title'),'ar'),'unreviewed original title')
+            with s.ThreadingHTTPServer(('127.0.0.1',0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start();c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
+                try:
+                    def get(p):
+                        c.request('GET',p);reply=c.getresponse();out=reply.read().decode();self.assertEqual(reply.status,200,p);return reply,out
+                    for lang,title in s.europe.DETAIL_BOTTLE_TITLES.items():
+                        escaped=html.escape(title,quote=True);suffix='' if lang=='de' else '?lang='+lang
+                        _,home=get('/'+lang); self.assertIn('<bdi>'+escaped+'</bdi>',home,lang)
+                        # Search by localized wording (not AC name), as well as the unchanged source wording.
+                        _,catalog=get('/produkte?'+urlencode({'buy':'1','lang':lang,'q':title}));self.assertIn('<h2>'+escaped+'</h2>',catalog,lang);self.assertIn(path+suffix,catalog)
+                        _,catalog_orig=get('/produkte?'+urlencode({'buy':'1','lang':lang,'q':original}));self.assertIn('<h2>'+escaped+'</h2>',catalog_orig,lang)
+                        reply,detail=get(path+suffix);self.assertIn('<title>'+escaped+' | AC GlobalShop</title>',detail)
+                        self.assertIn('content="'+escaped+' | AC GlobalShop"',detail)
+                        self.assertIn('rel="canonical" href="'+s.PUBLIC_URL.rstrip('/')+path+'"',detail)
+                        h1=re.search(r'<h1>(.*?)</h1>',detail,re.S).group(1);self.assertEqual(html.unescape(re.sub('<[^>]+>','',h1)),title)
+                        nav=re.search(r'<nav[^>]*>.*?</nav>',detail,re.S).group(0);self.assertIn(escaped,nav)
+                        if lang!='de':
+                            self.assertNotEqual(title,original);self.assertIn('<bdi lang="de">'+html.escape(original)+'</bdi>',detail)
+                        blocks=[json.loads(raw) for raw in re.findall(r'<script type="application/ld\+json">(.*?)</script>',detail,re.S)]
+                        product=next(x for x in blocks if x['@type']=='Product');crumb=next(x for x in blocks if x['@type']=='BreadcrumbList')
+                        self.assertEqual(product['name'],title);self.assertEqual(product['gtin'],'720073146978');self.assertEqual(product['offers']['price'],'13.99');self.assertEqual(product['offers']['priceCurrency'],'EUR');self.assertEqual(product['offers']['seller']['name'],'ROCKBROS');self.assertEqual(crumb['itemListElement'][-1]['name'],title)
+                        self.assertIn('class="buyer-guide"',detail);self.assertIn('35210027001',detail)
+                        a=re.search(r'<a class="buy"[^>]*id="affiliate-offer-link"[^>]*>',detail).group();attr=lambda key:html.unescape(re.search(r'\b'+key+r'="([^"]+)"',a).group(1))
+                        no=parse_qs(urlsplit(attr('data-opt-out-url')).query);yes=parse_qs(urlsplit(attr('data-opt-in-url')).query)
+                        self.assertEqual(attr('href'),attr('data-opt-out-url'));self.assertEqual(yes.pop('clickref'),[ref]);self.assertNotIn('clickref',no);self.assertEqual(no.pop('cons'),['0']);self.assertEqual(yes.pop('cons'),['1']);self.assertEqual(no,yes);self.assertEqual(no['ued'],[destination])
+                    _,blocked=get(path+'?lang=ar&delivery=MX');self.assertNotIn('id="affiliate-offer-link"',blocked);self.assertNotIn('class="buyer-guide"',blocked)
+                finally:c.close();httpd.shutdown()
+            self.assertEqual(row['title'],original);self.assertEqual(row['url'],link)
+
     def test_bottle_guide_exact_variant_all_customer_routes_preserves_clickref(self):
         import html,http.client,re,threading
         from urllib.parse import urlencode,urlsplit,parse_qs

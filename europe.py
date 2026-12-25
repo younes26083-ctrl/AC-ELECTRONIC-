@@ -1717,7 +1717,7 @@ def localized_shelf(lang, data):
     sort=''.join('<option value="'+key+'">'+safe(controls[label])+'</option>' for key,label in (("default","recommended"),("price-asc","price_asc"),("price-desc","price_desc"),("name","name")))
     items=[]
     for row in products:
-        original=row["title"]; title=localized_product_title(original,lang)
+        original=row["title"]; title=row.get("verified_titles",{}).get(lang,localized_product_title(original,lang))
         title_note=('<small class="source-title-note">'+safe(SHIP_CARD_I18N[lang]["original"])+'</small>') if lang!="de" and title==original else ""
         image=('<img src="'+safe(row["image"])+'" alt="'+safe(title)+'" width="640" height="640" loading="lazy" decoding="async" referrerpolicy="no-referrer">' if row.get("image") else '<div class="no-photo">'+safe(ui["image_missing"])+'</div>')
         items.append('<article class="local-product" data-market="'+safe(row["market"])+'" data-category="'+safe(row["category"])+'" data-price="'+str(row["price_cents"])+'" data-name="'+safe(title)+'" data-original="'+safe(original)+'" data-id="'+safe(row["path"])+'">'
@@ -1984,4 +1984,19 @@ DETAIL_BOTTLE_GUIDE={
     ],
     "note": "35210027001 · निर्माता ROCKBROS की जानकारी, 25/12/2026 को जाँची गई। मूल संपादकीय खरीद मार्गदर्शन; उत्पाद का परीक्षण नहीं।"
   }
+}
+
+
+# Exact, supplier-verified foldable 500 ml bottle, reference 35210027001.
+DETAIL_BOTTLE_TITLES={
+  "de": "ROCKBROS Trinkflasche Faltbare Wasserflasche 500ml für Laufen Wandern Radfahren",
+  "en": "ROCKBROS 500 ml foldable drinking bottle for running, hiking and cycling",
+  "fr": "ROCKBROS gourde pliable 500 ml pour la course, la randonnée et le vélo",
+  "es": "ROCKBROS botella de agua plegable de 500 ml para correr, senderismo y ciclismo",
+  "it": "ROCKBROS borraccia pieghevole da 500 ml per corsa, escursionismo e ciclismo",
+  "nl": "ROCKBROS opvouwbare drinkfles van 500 ml voor hardlopen, wandelen en fietsen",
+  "pl": "ROCKBROS składana butelka na wodę 500 ml do biegania, turystyki pieszej i jazdy na rowerze",
+  "pt": "ROCKBROS garrafa de água dobrável de 500 ml para corrida, caminhada e ciclismo",
+  "ar": "ROCKBROS قارورة ماء قابلة للطي سعة 500 مل للجري والمشي لمسافات طويلة وركوب الدراجات",
+  "hi": "ROCKBROS दौड़ने, पैदल यात्रा और साइकिल चलाने के लिए 500 मिलीलीटर की मोड़ने योग्य पानी की बोतल"
 }
