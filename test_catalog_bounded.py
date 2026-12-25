@@ -16,8 +16,10 @@ class BoundedPreviewTests(unittest.TestCase):
             self.assertIn('<html lang="es"',es)
             self.assertIn("MX · México",es)
             self.assertIn("ES · España",es)
-            self.assertLess(es.index('data-market="ES"'),es.index('data-market="DE"'))
-            self.assertLess(es.index('data-market="MX"'),es.index('data-market="DE"'))
+            self.assertLess(es.index('value="ES"'),es.index('value="DE"'))
+            self.assertLess(es.index('value="MX"'),es.index('value="DE"'))
+            # Product order requires actual demand evidence, not seller country.
+            self.assertLess(es.index('data-market="DE"'),es.index('data-market="ES"'))
             self.assertNotIn('data-delivery="ES"',es)
             de=s.international_catalog_page({"lang":["de"],"buy":["0"]},full=True).decode()
             self.assertLess(de.index('data-market="DE"'),de.index('data-market="ES"'))
