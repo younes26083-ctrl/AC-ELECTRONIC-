@@ -808,6 +808,7 @@ def refresh_cycle():
                 if isinstance(e,HTTPError): _sync_state[name]["http_status"]=e.code
     print("affiliate_config "+json.dumps({"catalog_approved":os.getenv("AC_CATALOG_APPROVED")=="yes","awin_enabled":os.getenv("AC_AWIN_ENABLED")=="yes","awin_feed_present":bool(os.getenv("AC_AWIN_FEEDS_JSON") or awin_feed_url()),"target_count":len(targets())}),flush=True)
     print("affiliate_refresh "+json.dumps(sync_status()),flush=True)
+    refresh_title_coverage()
 # IndexNow ownership file is public, not an account credential.
 INDEXNOW_KEY="8bd923fac1d045739e7b5a27c61d349f"
 _indexnow_attempted=False
@@ -2474,6 +2475,92 @@ def verified_bottle_titles(o):
     # Require the original reviewed title too; a changed feed title needs review.
     return europe.DETAIL_BOTTLE_TITLES if o.get("title")==europe.DETAIL_BOTTLE_TITLES["de"] and verified_bottle_variant(o) else {}
 
+# Refresh-only translation diagnostics. No public endpoint, network or catalog mutations.
+_TITLE_COVERAGE_LOCK=threading.Lock()
+_title_coverage={"state":"not_calculated"}
+_TITLE_COVERAGE_STATUSES=("reviewed_translation","reviewed_same_text","source_language_review","literal_fallback_review","neutral_token_review","invalid_or_conflict")
+_TITLE_COVERAGE_EXAMPLES=12
+
+def title_coverage_snapshot():
+    with _TITLE_COVERAGE_LOCK:
+        # Copy only the bounded JSON-safe report, not the underlying catalog.
+        return json.loads(json.dumps(_title_coverage))
+
+def title_identity_signature(o):
+    # Compare exact source identity without exposing any raw URL in a report.
+    try:
+        q=parse_qs(urlsplit(o.get("url","")).query,keep_blank_values=True)
+        destination=q.get("ued") if urlsplit(o.get("url","")).path=="/cread.php" else q.get("p")
+        return (o.get("title"),str(o.get("merchant_id","")),tuple(destination or ()))
+    except (TypeError,ValueError): return (o.get("title"),str(o.get("merchant_id","")),())
+
+def neutral_title_candidate(title,brand):
+    # Conservative: exact brand alone, or only digit-bearing model codes/numbers.
+    # A heuristic candidate is NOT a verified neutral translation or completed title.
+    rest=title.strip()
+    if isinstance(brand,str) and brand.strip() and rest.casefold().startswith(brand.strip().casefold()):
+        if len(rest)==len(brand.strip()): return True
+        if rest[len(brand.strip())] in " -/": rest=rest[len(brand.strip()):].strip(" -/")
+    words=re.findall(r"[^\s,;:/()]+",rest)
+    return bool(words and all(re.fullmatch(r"[A-Za-z0-9._+-]{1,40}",w) and any(c.isdigit() for c in w) for w in words))
+
+def safe_title_example(path,title,market,reason):
+    # Owner-only examples from public approved content; omit suspicious or overlong text.
+    item={"path":path,"market":market if re.fullmatch(r"[A-Z]{2}",str(market or "")) else "unknown","reason":reason}
+    if (isinstance(title,str) and 0<len(title)<=120 and not any(ord(c)<32 for c in title)
+            and not re.search(r"@|https?://|www\.|(?:token|secret|password|apikey|api_key)\s*[=:]",title,re.I)):
+        item["source_title"]=title
+    return item
+
+def compute_title_coverage(offers):
+    # Same path and same commercial eligibility as the existing public catalogue.
+    # Preview-only is the disjoint complement, not a claim of purchase eligibility.
+    def empty():return {"unique_products":0,"duplicate_rows":0,"conflicting_paths":0,"locales":{lang:{key:0 for key in _TITLE_COVERAGE_STATUSES} for lang in europe.LANGS},"candidate_examples":[]}
+    groups={"eligible":empty(),"preview_only":empty()};by_path={};invalid=0
+    for o in offers:
+        if not isinstance(o,dict) or not isinstance(o.get("title"),str) or not o["title"].strip():
+            invalid+=1;continue
+        try: path=product_path(o)
+        except (TypeError,ValueError):invalid+=1;continue
+        live=affiliate_purchase_allowed(o)
+        by_path.setdefault(path,{"eligible":[],"preview_only":[]})["eligible" if live else "preview_only"].append(o)
+    for path,sets in by_path.items():
+        scope="eligible" if sets["eligible"] else "preview_only";rows=sets[scope];o=rows[0];result=groups[scope];result["unique_products"]+=1
+        result["duplicate_rows"]+=len(sets["eligible"])+len(sets["preview_only"])-1
+        signature=title_identity_signature(o);conflict=any(title_identity_signature(row)!=signature for row in rows[1:])
+        if conflict:result["conflicting_paths"]+=1
+        title=o["title"]; exact=verified_bottle_titles(o) if not conflict else {}; mapped=title in europe.TITLE_MATCHES
+        invalid_title=any(ord(c)<32 for c in title) or not any(c.isalnum() for c in title)
+        candidate_reason=None
+        for lang in europe.LANGS:
+            if conflict or invalid_title: status="invalid_or_conflict";candidate_reason="conflict_or_invalid"
+            elif lang=="de":status="source_language_review"
+            elif lang in exact or mapped and lang in europe.TITLE_LANGS:
+                translation=exact.get(lang,europe.localized_product_title(title,lang))
+                status="reviewed_translation" if translation!=title else "reviewed_same_text"
+            elif neutral_title_candidate(title,o.get("brand","")):status="neutral_token_review";candidate_reason=candidate_reason or "neutral_token_review"
+            else:status="literal_fallback_review";candidate_reason=candidate_reason or "literal_fallback_review"
+            result["locales"][lang][status]+=1
+        if candidate_reason and len(result["candidate_examples"])<_TITLE_COVERAGE_EXAMPLES:
+            result["candidate_examples"].append(safe_title_example(path,title,o.get("market"),candidate_reason))
+    return {"eligible":groups["eligible"],"preview_only":groups["preview_only"],"unique_total":len(by_path),"invalid_rows_without_path":invalid,"registry_title_keys":len(europe.TITLE_MATCHES),"metric":"source_title_registry_only_not_live_render_or_description_coverage"}
+
+def refresh_title_coverage():
+    global _title_coverage
+    source=sync_status()["networks"].get("awin",{}).get("state","unknown")
+    try:
+        report=compute_title_coverage(approved_offers(scope="all"))
+        report.update({"state":"calculated","source_sync_state":source,"checked_at":datetime.now(timezone.utc).isoformat()})
+    except Exception as exc:
+        report={"state":"error","source_sync_state":source,"checked_at":datetime.now(timezone.utc).isoformat(),"error_type":type(exc).__name__}
+    with _TITLE_COVERAGE_LOCK: _title_coverage=report
+    # Non-sensitive aggregate only. No product title, raw URL, path, keys or examples in logs.
+    aggregate={k:v for k,v in report.items() if k not in ("eligible","preview_only")}
+    for scope in ("eligible","preview_only"):
+        if scope in report: aggregate[scope]={k:v for k,v in report[scope].items() if k!="candidate_examples"}
+    print("title_coverage "+json.dumps(aggregate),flush=True)
+
+
 def localized_offer_title(o,lang):
     return verified_bottle_titles(o).get(lang,europe.localized_product_title(o["title"],lang))
 
@@ -3016,6 +3103,7 @@ class Handler(BaseHTTPRequestHandler):
             status=sync_status()
             status["valid_offers"]=len(approved_offers())
             status["international_offers"]=len(international_offers())
+            status["title_coverage"]=title_coverage_snapshot()
             return self.send_body(200,json.dumps(status,ensure_ascii=False,indent=2).encode(),"application/json; charset=utf-8")
         if path=="/api/offers":
             try: q=parse_qs(urlsplit(self.path).query,max_num_fields=4).get("q",[""])[0][:160]
