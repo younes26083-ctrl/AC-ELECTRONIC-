@@ -5,6 +5,38 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_locale_market_order_is_independent_of_verified_delivery(self):
+        rows=[
+            offer(title="German fixture",market="DE",shipping_country="DE",shipping_cents=499,_member=True),
+            offer(title="Spain fixture",market="ES",shipping_country="",shipping_cents=499,_member=True),
+            offer(title="Mexico fixture",market="MX",currency="MXN",shipping_country="",shipping_cents=None,_member=False),
+        ]
+        with patch.dict(os.environ,env(AC_STUDY_MODE="yes"),clear=True),patch.object(s,"approved_offers",return_value=rows),patch.object(s,"affiliate_purchase_allowed",return_value=False):
+            es=s.international_catalog_page({"lang":["es"],"buy":["0"]},full=True).decode()
+            self.assertIn('<html lang="es"',es)
+            self.assertIn("MX · México",es)
+            self.assertIn("ES · España",es)
+            self.assertLess(es.index('data-market="ES"'),es.index('data-market="DE"'))
+            self.assertLess(es.index('data-market="MX"'),es.index('data-market="DE"'))
+            self.assertNotIn('data-delivery="ES"',es)
+            de=s.international_catalog_page({"lang":["de"],"buy":["0"]},full=True).decode()
+            self.assertLess(de.index('data-market="DE"'),de.index('data-market="ES"'))
+            same=s.international_catalog_page({"lang":["es"],"delivery":["DE"],"buy":["0"]},full=True).decode()
+            self.assertIn('<html lang="es"',same)
+            self.assertIn('data-delivery="DE"',same)
+            self.assertNotIn('data-market="ES"',same)
+            unavailable=s.international_catalog_page({"lang":["es"],"delivery":["MX"],"buy":["0"]},full=True).decode()
+            self.assertIn('id="delivery-no-match"',unavailable)
+            self.assertIn('value="MX" selected',unavailable)
+            self.assertNotIn('<article class="product"',unavailable)
+            # Locale selection must never create a purchasable offer or invent
+            # country evidence. All ten language lists remain independent.
+            for lang in s.europe.LANGS:
+                result=s.international_catalog_page({"lang":[lang],"delivery":["CH"],"buy":["0"]},full=True).decode()
+                self.assertIn('id="delivery-no-match"',result)
+                self.assertIn('value="CH" selected',result)
+                self.assertNotIn('<article class="product"',result)
+
     def test_home_is_bounded_but_full_catalog_is_accessible(self):
         # Distinct titles; matching fixture GTIN is sufficient for rendering test.
         rows=[offer(title=f"Fixture Tool {n:04d}",price_cents=1000+n,category="tools",brand="Fixture",image_url="https://example.com/a.jpg") for n in range(1000)]
