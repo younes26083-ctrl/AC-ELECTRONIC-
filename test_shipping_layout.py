@@ -33,7 +33,7 @@ function check(f){
  const initial=!panel.hidden&&init()==='0';
  const a=link.getBoundingClientRect(),y=yes.getBoundingClientRect(),n=no.getBoundingClientRect(),ca=w.getComputedStyle(link),cy=w.getComputedStyle(yes),cn=w.getComputedStyle(no);
  const equal=Math.abs(y.width-n.width)<1&&Math.abs(y.height-n.height)<1&&cy.backgroundColor===cn.backgroundColor&&cy.color===cn.color;
- const arrangement=w.innerWidth>720?Math.abs(y.top-n.top)<1:n.top>=y.bottom;
+ const arrangement=w.innerWidth>=320?Math.abs(y.top-n.top)<1:n.top>=y.bottom;
  yes.click();const opted=panel.hidden&&init()==='1';
  const record=JSON.parse(w.localStorage.getItem(key));const saved=record.choice===true&&record.expiresAt-record.chosenAt===30*86400000;
  const u0=new URL(initialURL),u1=new URL(link.href);u0.searchParams.delete('cons');u1.searchParams.delete('cons');const sameDestination=u0.href===u1.href;
@@ -66,6 +66,64 @@ function check(f){
             self.assertTrue(result["before"],size)
             self.assertEqual(result["count"],1)
             for key in ("full","touch","arrangement","equal","enabled","text","initial","opted","saved","persisted","reopened","declined","declinedPersisted","expired","corrupt","sameDestination","contrast"):self.assertTrue(result[key],(size,key,result))
+    def test_compact_consent_all_locales_mobile_desktop(self):
+        """Real product fixture; measure equal, accessible choices without outbound clicks."""
+        chrome=next((p for name in ("google-chrome","chromium","chromium-browser") if (p:=shutil.which(name))),None)
+        if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
+            if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
+            self.skipTest("Local browser binary unavailable")
+        fixture=test_server.StartupPartnerTests()
+        image="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
+        row=fixture.member(title="ROCKBROS Fahrrad Oberrohrtasche wasserdicht",gtin="6938692434947",price_cents=3699,shipping_cents=499,brand="ROCKBROS",stock_status="in_stock",image_url="https://approved.example/product.png")
+        pages={}
+        with patch.dict(os.environ,fixture.config(),clear=True):
+            for lang in s.awin_consent.COPY:
+                pages[lang]=s.awin_consent.decorate(s.public_product_page(row,[row],lang=lang),lang).decode().replace("https://approved.example/product.png",image)
+        # Snapshot of previous geometry only; never change stored choices, URLs or JavaScript.
+        old_css=""".ac-awin-panel{line-height:1.45;margin:12px auto;padding:16px 18px}.ac-awin-panel h2{font-size:1.05rem;margin:0 0 5px}.ac-awin-panel p{font-size:.92rem;margin:0 0 9px}.ac-awin-panel .ac-awin-choices{gap:10px;max-width:740px}.ac-awin-panel button{min-height:48px;font-size:.94rem;line-height:1.3;padding:10px 12px}.ac-awin-panel a{display:inline-block;min-height:0;padding:5px 0}.ac-awin-panel .ac-awin-links{gap:14px;margin:5px 0 0}@media(max-width:720px){.ac-awin-panel{margin:10px 12px;padding:14px}.ac-awin-panel .ac-awin-choices{grid-template-columns:1fr;max-width:740px}}"""
+        script="""<script>
+const results={},oldCSS=OLD_CSS;
+function check(f){
+ const d=f.contentDocument,w=f.contentWindow,k='ac-awin-preference-v1';
+ const p=d.getElementById('ac-awin-panel'), y=d.getElementById('ac-awin-accept'),n=d.getElementById('ac-awin-decline'),sett=d.getElementById('ac-awin-settings'),a=d.querySelector('.affiliate-actions .buy');
+ w.localStorage.removeItem(k);w.dispatchEvent(new w.StorageEvent('storage',{key:k}));
+ const r=y.getBoundingClientRect(),t=n.getBoundingClientRect(),b=a.getBoundingClientRect(),cy=w.getComputedStyle(y),cn=w.getComputedStyle(n),links=[...p.querySelectorAll('a')];
+ const after=p.getBoundingClientRect().height;
+ const old=d.createElement('style');old.textContent=oldCSS;d.head.append(old);const before=p.getBoundingClientRect().height;old.remove();
+ const flag=()=>new URL(a.href).searchParams.get('cons');const initial=!p.hidden&&flag()==='0';const u0=new URL(a.href);
+ y.click();const optIn=p.hidden&&flag()==='1';const u1=new URL(a.href);u0.searchParams.delete('cons');u1.searchParams.delete('cons');
+ sett.click();const reopened=!p.hidden;n.click();const optOut=p.hidden&&flag()==='0';
+ w.localStorage.removeItem(k);w.dispatchEvent(new w.StorageEvent('storage',{key:k}));
+ results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,lang:p.lang,dir:p.dir,before,after,
+  equal:Math.abs(r.width-t.width)<1&&Math.abs(r.height-t.height)<1&&cy.backgroundColor===cn.backgroundColor&&cy.color===cn.color&&cy.fontSize===cn.fontSize&&cy.fontWeight===cn.fontWeight&&cy.border===cn.border,
+  sideBySide:Math.abs(r.top-t.top)<1,touch:r.height>=44&&t.height>=44&&r.width>=44&&t.width>=44,focusable:y.tabIndex===0&&n.tabIndex===0&&!y.disabled&&!n.disabled,
+  links:links.length===2&&links.every(l=>l.getBoundingClientRect().height>=24)&&links[0].getAttribute('href')==='/datenschutz'&&links[1].getAttribute('href')==='https://www.awin.com/de/datenschutzerklarung',
+  noDefault:!y.hasAttribute('autofocus')&&!n.hasAttribute('autofocus'),offer:d.querySelectorAll('.affiliate-actions .buy').length===1&&b.height>=50&&b.width>=Math.abs(d.querySelector('.affiliate-actions').getBoundingClientRect().width)-1,
+  initial,optIn,optOut,reopened,sameDestination:u0.href===u1.href};
+ document.getElementById('out').textContent=JSON.stringify(results);
+}
+</script>""".replace("OLD_CSS",json.dumps(old_css))
+        wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
+        for lang,page in pages.items():
+            for width in (320,390,1440):
+                wrapper+=f'<iframe id="{lang}-{width}" style="width:{width}px;height:960px;border:0" onload="check(this)" srcdoc="'+html.escape(page,quote=True)+'"></iframe>'
+        wrapper+='</body></html>'
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"layout.html";path.write_text(wrapper)
+            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1600,1000","--user-data-dir="+str(Path(td)/"profile"),"--virtual-time-budget=20000","--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=100,check=True)
+        import re
+        match=re.search(r'<pre id="out">(.*?)</pre>',result.stdout,re.S)
+        self.assertIsNotNone(match)
+        data=json.loads(html.unescape(match.group(1)))
+        self.assertEqual(set(data),{f"{lang}-{width}" for lang in pages for width in (320,390,1440)})
+        for mode,result in data.items():
+            lang,width=mode.rsplit('-',1);width=int(width)
+            self.assertEqual(result['inner'],width,mode);self.assertLessEqual(result['scroll'],width,mode)
+            self.assertEqual(result['lang'],lang,mode);self.assertEqual(result['dir'],'rtl' if lang=='ar' else 'ltr',mode)
+            self.assertLess(result['after'],result['before'],(mode,result))
+            for key in ('equal','sideBySide','touch','focusable','links','noDefault','offer','initial','optIn','optOut','reopened','sameDestination'):
+                self.assertTrue(result[key],(mode,key,result))
+
     def test_mobile_and_desktop_catalog_shipping_before_purchase(self):
         chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
         if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
