@@ -5,6 +5,90 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_live_shelf_titles_localized_with_exact_identity_and_search(self):
+        titles=[
+          "0,9L Fahrrad Oberrohrtasche Wasserdicht Drehverschluss - Schwarz",
+          "100% wasserdichte Lenkertasche 1,3L - AS-160",
+          "100% Wasserdichtes Fahrrad Rahmentasche Dreiecktasche 1.9L AS-152 RideMate",
+          "100% Wasserdichtes Fahrrad Satteltasche 13L AS-157 RideMate",
+          "100% Wasserdichtes Fahrradtasche Lenkertasche 8L AS-154 RideMate",
+          "100% Wasserdichtes Gepäckträgertasche Gepäckträger für Vordergabel 7L AS-156 RideMate - Eine Tasche + Fahrrad-Gepäckträger",
+          "100% Wasserdichtes Gepäckträgertasche Gepäckträger für Vordergabel 7L AS-156 RideMate - Nur Eine Tasche",
+          "100% Wasserdichtes Gepäckträgertasche Gepäckträger für Vordergabel 7L AS-156 RideMate - Zwei Taschen",
+          "100% Wasserdichtes Gepäckträgertasche Gepäckträger für Vordergabel 7L AS-156 RideMate - Zwei Taschen + Zwei Fahrrad-Gepäckträger",
+          "100% Wasserdichtes Oberrohrtasche 1L AS-151 RideMate",
+          "15L-20L Fahrrad Gepäckträgertasche 3-in-1 - Grün",
+          "15L-20L Fahrrad Gepäckträgertasche 3-in-1 - Schwarz",
+          "15L-20L Fahrrad Gepäckträgertasche 3-in-1 - Vollreflektierend",
+          "16 in 1 Fahrradwerkzeug Mini Tool Set Reifenheber mit Ratschenschlüssel",
+          "17L Outdoor Rucksack mit 2L Hydration Bladder",
+          "1L Isolier-Feedbag fürs Bikepacking – Trinkflaschenhalter & Provianttasche inkl. Schultergurt",
+          "2-in-1 Fahrradbrille: Polarisiert und Selbsttönend",
+          "2-in-1 Fahrradtasche Set Wasserabweisend - Blau",
+          "2-in-1 Fahrradtasche Set Wasserabweisend - Khaki",
+          "2-in-1 Fahrradtasche Set Wasserabweisend - Olivgrün",
+          "2-in-1 Fahrradtasche Set Wasserabweisend - Schwarz",
+          "2-in-1 Fahrradtasche Set Wasserabweisend - Weiß",
+          "2-in-1 Kinder Halstuch & Mütze Doppelseitig Schlauchschal Wärmende Halswärmer Multifunktionstuch - Blau",
+          "2-in-1 Kinder Halstuch & Mütze Doppelseitig Schlauchschal Wärmende Halswärmer Multifunktionstuch - Braun",
+          "2-in-1 Kinder Halstuch & Mütze Doppelseitig Schlauchschal Wärmende Halswärmer Multifunktionstuch - Gelb",
+          "2-in-1 Kinder Halstuch & Mütze Doppelseitig Schlauchschal Wärmende Halswärmer Multifunktionstuch - Rosa",
+          "2-in-1 Lenkertasche Wasserabweisend mit Schultergurt 1,5L",
+          "2-in-1 Lenkertasche Wasserabweisend mit Schultergurt 1.5L",
+          "2-in-1 Oberrohrtasche Wasserabweisend mit Schultergurt 0,9L",
+          "2-in-1 Rahmentasche Wasserabweisend mit Schultergurt 0.7L",
+          "3 in 1 Wasserdicht Gepäckträgertasche Rucksack Umhängetasche 18L",
+          "3in1 Fahrradtasche für Gepäckträger 11-16L Volumen - Grün",
+          "3in1 Fahrradtasche für Gepäckträger 11-16L Volumen - Schwarz",
+          "7A Antibakterielle Fahrradsocken 2 Paar - Schwarz / S(35-38)",
+          "7A Antibakterielle Fahrradsocken 2 Paar - Weiß / M(39-42)",
+          "8-in-1 Mini-Fahrrad-Ratsche Multitool",
+          "A8 Fahrradpumpe Elektrisch Luftpumpe 150PSI - Grau(A8)",
+          "ACS - 16 Zoll - Faltrad - Grün",
+          "ACS - 16 Zoll - Faltrad - Orange",
+          "ACS - 16 Zoll - Faltrad - Rosa",
+          "Adaptive Selbsttönende Sportsonnenbrille (UV400) - Blau",
+          "Adaptive Selbsttönende Sportsonnenbrille (UV400) - Durchsichtig",
+          "Adaptive Selbsttönende Sportsonnenbrille (UV400) - Rosa",
+          "AERIX Aluminium-Rennrad - Grün / L (Körpergröße 170–175 cm)",
+          "AERIX Aluminium-Rennrad - Grün / M (Körpergröße 165–170 cm)",
+          "AERIX Aluminium-Rennrad - Grün / S (Körpergröße 160–165 cm)",
+          "AERIX Aluminium-Rennrad - Grün / XL (Körpergröße ab 175 cm)",
+          "AERIX Aluminium-Rennrad - Schwarz / L (Körpergröße 170–175 cm)",
+          "Fahrrad Handyhalterung 360° Drehbar für 4,5-7,2 Zoll - Schwarz",
+          "Fahrrad Handyhalterung 360° Drehbar für 4,5-7,2 Zoll - Grau",
+          "Fahrrad Handyhalterung 360° Drehbar für 4,5-7,2 Zoll - Orange"
+        ]
+        self.assertEqual(len(titles),51)
+        for title in titles:
+            self.assertEqual(s.europe.localized_product_title(title,"de"),title)
+            for lang in s.europe.TITLE_LANGS:
+                with self.subTest(title=title,lang=lang):
+                    self.assertNotEqual(s.europe.localized_product_title(title,lang),title)
+        screenshot=titles[0]
+        self.assertIn("Bolsa de tubo superior",s.europe.localized_product_title(screenshot,"es"))
+        self.assertIn("0,9 L",s.europe.localized_product_title(screenshot,"es"))
+        self.assertIn("Negro",s.europe.localized_product_title(screenshot,"es"))
+        self.assertIn("AS-160",s.europe.localized_product_title(titles[1],"es"))
+        self.assertEqual(s.europe.localized_product_title("unreviewed original title","es"),"unreviewed original title")
+        rows=[offer(title=screenshot,brand="ROCKBROS"),offer(title="unreviewed original title",brand="")]
+        with patch.dict(os.environ,env(AC_STUDY_MODE="yes"),clear=True),patch.object(s,"approved_offers",return_value=rows),patch.object(s,"affiliate_purchase_allowed",return_value=False):
+            page=s.international_catalog_page({"lang":["es"],"buy":["0"]},full=True).decode()
+            self.assertIn("Bolsa de tubo superior",page)
+            self.assertIn("source-title-note",page)
+            self.assertNotIn("<h2>"+screenshot+"</h2>",page)
+            found=s.international_catalog_page({"lang":["es"],"q":["bolsa de tubo superior"],"buy":["0"]},full=True).decode()
+            self.assertIn("Bolsa de tubo superior",found)
+            self.assertNotIn("<h2>unreviewed original title</h2>",found)
+    def test_no_repeated_awin_banner_preserves_choice(self):
+        for lang in s.europe.LANGS:
+            page=s.awin_consent.decorate(b'<html><head></head><body><main>shop</main></body></html>',lang).decode()
+            self.assertNotIn('class="ac-awin-disclosure"',page)
+            self.assertIn('id="ac-awin-panel"',page)
+            self.assertIn(s.awin_consent.COPY[lang][3],page)
+            self.assertIn(s.awin_consent.COPY[lang][4],page)
+            self.assertIn('id="ac-awin-settings"',page)
+
     def test_locale_market_order_is_independent_of_verified_delivery(self):
         rows=[
             offer(title="German fixture",market="DE",shipping_country="DE",shipping_cents=499,_member=True),
