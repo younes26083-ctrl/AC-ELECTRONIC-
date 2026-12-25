@@ -68,8 +68,7 @@ refresh();
 })();</script>"""
 
 STYLE = r"""<style>
-.ac-awin-disclosure,.ac-awin-panel,.ac-awin-footer{font:inherit;line-height:1.45;box-sizing:border-box;color:#14243a;min-width:0}
-.ac-awin-disclosure{padding:8px 16px;text-align:center;font-size:.84rem;background:#e9f0f6;color:#243e56;border-bottom:1px solid #d9e3ec}
+.ac-awin-panel,.ac-awin-footer{font:inherit;line-height:1.45;box-sizing:border-box;color:#14243a;min-width:0}
 .ac-awin-panel{max-width:1100px;margin:12px auto;padding:16px 18px;border:1px solid #b6c9da;border-radius:12px;background:#fff;box-shadow:0 4px 14px #193a5810;overflow-wrap:anywhere;text-align:start}
 .ac-awin-panel h2{font-size:1.05rem;margin:0 0 5px;font-weight:750;color:#14243a}
 .ac-awin-panel p{font-size:.92rem;color:#41566b;margin:0 0 9px}
@@ -90,8 +89,9 @@ def decorate(body,lang="de"):
     lang=lang if lang in COPY else "de"
     disclosure,title,info,yes,no,settings,privacy,awin,notice=map(escape,COPY[lang])
     direction="rtl" if lang=="ar" else "ltr"
-    panel=('<div class="ac-awin-disclosure" lang="'+lang+'" dir="'+direction+'">'+disclosure+'</div>'
-           '<section id="ac-awin-panel" class="ac-awin-panel" lang="'+lang+'" dir="'+direction+'" aria-labelledby="ac-awin-title" hidden>'
+    # The repeated full-width disclosure strip is unnecessary: eligible offer
+    # cards and the actual partner link retain their nearby commercial disclosure.
+    panel=('<section id="ac-awin-panel" class="ac-awin-panel" lang="'+lang+'" dir="'+direction+'" aria-labelledby="ac-awin-title" hidden>'
            '<h2 id="ac-awin-title">'+title+'</h2><p id="ac-awin-info">'+info+'</p>'
            '<div class="ac-awin-choices" role="group" aria-labelledby="ac-awin-title">'
            '<button id="ac-awin-accept" type="button" aria-describedby="ac-awin-info">'+yes+'</button>'

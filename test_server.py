@@ -1056,9 +1056,24 @@ class StartupPartnerTests(unittest.TestCase):
 
 
 class LocalizedShoppingCardTests(unittest.TestCase):
-    def test_all_twelve_live_title_variants_and_original_fallback(self):
+    def test_all_reviewed_live_title_variants_and_original_fallback(self):
         import europe
-        self.assertEqual(len(europe.TITLE_MATCHES),12)
+        self.assertGreaterEqual(len(europe.TITLE_MATCHES),63)
+        original_twelve = [
+          "ROCKBROS Fahrradtaschen-Halter",
+          "ROCKBROS kurzsichtige Fassungen - 0089JS-Modell",
+          "ROCKBROS kurzsichtige Fassungen - SP65JJ-Modell",
+          "Kettenstrebenschutz 2er Set, Universal Chain Guard Rahmen Schutzhülle",
+          "ROCKBROS Ersatzkrempe Krempe für Kinderhelm BMX MTB Downhill",
+          "ROCKBROS Fahrradklingel Elektronisch Glocke IPX4 Wasserdicht - Rot",
+          "ROCKBROS Sturmhaube Warm Fahrrad Gesichtsmaske Balaclava 54-62CM Unisex - Grau",
+          "ROCKBROS Sturmhaube Warm Fahrrad Gesichtsmaske Balaclava 54-62CM Unisex - Schwarz",
+          "ROCKBROS Sommer Fahrrad kappe UV-Schutz Fahrradmütze für Outdoor Sport - Regenbogen Schwarz",
+          "ROCKBROS Sommer Fahrrad kappe UV-Schutz Fahrradmütze für Outdoor Sport - Schwarz",
+          "ROCKBROS Fahrrad Kappe UV-Schutz Sport Hut für Damen Herren 54-61 cm - Blau Rosa",
+          "ROCKBROS Fahrrad Kappe UV-Schutz Sport Hut für Damen Herren 54-61 cm - Schwarz"
+        ]
+        self.assertTrue(set(original_twelve).issubset(europe.TITLE_MATCHES))
         for original in europe.TITLE_MATCHES:
             self.assertEqual(europe.localized_product_title(original,"de"),original)
             for lang in europe.TITLE_LANGS:

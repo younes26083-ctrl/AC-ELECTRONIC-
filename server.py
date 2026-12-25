@@ -1653,7 +1653,7 @@ def international_catalog_page(params,pending=False,full=False):
     # produce no matches unless an individual row has explicit delivery proof.
     destinations=language_market_options(source_markets|source_destinations|set(_CATALOG_COUNTRY_LABELS)|set(_COUNTRY_EXTRA)|({delivery} if delivery else set()),lang)
     terms=query.casefold().split()
-    selected=[o for o in offers if (not group or catalog_group(o)==group) and (not market or o["market"]==market) and (not delivery or verified_delivery_country(o)==delivery) and (not currency or o["currency"]==currency) and all(t in (o["title"]+" "+o["shop"]+" "+o["category"]+" "+o["brand"]+" "+o["gtin"]).casefold() for t in terms)]
+    selected=[o for o in offers if (not group or catalog_group(o)==group) and (not market or o["market"]==market) and (not delivery or verified_delivery_country(o)==delivery) and (not currency or o["currency"]==currency) and all(t in (o["title"]+" "+europe.localized_product_title(o["title"],lang)+" "+o["shop"]+" "+o["category"]+" "+o["brand"]+" "+o["gtin"]).casefold() for t in terms)]
     if currency: selected.sort(key=lambda o:(o["price_cents"],o["title"].casefold()))
     elif full:
         # The complete catalogue remains accessible, but shoppers see eligible
@@ -1706,12 +1706,13 @@ def international_catalog_page(params,pending=False,full=False):
         else: parts.append('<p>'+escape(copy["empty"])+'</p>')
     parts.append('<section class="grid" aria-label="'+escape(page_copy["grid_aria"],quote=True)+'">')
     for o in selected[(page-1)*page_size:page*page_size]:
-        title=escape(europe.localized_product_title(o["title"],lang)); path=product_path(o); images=preview_image_list(o); image=images[0] if images else ""
+        translated=europe.localized_product_title(o["title"],lang); title=escape(translated); path=product_path(o); images=preview_image_list(o); image=images[0] if images else ""
+        title_note=('<small class="source-title-note">'+escape(europe.SHIP_CARD_I18N[lang]["original"])+'</small>') if lang!="de" and translated==o["title"] else ""
         destination=verified_delivery_country(o)
         parts.append('<article class="product" data-currency="'+escape(o["currency"],quote=True)+'" data-market="'+escape(o["market"],quote=True)+'" data-delivery="'+escape(destination or "",quote=True)+'">')
         if image: parts.append('<a class="photo" href="'+path+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+escape(image,quote=True)+'" alt="'+title+'"></a>')
         eligible=affiliate_purchase_allowed(o)
-        parts.append('<small>'+escape(copy["market_card"])+': <bdi>'+escape(country_ui_label(o["market"],lang))+'</bdi> · <bdi>'+escape(o["shop"])+'</bdi></small><h2>'+title+'</h2><strong class="price"><bdi>'+escape(catalog_source_price(o["price_cents"],o["currency"],lang))+'</bdi></strong><small>'+escape("Preis laut Händlerdaten" if lang=="de" else storefront["source_price"])+'</small><small>'+escape(copy["delivery_card"])+': <bdi>'+escape(country_ui_label(destination,lang) if destination else copy["unconfirmed"])+'</bdi></small>'+europe.compact_shipping_html(shipping_quote(o),lang))
+        parts.append('<small>'+escape(copy["market_card"])+': <bdi>'+escape(country_ui_label(o["market"],lang))+'</bdi> · <bdi>'+escape(o["shop"])+'</bdi></small><h2>'+title+'</h2>'+title_note+'<strong class="price"><bdi>'+escape(catalog_source_price(o["price_cents"],o["currency"],lang))+'</bdi></strong><small>'+escape("Preis laut Händlerdaten" if lang=="de" else storefront["source_price"])+'</small><small>'+escape(copy["delivery_card"])+': <bdi>'+escape(country_ui_label(destination,lang) if destination else copy["unconfirmed"])+'</bdi></small>'+europe.compact_shipping_html(shipping_quote(o),lang))
         if affiliate_pilot_enabled() and not eligible:
             parts.append('<small><strong>'+escape(page_copy["preview_badge"])+'</strong></small>')
         if eligible:
