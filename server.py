@@ -1715,7 +1715,7 @@ def international_catalog_page(params,pending=False,full=False):
     # produce no matches unless an individual row has explicit delivery proof.
     destinations=language_market_options(source_markets|source_destinations|set(_CATALOG_COUNTRY_LABELS)|set(_COUNTRY_EXTRA)|({delivery} if delivery else set()),lang)
     terms=query.casefold().split()
-    selected=[o for o in offers if (not group or catalog_group(o)==group) and (not market or o["market"]==market) and (not delivery or verified_delivery_country(o)==delivery) and (not currency or o["currency"]==currency) and all(t in (o["title"]+" "+europe.localized_product_title(o["title"],lang)+" "+o["shop"]+" "+o["category"]+" "+o["brand"]+" "+o["gtin"]).casefold() for t in terms)]
+    selected=[o for o in offers if (not group or catalog_group(o)==group) and (not market or o["market"]==market) and (not delivery or verified_delivery_country(o)==delivery) and (not currency or o["currency"]==currency) and all(t in (o["title"]+" "+localized_offer_title(o,lang)+" "+o["shop"]+" "+o["category"]+" "+o["brand"]+" "+o["gtin"]).casefold() for t in terms)]
     if currency: selected.sort(key=lambda o:(o["price_cents"],o["title"].casefold()))
     elif full:
         # The complete catalogue remains accessible, but shoppers see eligible
@@ -1768,8 +1768,10 @@ def international_catalog_page(params,pending=False,full=False):
         else: parts.append('<p>'+escape(copy["empty"])+'</p>')
     parts.append('<section class="grid" aria-label="'+escape(page_copy["grid_aria"],quote=True)+'">')
     for o in selected[(page-1)*page_size:page*page_size]:
-        translated=europe.localized_product_title(o["title"],lang); title=escape(translated); path=escape(localized_detail_href(product_path(o),lang,delivery),quote=True); images=preview_image_list(o); image=images[0] if images else ""
+        translated=localized_offer_title(o,lang); title=escape(translated); path=escape(localized_detail_href(product_path(o),lang,delivery),quote=True); images=preview_image_list(o); image=images[0] if images else ""
         title_note=('<small class="source-title-note">'+escape(europe.SHIP_CARD_I18N[lang]["original"])+'</small>') if lang!="de" and translated==o["title"] else ""
+        if translated!=o["title"] and verified_bottle_titles(o):
+            title_note='<small class="source-title-note">'+escape(europe.SHIP_CARD_I18N[lang]["original"])+': <bdi lang="de">'+escape(o["title"])+'</bdi></small>'
         destination=verified_delivery_country(o)
         parts.append('<article class="product" data-currency="'+escape(o["currency"],quote=True)+'" data-market="'+escape(o["market"],quote=True)+'" data-delivery="'+escape(destination or "",quote=True)+'">')
         if image: parts.append('<a class="photo" href="'+path+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+escape(image,quote=True)+'" alt="'+title+'"></a>')
@@ -1828,7 +1830,7 @@ def localized_storefront_data():
         images=preview_image_list(o)
         products.append(dict(title=o["title"],shop=o["shop"],market=o["market"],category=o.get("category","other") if o.get("category","other") in CATEGORY_NAMES else "other",path=product_path(o),
                              price_cents=o["price_cents"],image=images[0] if images else "",stamp=o["checked_at"],
-                             shipping_quote=shipping_quote(o)))
+                             shipping_quote=shipping_quote(o),verified_titles=verified_bottle_titles(o)))
     return dict(groups=groups,products=products,home_total=total)
 
 def public_catalog(offers=None, *, category_section=""):
@@ -2457,22 +2459,31 @@ def verified_offer_costs(o, catalogue, include_summary=True):
 # Original buying guidance for exact, currently eligible ROCKBROS variants.
 # Manufacturer specifications checked against the exact SKU/GTIN on 2026-12-25.
 # Never infer fit, protection certification, stock, or shipping from these static notes.
+def verified_bottle_variant(o):
+    # Exact public identity, approved authenticated merchant market and retailer variant.
+    if str(o.get("gtin",""))!="720073146978" or (str(o.get("merchant_id","")),o.get("market"),o.get("currency"))!=("122456","DE","EUR") or not affiliate_purchase_allowed(o) or product_path(o)!="/product/e22f9fad7cee24ca7c76cbde":
+        return False
+    try:
+        link=urlsplit(o.get("url","")); dests=parse_qs(link.query,keep_blank_values=True).get("ued",[])
+        if link.path!="/cread.php" or len(dests)!=1: return False
+        dest=urlsplit(dests[0]); params=parse_qs(dest.query,keep_blank_values=True)
+        return (dest.scheme,dest.netloc,dest.path,dest.fragment)==("https","rockbrosbike.de","/products/rockbros-trinkflasche-faltbare-wasserflasche-500ml-fur-laufen-wandern-radfahren","") and params=={"variant":["48184420270425"]}
+    except (ValueError,TypeError): return False
+
+def verified_bottle_titles(o):
+    # Require the original reviewed title too; a changed feed title needs review.
+    return europe.DETAIL_BOTTLE_TITLES if o.get("title")==europe.DETAIL_BOTTLE_TITLES["de"] and verified_bottle_variant(o) else {}
+
+def localized_offer_title(o,lang):
+    return verified_bottle_titles(o).get(lang,europe.localized_product_title(o["title"],lang))
+
 def verified_buyer_guide(o,lang="de"):
     from html import escape
     if (str(o.get("merchant_id","")),o.get("market"),o.get("currency"))!=("122456","DE","EUR") or not affiliate_purchase_allowed(o):
         return ""
     if str(o.get("gtin",""))=="720073146978":
-        # Exact public identity, authenticated merchant market, and verified retailer variant.
-        if product_path(o)!="/product/e22f9fad7cee24ca7c76cbde" or lang not in europe.DETAIL_BOTTLE_GUIDE:
+        if not verified_bottle_variant(o) or lang not in europe.DETAIL_BOTTLE_GUIDE:
             return ""
-        try:
-            link=urlsplit(o.get("url",""))
-            dests=parse_qs(link.query,keep_blank_values=True).get("ued",[])
-            if link.path!="/cread.php" or len(dests)!=1: return ""
-            dest=urlsplit(dests[0]); params=parse_qs(dest.query,keep_blank_values=True)
-            if (dest.scheme,dest.netloc,dest.path,dest.fragment)!=("https","rockbrosbike.de","/products/rockbros-trinkflasche-faltbare-wasserflasche-500ml-fur-laufen-wandern-radfahren","") or params!={"variant":["48184420270425"]}:
-                return ""
-        except (ValueError,TypeError): return ""
         guide=europe.DETAIL_BOTTLE_GUIDE[lang]
         safe=lambda value:escape(value,quote=True)
         return ('<section class="buyer-guide" lang="'+safe(lang)+'" dir="'+("rtl" if lang=="ar" else "ltr")+'" aria-label="'+safe(guide["heading"])+'"><h2>'+safe(guide["heading"])+'</h2><ul>'
@@ -2530,7 +2541,7 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     d=europe.DETAIL_I18N[lang]; ui=europe.STORE_I18N[lang]; card=europe.SHIP_CARD_I18N[lang]
     safe=lambda v:escape(str(v),quote=True)
     direction="rtl" if lang=="ar" else "ltr"
-    raw=o["title"]; name=europe.localized_product_title(raw,lang)
+    raw=o["title"]; name=localized_offer_title(o,lang)
     path=product_path(o); canonical=PUBLIC_URL.rstrip("/")+path
     country=verified_delivery_country(o)
     qualified=affiliate_purchase_allowed(o) and (not delivery or country==delivery)
@@ -2550,6 +2561,7 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     else: parts.append('<p>'+safe(d["missing"])+'</p>')
     parts.append('</div><div><p>'+safe(cat)+'</p><h1><bdi>'+safe(name)+'</bdi></h1>')
     if name==raw: parts.append('<small class="source-title-note">'+safe(card["original"])+'</small>')
+    elif verified_bottle_titles(o): parts.append('<small class="source-title-note">'+safe(card["original"])+': <bdi lang="de">'+safe(raw)+'</bdi></small>')
     if o.get("brand"): parts.append('<p>'+safe(d["brand"])+': <bdi>'+safe(o["brand"])+'</bdi></p>')
     parts.append('<p>'+safe(ui["merchant"])+': <bdi>'+safe(o["shop"])+'</bdi> · '+safe(d["market"])+': <bdi>'+safe(country_ui_label(str(o.get("market","DE")),lang))+'</bdi></p>')
     stamp=catalog_timestamp(o.get("checked_at"))
@@ -2619,7 +2631,7 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=path and (not delivery or verified_delivery_country(p)==delivery)][:4]
     if related:
         parts.append('<h2>'+safe(d["related"])+'</h2><ul>')
-        for item in related: parts.append('<li><a href="'+safe(localized_detail_href(product_path(item),lang,delivery))+'"><bdi>'+safe(europe.localized_product_title(item["title"],lang))+'</bdi></a></li>')
+        for item in related: parts.append('<li><a href="'+safe(localized_detail_href(product_path(item),lang,delivery))+'"><bdi>'+safe(localized_offer_title(item,lang))+'</bdi></a></li>')
         parts.append('</ul>')
     parts.append("""<script>(function(){const main=document.getElementById('main-image'),d=document.getElementById('photo-dialog'),z=document.getElementById('zoom-image');if(!main)return;document.querySelectorAll('[data-photo]').forEach(b=>b.addEventListener('click',()=>{main.src=b.dataset.photo}));document.getElementById('zoom').addEventListener('click',()=>{z.src=main.src;if(d.showModal)d.showModal()});})();</script></main></body></html>""")
     structured=dict(o,title=name,supplier_description=description)
