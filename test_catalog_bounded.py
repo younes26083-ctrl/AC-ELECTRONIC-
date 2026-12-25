@@ -5,6 +5,45 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_bottle_750_buyer_guide_exact_variant_all_locales_clickref(self):
+        import html,http.client,re,threading,json
+        from urllib.parse import urlencode,parse_qs,urlsplit
+        from test_server import StartupPartnerTests
+        fx=StartupPartnerTests();dest='https://rockbrosbike.de/products/rockbros-sport-trinkflasche-750ml-fahrrad-wasserflasche-bpa-frei?variant=46956921586009'
+        link='https://www.awin1.com/cread.php?'+urlencode({'awinmid':'122456','awinaffid':'3184717','ued':dest})
+        raw='ROCKBROS Sport Trinkflasche 750ml Fahrrad Wasserflasche BPA-Frei - Schwarz+transparent'
+        row=fx.member(gtin='709688669317',title=raw,brand='ROCKBROS',category='sports',stock_status='in_stock',price_cents=1899,shipping_cents=None,url=link)
+        path=s.product_path(row);self.assertEqual(path,'/product/6b9095cd9d86fcac2994a6ca');ref='ac1-122456-de-web-'+path.split('/')[-1]
+        ready=threading.Event();ready.set()
+        with patch.dict(os.environ,fx.config(AC_AWIN_CLICKREF_COHORT=path.split('/')[-1]),clear=True),patch.dict(s._sync_rows,{'awin':[row]}),patch.dict(s._sync_state,{'awin':{'state':'ready'}}),patch.object(s,'_first_sync_complete',ready),patch.object(s,'_product_index',None),patch.object(s.europe,'record'):
+            self.assertTrue(s.affiliate_purchase_allowed(row));self.assertEqual(set(s.europe.DETAIL_BOTTLE_750_GUIDE),set(s.europe.LANGS))
+            for bad in (dict(row,gtin='709688669300'),dict(row,shop='other seller'),dict(row,market='AT'),dict(row,merchant_id='17430'),dict(row,currency='USD'),dict(row,_member=False),dict(row,checked_at='2020-01-01T00:00:00Z'),dict(row,url=link.replace('46956921586009','46956921553241')),dict(row,url=link.replace('rockbrosbike.de','other.invalid')),dict(row,url=link+'&ued=duplicate'),dict(row,url=link.replace('46956921586009','46956921586009%26variant%3D46956921553241')),dict(row,url=fx.member()['url'])):
+                self.assertNotIn('DCBT69TBK',s.verified_buyer_guide(bad))
+            self.assertEqual(s.verified_buyer_guide(row,'invalid'),'')
+            malicious=dict(s.europe.DETAIL_BOTTLE_750_GUIDE['en'],heading='<script>alert(1)</script>')
+            with patch.dict(s.europe.DETAIL_BOTTLE_750_GUIDE,{'en':malicious}):
+                content=s.verified_buyer_guide(row,'en');self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;',content);self.assertNotIn('<script>',content)
+            with s.ThreadingHTTPServer(('127.0.0.1',0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start();c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
+                try:
+                    def get(p):
+                        c.request('GET',p);reply=c.getresponse();out=reply.read().decode();self.assertEqual(reply.status,200,p);return reply,out
+                    for lang,copy in s.europe.DETAIL_BOTTLE_750_GUIDE.items():
+                        suffix='' if lang=='de' else '?lang='+lang;_,catalog=get('/produkte?buy=1&lang='+lang);self.assertIn(path+suffix,catalog)
+                        reply,detail=get(path+suffix);self.assertEqual(detail.count('class="buyer-guide"'),1);section=re.search(r'<section class="buyer-guide".*?</section>',detail,re.S).group(0)
+                        self.assertIn('lang="'+lang+'"',section);self.assertIn('dir="'+('rtl' if lang=='ar' else 'ltr')+'"',section)
+                        for value in [copy['heading'],copy['note']]+copy['points']:self.assertIn(html.escape(value,quote=True),section,lang)
+                        self.assertEqual(section.count('<li>'),4);self.assertNotIn('href=',section);self.assertNotIn('€',section);self.assertNotIn('<script',section)
+                        self.assertIn('rel="canonical" href="'+s.PUBLIC_URL.rstrip('/')+path+'"',detail);self.assertIn('index, follow',reply.getheader('X-Robots-Tag'))
+                        expected_title=s.localized_offer_title(row,lang);h1=re.search(r'<h1>(.*?)</h1>',detail,re.S).group(1);self.assertEqual(html.unescape(re.sub('<[^>]+>','',h1)),expected_title)
+                        product=next(json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>',detail,re.S) if json.loads(x)['@type']=='Product');self.assertEqual(product['gtin'],row['gtin']);self.assertEqual(product['offers']['price'],'18.99');self.assertEqual(product['name'],expected_title)
+                        a=re.search(r'<a class="buy"[^>]*id="affiliate-offer-link"[^>]*>',detail).group();attr=lambda key:html.unescape(re.search(r'\b'+key+r'="([^"]+)"',a).group(1));off=parse_qs(urlsplit(attr('data-opt-out-url')).query);on=parse_qs(urlsplit(attr('data-opt-in-url')).query)
+                        self.assertEqual(attr('href'),attr('data-opt-out-url'));self.assertEqual(on.pop('clickref'),[ref]);self.assertNotIn('clickref',off);self.assertEqual(off.pop('cons'),['0']);self.assertEqual(on.pop('cons'),['1']);self.assertEqual(off,on);self.assertEqual(off['ued'],[dest]);self.assertEqual(off['awinmid'],['122456']);self.assertEqual(off['awinaffid'],['3184717'])
+                    for suffix in ('?delivery=MX','?lang=ar&delivery=MX'):
+                        _,blocked=get(path+suffix);self.assertNotIn('id="affiliate-offer-link"',blocked);self.assertNotIn('class="buyer-guide"',blocked)
+                finally:c.close();httpd.shutdown()
+            self.assertEqual(row['title'],raw);self.assertEqual(row['url'],link)
+
     def test_refresh_title_coverage_counts_exact_locale_and_owner_only(self):
         import contextlib,copy,http.client,io,json,threading
         from urllib.parse import urlencode

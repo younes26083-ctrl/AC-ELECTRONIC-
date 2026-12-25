@@ -2568,6 +2568,21 @@ def verified_buyer_guide(o,lang="de"):
     from html import escape
     if (str(o.get("merchant_id","")),o.get("market"),o.get("currency"))!=("122456","DE","EUR") or not affiliate_purchase_allowed(o):
         return ""
+    if str(o.get("gtin",""))=="709688669317":
+        # Exact approved variant; original title, photos, source data and links are unchanged.
+        if product_path(o)!="/product/6b9095cd9d86fcac2994a6ca" or lang not in europe.DETAIL_BOTTLE_750_GUIDE:
+            return ""
+        try:
+            link=urlsplit(o.get("url","")); dests=parse_qs(link.query,keep_blank_values=True).get("ued",[])
+            if link.path!="/cread.php" or len(dests)!=1: return ""
+            dest=urlsplit(dests[0]); params=parse_qs(dest.query,keep_blank_values=True)
+            if (dest.scheme,dest.netloc,dest.path,dest.fragment)!=("https","rockbrosbike.de","/products/rockbros-sport-trinkflasche-750ml-fahrrad-wasserflasche-bpa-frei","") or params!={"variant":["46956921586009"]}:
+                return ""
+        except (ValueError,TypeError): return ""
+        guide=europe.DETAIL_BOTTLE_750_GUIDE[lang]
+        safe=lambda value:escape(value,quote=True)
+        return ('<section class="buyer-guide" lang="'+safe(lang)+'" dir="'+("rtl" if lang=="ar" else "ltr")+'" aria-label="'+safe(guide["heading"])+'"><h2>'+safe(guide["heading"])+'</h2><ul>'
+                +''.join('<li>'+safe(point)+'</li>' for point in guide["points"])+'</ul><small>'+safe(guide["note"])+'</small></section>')
     if str(o.get("gtin",""))=="720073146978":
         if not verified_bottle_variant(o) or lang not in europe.DETAIL_BOTTLE_GUIDE:
             return ""
@@ -2683,7 +2698,7 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     parts.append('</div></article>')
     guide=verified_buyer_guide(o,lang)
     if guide:
-        if str(o.get("gtin",""))=="720073146978":
+        if str(o.get("gtin","")) in ("720073146978","709688669317"):
             if qualified: parts.append(guide)
         elif str(o.get("gtin",""))=="6938692434947": parts.append(guide)
         elif str(o.get("gtin",""))=="8581708543577":
@@ -2754,7 +2769,7 @@ def public_product_page(o, catalogue=None, comparable=None,lang="de",delivery=""
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
     related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
-    if str(o.get("gtin",""))!="720073146978" or not delivery or verified_delivery_country(o)==delivery:
+    if str(o.get("gtin","")) not in ("720073146978","709688669317") or not delivery or verified_delivery_country(o)==delivery:
         parts.append(verified_buyer_guide(o))
     if o.get("supplier_description"):
         parts.append('<section aria-label="Produktbeschreibung"><h2>Produktbeschreibung laut Händler</h2><p>'+escape(o["supplier_description"])+'</p><p><small>Quelle: '+escape(o["shop"])+', Händlerdaten. Angaben vor einem Kauf beim Händler prüfen.</small></p></section>')
