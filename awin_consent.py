@@ -68,20 +68,21 @@ refresh();
 })();</script>"""
 
 STYLE = r"""<style>
-.ac-awin-panel,.ac-awin-footer{font:inherit;line-height:1.45;box-sizing:border-box;color:#14243a;min-width:0}
-.ac-awin-panel{max-width:1100px;margin:12px auto;padding:16px 18px;border:1px solid #b6c9da;border-radius:12px;background:#fff;box-shadow:0 4px 14px #193a5810;overflow-wrap:anywhere;text-align:start}
-.ac-awin-panel h2{font-size:1.05rem;margin:0 0 5px;font-weight:750;color:#14243a}
-.ac-awin-panel p{font-size:.92rem;color:#41566b;margin:0 0 9px}
-.ac-awin-panel .ac-awin-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:740px;grid-auto-rows:1fr}
-.ac-awin-panel button{min-width:0;min-height:48px;font:inherit;font-size:.94rem;font-weight:700;line-height:1.3;overflow-wrap:anywhere;border-radius:8px;padding:10px 12px;border:1px solid #193a58;background:#193a58;color:white;cursor:pointer}
+.ac-awin-panel,.ac-awin-footer{font:inherit;line-height:1.4;box-sizing:border-box;color:#14243a;min-width:0}
+.ac-awin-panel{max-width:1100px;margin:10px auto;padding:10px 14px;border:1px solid #b6c9da;border-radius:12px;background:#fff;box-shadow:0 4px 14px #193a5810;overflow-wrap:anywhere;text-align:start}
+.ac-awin-panel h2{font-size:1rem;margin:0 0 4px;font-weight:750;color:#14243a}
+.ac-awin-panel p{font-size:.875rem;color:#41566b;margin:0 0 6px}
+.ac-awin-panel .ac-awin-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:600px;grid-auto-rows:1fr}
+.ac-awin-panel button{min-width:0;min-height:44px;font:inherit;font-size:.875rem;font-weight:700;line-height:1.25;overflow-wrap:anywhere;border-radius:8px;padding:6px 8px;border:1px solid #193a58;background:#193a58;color:white;cursor:pointer}
 .ac-awin-panel button:hover{background:#244b6e;color:white}
 .ac-awin-panel button:focus-visible,.ac-awin-footer button:focus-visible{outline:3px solid #ed8b49;outline-offset:3px}
-.ac-awin-panel a{color:#193a58;text-decoration:underline;display:inline-block;padding:5px 0;font-size:.82rem}
-.ac-awin-panel .ac-awin-links{display:flex;gap:14px;flex-wrap:wrap;margin:5px 0 0}
+.ac-awin-panel a{color:#193a58;text-decoration:underline;display:inline-flex;align-items:center;min-height:24px;box-sizing:border-box;padding:3px 0;font-size:.82rem}
+.ac-awin-panel .ac-awin-links{display:flex;gap:6px 12px;flex-wrap:wrap;margin:3px 0 0}
 .ac-awin-footer{max-width:1100px;margin:10px auto;padding:8px 16px;font-size:.92rem;text-align:start}
 .ac-awin-footer button{background:transparent;border:1px solid #9bafc1;color:#193a58;padding:9px 14px;min-height:44px;border-radius:8px;font:inherit;cursor:pointer;text-decoration:underline}
 .ac-awin-panel[hidden],.ac-awin-footer button[hidden],#ac-awin-notice[hidden]{display:none!important}
-@media(max-width:720px){.ac-awin-panel{margin:10px 12px;padding:14px}.ac-awin-panel .ac-awin-choices{grid-template-columns:1fr}}
+@media(max-width:720px){.ac-awin-panel{margin:8px 10px;padding:10px}.ac-awin-panel .ac-awin-choices{max-width:none}}
+@media(max-width:319px){.ac-awin-panel .ac-awin-choices{grid-template-columns:1fr}}
 </style>"""
 
 def decorate(body,lang="de"):
