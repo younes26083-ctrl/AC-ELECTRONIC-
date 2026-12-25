@@ -1706,7 +1706,7 @@ def international_catalog_page(params,pending=False,full=False):
         else: parts.append('<p>'+escape(copy["empty"])+'</p>')
     parts.append('<section class="grid" aria-label="'+escape(page_copy["grid_aria"],quote=True)+'">')
     for o in selected[(page-1)*page_size:page*page_size]:
-        translated=europe.localized_product_title(o["title"],lang); title=escape(translated); path=product_path(o); images=preview_image_list(o); image=images[0] if images else ""
+        translated=europe.localized_product_title(o["title"],lang); title=escape(translated); path=escape(localized_detail_href(product_path(o),lang,delivery),quote=True); images=preview_image_list(o); image=images[0] if images else ""
         title_note=('<small class="source-title-note">'+escape(europe.SHIP_CARD_I18N[lang]["original"])+'</small>') if lang!="de" and translated==o["title"] else ""
         destination=verified_delivery_country(o)
         parts.append('<article class="product" data-currency="'+escape(o["currency"],quote=True)+'" data-market="'+escape(o["market"],quote=True)+'" data-delivery="'+escape(destination or "",quote=True)+'">')
@@ -2421,14 +2421,118 @@ def verified_buyer_guide(o):
     sku,heading,decision,details=item
     return '<section class="buyer-guide" aria-label="Kaufberatung"><h2>'+escape(heading)+'</h2><p>'+escape(decision)+'</p><p>'+escape(details)+'</p><small>Modell '+escape(sku)+' · Herstellerangaben: ROCKBROS, Stand 25.12.2026 · Eigene redaktionelle Kaufhilfe, kein Produkttest.</small></section>'
 
-def public_product_page(o, catalogue=None, comparable=None):
+
+def localized_detail_href(path,lang="de",delivery=""):
+    params={}
+    if lang in europe.LANGS and lang!="de": params["lang"]=lang
+    if re.fullmatch(r"[A-Z]{2}",delivery or ""): params["delivery"]=delivery
+    return path+("?"+urlencode(params) if params else "")
+
+PRODUCT_DETAIL_CSS="body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}.offer-note{color:#38594c;margin:0 0 10px}.shipping-summary{border:1px solid #dce6de;background:#f8fbf9;border-radius:14px;padding:16px;margin:12px 0 18px;min-width:0}.shipping-summary h2{font-size:1.15rem;line-height:1.3;margin:0 0 10px}.shipping-summary dl{margin:0}.shipping-summary dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:7px 0;border-bottom:1px solid #e4ebe6;align-items:start}.shipping-summary dt{color:#38594c}.shipping-summary dd{font-weight:600;margin:0;text-align:right;overflow-wrap:anywhere}.shipping-summary .shipping-total{background:#e5f1e8;border-radius:8px;padding:9px 7px;color:#16382d}.shipping-policy{margin-top:12px;padding:10px;background:white;border-radius:8px;border:1px solid #dce6de}.shipping-policy p{margin:6px 0}.shipping-estimate{font-weight:600}.shipping-note,.shipping-policy small{font-size:.86rem;color:#38594c}.comparison-details{margin:20px 0}.product-detail>div{min-width:0}.product-detail h1{font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.2;overflow-wrap:anywhere;margin:12px 0}.product-detail .price{margin:12px 0 2px}.gallery{align-self:start}@media(max-width:400px){.shipping-summary{padding:10px}.shipping-summary dl>div{grid-template-columns:1fr;gap:2px}.shipping-summary dd{text-align:left}}.affiliate-choice{background:#fff;border:1px solid #d7e0e8;border-radius:16px;padding:clamp(14px,2.5vw,22px);margin:14px 0 0;color:#14243a;box-shadow:0 3px 14px #152f4510;min-width:0}.affiliate-choice p{font-size:.91rem;line-height:1.48;color:#41566b;margin:6px 0 0;overflow-wrap:anywhere}.affiliate-kicker{font-size:.74rem;font-weight:750;letter-spacing:.03em;color:#38516b}.affiliate-disclosure h2{margin:5px 0 0;font-size:1.3rem;line-height:1.22;color:#14243a}.affiliate-actions{display:block;max-width:100%;margin:8px 0 0}.affiliate-actions .buy{display:flex;width:100%;align-items:center;justify-content:center;text-align:center;font-size:.9rem;line-height:1.3;font-weight:700;min-width:0;min-height:52px;padding:12px 10px;box-sizing:border-box;overflow-wrap:anywhere;border:1px solid #b84b21;border-radius:10px;background:#f36a32;color:#13263e;box-shadow:none}.affiliate-actions .buy:hover{background:#ff955a;color:#13263e}.affiliate-actions .buy:focus-visible{outline:3px solid #ed8b49;outline-offset:3px}@media(max-width:700px){.affiliate-actions .buy{min-height:50px}}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} "
+
+def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
+    from html import escape
+    d=europe.DETAIL_I18N[lang]; ui=europe.STORE_I18N[lang]; card=europe.SHIP_CARD_I18N[lang]
+    safe=lambda v:escape(str(v),quote=True)
+    direction="rtl" if lang=="ar" else "ltr"
+    raw=o["title"]; name=europe.localized_product_title(raw,lang)
+    path=product_path(o); canonical=PUBLIC_URL.rstrip("/")+path
+    country=verified_delivery_country(o)
+    qualified=affiliate_purchase_allowed(o) and (not delivery or country==delivery)
+    cat=europe.LOCAL_GROUPS[lang].get(catalog_group(o),o["category"])
+    images=preview_image_list(o); q=shipping_quote(o)
+    money=lambda amount: catalog_source_price(amount,o["currency"],lang) if type(amount) is int else d["unknown"]
+    catalog_href=localized_detail_href("/produkte" if o["currency"]=="EUR" else "/international",lang,delivery)
+    description=name+" · "+cat+" · "+ui["merchant"]+": "+o["shop"]+". "+d["shipping"]+"."
+    parts=['<!doctype html><html lang="'+lang+'" dir="'+direction+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+safe(name)+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+safe(canonical)+'"><meta name="description" content="'+safe(description)+'"><style>'+PRODUCT_DETAIL_CSS+' .locale-detail-nav a{display:inline-block;padding:6px;overflow-wrap:anywhere}.shipping-summary .catalog-shipping{margin:8px 0}bdi{overflow-wrap:anywhere}[dir=rtl] .shipping-summary dd{text-align:start}</style></head><body><main>']
+    parts.append('<nav class="locale-detail-nav" aria-label="'+safe(d["breadcrumb"])+'"><a href="/'+lang+'">AC GlobalShop</a> › <a href="'+safe(catalog_href)+'">'+safe(d["catalog"])+'</a> › <bdi>'+safe(name)+'</bdi></nav>')
+    parts.append('<nav class="locale-detail-nav" aria-label="'+safe(ui["languages"])+'">'+''.join('<a href="'+safe(localized_detail_href(path,k,delivery))+'" lang="'+k+'" hreflang="'+k+'"'+(' aria-current="page"' if k==lang else '')+'>'+safe(label)+'</a>' for k,label in europe.LANGS.items())+'</nav>')
+    parts.append('<article class="product-detail"><div class="gallery">')
+    if images:
+        parts.append('<button id="zoom" type="button" style="width:100%;border:0;background:white;cursor:zoom-in" aria-label="'+safe(d["zoom"])+'"><img id="main-image" src="'+safe(images[0])+'" alt="'+safe(name)+'" referrerpolicy="no-referrer"></button><div class="thumbs">')
+        for image in images: parts.append('<button type="button" data-photo="'+safe(image)+'" aria-label="'+safe(d["photo"])+'"><img loading="lazy" src="'+safe(image)+'" alt="'+safe(name)+'" referrerpolicy="no-referrer"></button>')
+        parts.append('</div><dialog id="photo-dialog"><form method="dialog"><button>'+safe(d["close"])+'</button></form><img id="zoom-image" alt="'+safe(name)+'" referrerpolicy="no-referrer"></dialog>')
+    else: parts.append('<p>'+safe(d["missing"])+'</p>')
+    parts.append('</div><div><p>'+safe(cat)+'</p><h1><bdi>'+safe(name)+'</bdi></h1>')
+    if name==raw: parts.append('<small class="source-title-note">'+safe(card["original"])+'</small>')
+    if o.get("brand"): parts.append('<p>'+safe(d["brand"])+': <bdi>'+safe(o["brand"])+'</bdi></p>')
+    parts.append('<p>'+safe(ui["merchant"])+': <bdi>'+safe(o["shop"])+'</bdi> · '+safe(d["market"])+': <bdi>'+safe(country_ui_label(str(o.get("market","DE")),lang))+'</bdi></p>')
+    stamp=catalog_timestamp(o.get("checked_at"))
+    price_date=stamp.astimezone(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d %H:%M Europe/Berlin") if stamp else d["unknown"]
+    parts.append('<p class="price"><bdi>'+safe(money(o["price_cents"]))+'</bdi></p><p class="offer-note"><small>'+safe(d["stamp"])+': <bdi>'+safe(price_date)+'</bdi></small></p>')
+    if o.get("gtin"): parts.append('<p>GTIN: <bdi>'+safe(o["gtin"])+'</bdi></p>')
+    parts.append('<section class="shipping-summary" aria-label="'+safe(d["shipping"])+'"><h2>'+safe(d["shipping"])+'</h2>'+europe.compact_shipping_html(q,lang))
+    stock=d["stock"] if o.get("stock_status")=="in_stock" else card["confirm"]
+    destination=country_ui_label(country,lang) if country else d["unknown"]
+    if delivery and country!=delivery: destination=country_ui_label(delivery,lang)+" · "+d["unknown"]
+    parts.append('<dl>')
+    for label,value in [(card["price"],money(o["price_cents"])),(d["destination"],destination),(d["method"],card["confirm"]),(d["time"],card["confirm"]),(d["availability"],stock),(d["warehouse"],d["unknown"])]:
+        parts.append('<div><dt>'+safe(label)+'</dt><dd><bdi>'+safe(value)+'</bdi></dd></div>')
+    parts.append('</dl><p class="shipping-note">'+safe(d["delivery_note"])+'</p>')
+    if q["mode"] in ("standard","beshap_policy","unscoped_feed"): parts.append('<p class="shipping-note">'+safe(d["estimated"])+'</p>')
+    supplied=[(d["method"],verified_text(o.get("shipping_method"),80)),(d["time"],verified_text(o.get("delivery_time"),80))]
+    if any(v for _,v in supplied):
+        parts.append('<details class="source-merchant-terms"><summary>'+safe(d["original_maker"])+'</summary><dl>'+''.join('<div><dt>'+safe(k)+'</dt><dd><bdi>'+safe(v)+'</bdi></dd></div>' for k,v in supplied if v)+'</dl></details>')
+    if o.get("merchant_id")=="122456" and o.get("market")=="DE" and o.get("currency")=="EUR":
+        parts.append('<p><a href="'+ROCKBROS_SHIPPING_POLICY_URL+'" rel="noopener noreferrer" target="_blank">'+safe(d["terms"])+' · ROCKBROS</a></p>')
+    elif q["mode"]=="beshap_policy": parts.append('<p><a href="'+BESHAP_SHIPPING_POLICY_URL+'" rel="noopener noreferrer" target="_blank">'+safe(d["terms"])+' · BESHAP</a></p>')
+    parts.append('</section>')
+    if qualified:
+        consent=safe(consent_link(o["url"],1));declined=safe(consent_link(o["url"],0))
+        parts.append('<section aria-label="'+safe(d["partner"])+'" class="affiliate-choice"><div class="affiliate-disclosure"><span class="affiliate-kicker">'+safe(CATALOG_PAGE_I18N[lang]["ad_badge"])+'</span><h2>'+safe(d["selected"])+'</h2><p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p></div><div class="affiliate-actions"><a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank" data-opt-in-url="'+consent+'" id="affiliate-offer-link" data-ac-awin-offer="" data-opt-out-url="'+declined+'">'+safe(d["offer"])+' →</a></div></section>')
+    elif commercial_ready() and (not delivery or country==delivery):
+        parts.append('<p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p><a class="buy" href="'+safe(o["url"])+'" rel="sponsored noopener noreferrer" target="_blank">'+safe(d["offer"])+' →</a>')
+    else: parts.append('<p>'+safe(d["preview"])+'</p><p><a href="'+safe(catalog_href)+'">'+safe(d["all_offers"])+' →</a></p>')
+    parts.append('</div></article>')
+    guide=verified_buyer_guide(o)
+    if guide:
+        if str(o.get("gtin",""))=="8581708543577":
+            heading,decision,details=europe.DETAIL_AS160_GUIDE[lang]
+            parts.append('<section class="buyer-guide" aria-label="'+safe(heading)+'"><h2>'+safe(heading)+'</h2><p>'+safe(decision)+'</p><p>'+safe(details)+'</p><small>AS-160 · 30110105001 · ROCKBROS · 25.12.2026</small></section>')
+        else: parts.append('<details><summary>'+safe(d["original_guide"])+'</summary><div lang="de">'+guide+'</div></details>')
+    if o.get("supplier_description"):
+        parts.append('<details class="source-description"><summary>'+safe(d["supplier_desc"])+' · '+safe(d["original_maker"])+'</summary><p><bdi>'+safe(o["supplier_description"])+'</bdi></p><p><small>'+safe(d["source_note"])+'</small></p></details>')
+    catalogue=approved_offers(scope="all") if catalogue is None else catalogue
+    compare_catalogue=catalogue if comparable is None else comparable
+    same={}; g=o.get("gtin","")
+    if gtin_ok(g):
+        for item in compare_catalogue:
+            pg=item.get("gtin","")
+            if not gtin_ok(pg) or pg.zfill(14)!=g.zfill(14) or item.get("market")!=o.get("market") or item.get("currency")!=o.get("currency"): continue
+            if delivery and verified_delivery_country(item)!=delivery: continue
+            seller=" ".join(item["shop"].casefold().split())
+            if seller not in same or item["checked_at"]>same[seller]["checked_at"]: same[seller]=item
+    parts.append('<section class="comparison-details" aria-label="'+safe(d["compare"])+'"><h2>'+safe(d["compare"])+'</h2>')
+    if len(same)>1:
+        dests={shipping_destination(item) for item in same.values()}; common=len(dests)==1 and None not in dests
+        def ordering(item):
+            sh=scoped_shipping_cents(item)
+            return (sh is None,item["price_cents"]+(sh or 0)) if common else (False,item["price_cents"])
+        parts.append('<h3>'+safe(d["same_gtin"])+'</h3><ul>')
+        for item in sorted(same.values(),key=ordering)[:8]:
+            sh=scoped_shipping_cents(item); total=money(item["price_cents"]+sh) if sh is not None else d["unknown"]
+            parts.append('<li><a href="'+safe(localized_detail_href(product_path(item),lang,delivery))+'"><bdi>'+safe(item["shop"])+'</bdi></a>: '+safe(money(item["price_cents"]))+' · '+safe(card["unknown"])+' '+safe(money(sh))+' · '+safe(card["total"])+' '+safe(total)+'</li>')
+        parts.append('</ul><p>'+safe(d["compare_note"])+'</p>')
+    else: parts.append('<p>'+safe(d["no_second"])+'</p>')
+    parts.append('<p><a href="'+safe(catalog_href)+'">'+safe(d["all_offers"])+'</a></p></section>')
+    related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=path and (not delivery or verified_delivery_country(p)==delivery)][:4]
+    if related:
+        parts.append('<h2>'+safe(d["related"])+'</h2><ul>')
+        for item in related: parts.append('<li><a href="'+safe(localized_detail_href(product_path(item),lang,delivery))+'"><bdi>'+safe(europe.localized_product_title(item["title"],lang))+'</bdi></a></li>')
+        parts.append('</ul>')
+    parts.append("""<script>(function(){const main=document.getElementById('main-image'),d=document.getElementById('photo-dialog'),z=document.getElementById('zoom-image');if(!main)return;document.querySelectorAll('[data-photo]').forEach(b=>b.addEventListener('click',()=>{main.src=b.dataset.photo}));document.getElementById('zoom').addEventListener('click',()=>{z.src=main.src;if(d.showModal)d.showModal()});})();</script></main></body></html>""")
+    structured=dict(o,title=name,supplier_description=description)
+    return ''.join(parts).replace("</head>",product_search_metadata(structured)+"</head>",1).encode()
+
+def public_product_page(o, catalogue=None, comparable=None,lang="de",delivery=""):
+    if lang in europe.DETAIL_I18N: return localized_product_detail(o,catalogue,comparable,lang,delivery)
     from html import escape
     title=escape(o["title"])
     price=o["price_cents"]
     region=escape(str(o.get("market","DE")))
     canonical=PUBLIC_URL.rstrip("/")+product_path(o)
     images=preview_image_list(o)
-    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(product_summary(o),quote=True)+'"><style>body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}.offer-note{color:#38594c;margin:0 0 10px}.shipping-summary{border:1px solid #dce6de;background:#f8fbf9;border-radius:14px;padding:16px;margin:12px 0 18px;min-width:0}.shipping-summary h2{font-size:1.15rem;line-height:1.3;margin:0 0 10px}.shipping-summary dl{margin:0}.shipping-summary dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:7px 0;border-bottom:1px solid #e4ebe6;align-items:start}.shipping-summary dt{color:#38594c}.shipping-summary dd{font-weight:600;margin:0;text-align:right;overflow-wrap:anywhere}.shipping-summary .shipping-total{background:#e5f1e8;border-radius:8px;padding:9px 7px;color:#16382d}.shipping-policy{margin-top:12px;padding:10px;background:white;border-radius:8px;border:1px solid #dce6de}.shipping-policy p{margin:6px 0}.shipping-estimate{font-weight:600}.shipping-note,.shipping-policy small{font-size:.86rem;color:#38594c}.comparison-details{margin:20px 0}.product-detail>div{min-width:0}.product-detail h1{font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.2;overflow-wrap:anywhere;margin:12px 0}.product-detail .price{margin:12px 0 2px}.gallery{align-self:start}@media(max-width:400px){.shipping-summary{padding:10px}.shipping-summary dl>div{grid-template-columns:1fr;gap:2px}.shipping-summary dd{text-align:left}}.affiliate-choice{background:#fff;border:1px solid #d7e0e8;border-radius:16px;padding:clamp(14px,2.5vw,22px);margin:14px 0 0;color:#14243a;box-shadow:0 3px 14px #152f4510;min-width:0}.affiliate-choice p{font-size:.91rem;line-height:1.48;color:#41566b;margin:6px 0 0;overflow-wrap:anywhere}.affiliate-kicker{font-size:.74rem;font-weight:750;letter-spacing:.03em;color:#38516b}.affiliate-disclosure h2{margin:5px 0 0;font-size:1.3rem;line-height:1.22;color:#14243a}.affiliate-actions{display:block;max-width:100%;margin:8px 0 0}.affiliate-actions .buy{display:flex;width:100%;align-items:center;justify-content:center;text-align:center;font-size:.9rem;line-height:1.3;font-weight:700;min-width:0;min-height:52px;padding:12px 10px;box-sizing:border-box;overflow-wrap:anywhere;border:1px solid #b84b21;border-radius:10px;background:#f36a32;color:#13263e;box-shadow:none}.affiliate-actions .buy:hover{background:#ff955a;color:#13263e}.affiliate-actions .buy:focus-visible{outline:3px solid #ed8b49;outline-offset:3px}@media(max-width:700px){.affiliate-actions .buy{min-height:50px}}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} </style></head><body><main><nav aria-label="Brotkrumennavigation"><a href="/">AC GlobalShop</a> › <a href="/produkte">Produktkatalog</a> › '+title+'</nav><article class="product-detail"><div class="gallery">']
+    parts=['<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AC GlobalShop</title><meta name="robots" content="index,follow,max-image-preview:large"><link rel="canonical" href="'+canonical+'"><meta name="description" content="'+escape(product_summary(o),quote=True)+'"><style>'+PRODUCT_DETAIL_CSS+'</style></head><body><main><nav aria-label="Brotkrumennavigation"><a href="/">AC GlobalShop</a> › <a href="/produkte">Produktkatalog</a> › '+title+'</nav><article class="product-detail"><div class="gallery">']
     if images:
         parts.append('<button id="zoom" type="button" style="width:100%;border:0;background:white;cursor:zoom-in" aria-label="Produktbild vergrößern"><img id="main-image" src="'+escape(images[0],quote=True)+'" alt="'+title+'" referrerpolicy="no-referrer"></button><div class="thumbs">')
         for image in images:
@@ -2442,8 +2546,8 @@ def public_product_page(o, catalogue=None, comparable=None):
     parts.append('<p>Händler: '+escape(o["shop"])+' · Markt '+region+'</p><p class="price">'+escape(price_label(o))+'</p><p class="offer-note"><small>Preisstand: '+escape(price_date)+'</small></p>')
     if o.get("gtin"): parts.append('<p>GTIN: '+escape(o["gtin"])+'</p>')
     parts.append(shipping_summary(o))
-    if affiliate_purchase_allowed(o): parts.append(affiliate_choice_html(o))
-    elif commercial_ready(): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
+    if affiliate_purchase_allowed(o) and (not delivery or verified_delivery_country(o)==delivery): parts.append(affiliate_choice_html(o))
+    elif commercial_ready() and (not delivery or verified_delivery_country(o)==delivery): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
     else:
         parts.append('<p><strong>Produktvorschau:</strong> Dieses Angebot dient aktuell zur Information. Ein Partnerlink zum Kauf ist noch nicht verfügbar.</p>')
         if affiliate_pilot_enabled(): parts.append('<p><a href="/produkte?buy=1">Aktuell kaufbare Partnerangebote ansehen →</a></p>')
@@ -2581,7 +2685,7 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if status in (200, 400) and typ.startswith("text/html") and preview_public_path(path):
             lang="de"
-            if path in ("/produkte","/international"):
+            if path in ("/produkte","/international") or re.fullmatch(r"/product/[a-f0-9]{24}",path):
                 try: lang=catalog_language(parse_qs(urlsplit(self.path).query,max_num_fields=8))
                 except ValueError: pass
             body=preview_legal_links(body,lang)
@@ -2774,7 +2878,12 @@ class Handler(BaseHTTPRequestHandler):
                 query=urlsplit(self.path).query
                 via=parse_qs(query).get("via",[""])[0] if len(query)<1024 else ""
                 kaufhilfe.event(via.removesuffix("-tt"),"detail",via.endswith("-tt"))
-            return self.send_body(200,public_product_page(offer,related,matching),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
+            try: detail_params=parse_qs(urlsplit(self.path).query,max_num_fields=8)
+            except ValueError: detail_params={}
+            detail_lang=catalog_language(detail_params)
+            detail_delivery=str(detail_params.get("delivery",[""])[0]).upper()
+            if not re.fullmatch(r"[A-Z]{2}",detail_delivery): detail_delivery=""
+            return self.send_body(200,public_product_page(offer,related,matching,detail_lang,detail_delivery),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
         user,password=credentials()
         if not user or not password: return self.send_body(503,b"Private preview not configured")
         if path not in ("/demo","/login","/catalog","/api/offers","/ops","/marketing","/owner","/owner/group"): return self.send_body(404,b"Not found")
