@@ -5,6 +5,49 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_bottle_guide_exact_variant_all_customer_routes_preserves_clickref(self):
+        import html,http.client,re,threading
+        from urllib.parse import urlencode,urlsplit,parse_qs
+        from test_server import StartupPartnerTests
+        fx=StartupPartnerTests()
+        destination='https://rockbrosbike.de/products/rockbros-trinkflasche-faltbare-wasserflasche-500ml-fur-laufen-wandern-radfahren?variant=48184420270425'
+        link='https://www.awin1.com/cread.php?'+urlencode({'awinmid':'122456','awinaffid':'3184717','ued':destination})
+        row=fx.member(gtin='720073146978',title='ROCKBROS Trinkflasche Faltbare Wasserflasche 500ml für Laufen Wandern Radfahren',brand='ROCKBROS',category='sports',stock_status='in_stock',price_cents=1399,shipping_cents=None,url=link)
+        path=s.product_path(row); self.assertEqual(path,'/product/e22f9fad7cee24ca7c76cbde')
+        cohort=path.split('/')[-1];ref='ac1-122456-de-web-'+cohort
+        ready=threading.Event();ready.set()
+        with patch.dict(os.environ,fx.config(AC_AWIN_CLICKREF_COHORT=cohort),clear=True),patch.dict(s._sync_rows,{'awin':[row]}),patch.dict(s._sync_state,{'awin':{'state':'ready'}}),patch.object(s,'_first_sync_complete',ready),patch.object(s,'_product_index',None):
+            self.assertTrue(s.affiliate_purchase_allowed(row));self.assertEqual(set(s.europe.DETAIL_BOTTLE_GUIDE),set(s.europe.LANGS))
+            for bad in (dict(row,gtin='720073146977'),dict(row,shop='other shop'),dict(row,market='AT'),dict(row,currency='USD'),dict(row,_member=False),dict(row,merchant_id='17430'),dict(row,url=link.replace('48184420270425','48184420270426')),dict(row,url=link.replace('rockbrosbike.de','example.invalid')),dict(row,url=link+'&ued=duplicate'),dict(row,url=link.replace('48184420270425','48184420270425%26variant%3D48184420270426')),dict(row,checked_at='2020-01-01T00:00:00Z'),dict(row,url=fx.member()['url'])):
+                self.assertNotIn('35210027001',s.verified_buyer_guide(bad))
+            self.assertEqual(s.verified_buyer_guide(row,'unsupported'),'')
+            malicious=dict(s.europe.DETAIL_BOTTLE_GUIDE['en'],heading='<script>alert(1)</script>')
+            with patch.dict(s.europe.DETAIL_BOTTLE_GUIDE,{'en':malicious}):
+                content=s.verified_buyer_guide(row,'en');self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;',content);self.assertNotIn('<script>',content)
+            with s.ThreadingHTTPServer(('127.0.0.1',0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start();c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
+                try:
+                    def get(p):
+                        c.request('GET',p);reply=c.getresponse();out=reply.read().decode();self.assertEqual(reply.status,200,p);return reply,out
+                    for lang,copy in s.europe.DETAIL_BOTTLE_GUIDE.items():
+                        _,catalog=get('/produkte?buy=1&lang='+lang);suffix='' if lang=='de' else '?lang='+lang
+                        self.assertIn(path+suffix,catalog)
+                        reply,detail=get(path+suffix);self.assertEqual(detail.count('class="buyer-guide"'),1,lang)
+                        section=re.search(r'<section class="buyer-guide".*?</section>',detail,re.S).group(0)
+                        self.assertIn('lang="'+lang+'"',section);self.assertIn('dir="'+('rtl' if lang=='ar' else 'ltr')+'"',section)
+                        for value in [copy['heading'],copy['note']]+copy['points']:self.assertIn(html.escape(value,quote=True),section,lang)
+                        self.assertEqual(section.count('<li>'),4);self.assertNotIn('href=',section);self.assertNotIn('€',section);self.assertNotIn('<script',section)
+                        self.assertIn('rel="canonical" href="'+s.PUBLIC_URL.rstrip('/')+path+'"',detail);self.assertIn('index, follow',reply.getheader('X-Robots-Tag'))
+                        a=re.search(r'<a class="buy"[^>]*id="affiliate-offer-link"[^>]*>',detail).group()
+                        attr=lambda key:html.unescape(re.search(r'\b'+key+r'="([^"]+)"',a).group(1))
+                        q0=parse_qs(urlsplit(attr('data-opt-out-url')).query);q1=parse_qs(urlsplit(attr('data-opt-in-url')).query)
+                        self.assertEqual(attr('href'),attr('data-opt-out-url'));self.assertEqual(q1.pop('clickref'),[ref]);self.assertNotIn('clickref',q0)
+                        self.assertEqual(q0.pop('cons'),['0']);self.assertEqual(q1.pop('cons'),['1']);self.assertEqual(q0,q1)
+                        self.assertEqual(q0['ued'],[destination]);self.assertEqual(q0['awinmid'],['122456']);self.assertEqual(q0['awinaffid'],['3184717'])
+                    _,blocked=get(path+'?lang=es&delivery=MX');self.assertNotIn('id="affiliate-offer-link"',blocked);self.assertNotIn('class="buyer-guide"',blocked)
+                    _,blocked_de=get(path+'?delivery=MX');self.assertNotIn('id="affiliate-offer-link"',blocked_de);self.assertNotIn('class="buyer-guide"',blocked_de)
+                finally:c.close();httpd.shutdown()
+
     def test_awin_clickref_cohort_consent_partner_identity_and_report(self):
         from test_server import StartupPartnerTests
         from urllib.parse import parse_qs,urlsplit, urlencode

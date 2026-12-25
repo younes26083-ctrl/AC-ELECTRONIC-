@@ -1880,3 +1880,108 @@ def render(lang, url, *, buyable=False, storefront=None):
         rendered=rendered.replace('method="get" action="/produkte">','method="get" action="/produkte"><input type="hidden" name="lang" value="'+lang+'">')
         rendered=re.sub(r'href="(/product/[a-f0-9]{24}(?:\?[^"]*)?)"',lambda m:'href="'+m.group(1)+('&amp;' if '?' in m.group(1) else '?')+'lang='+lang+'"',rendered)
     return rendered.encode()
+
+
+# Exact ROCKBROS foldable 500 ml variant 35210027001; manufacturer data verified 2026-12-25.
+DETAIL_BOTTLE_GUIDE={
+  "de": {
+    "heading": "Passt eine faltbare 500-ml-Flasche zu meiner Tour?",
+    "points": [
+      "Für einen kurzen Lauf oder eine Wanderetappe sparen 500 ml Platz; für längere Abschnitte plane Nachfüllstellen oder eine zweite Flasche ein.",
+      "Laut Hersteller wiegt das Modell 60 g und lässt sich leer zusammenfalten. Prüfe, ob die gefüllte Flasche in deine Tasche passt.",
+      "Zum Trinken den Silikonauslauf öffnen; nach dem Trinken schließen und vor dem Verstauen auf Dichtheit prüfen.",
+      "Die vom Hersteller empfohlene Temperatur liegt bei 0–50 °C. Reinige und trockne die Flasche nach der Nutzung; nicht für heiße Getränke einplanen."
+    ],
+    "note": "35210027001 · Herstellerangaben: ROCKBROS, Stand 25.12.2026. Eigene redaktionelle Kaufhilfe, kein Produkttest."
+  },
+  "en": {
+    "heading": "Is a 500 ml soft flask right for my outing?",
+    "points": [
+      "For a short run or hiking leg, 500 ml saves space; for longer stretches, plan refill stops or a second bottle.",
+      "The maker lists a weight of 60 g and a collapsible empty body. Check that the filled flask fits your pocket.",
+      "Open the silicone spout to drink, close it afterwards and check for leaks before packing.",
+      "The maker recommends 0–50 °C. Clean and dry the flask after use; do not plan to carry hot drinks."
+    ],
+    "note": "35210027001 · Manufacturer information: ROCKBROS, checked 25 Dec 2026. Original editorial buying advice, not a product test."
+  },
+  "fr": {
+    "heading": "Une gourde souple de 500 ml convient-elle à ma sortie ?",
+    "points": [
+      "Pour une course courte ou une étape de randonnée, 500 ml prennent peu de place ; prévoyez des points de remplissage ou une seconde gourde pour une sortie plus longue.",
+      "Le fabricant indique 60 g et un corps pliable à vide. Vérifiez que la gourde pleine rentre dans votre poche.",
+      "Ouvrez l'embout en silicone pour boire, refermez-le et vérifiez l'étanchéité avant de ranger la gourde.",
+      "La température recommandée par le fabricant est de 0 à 50 °C. Nettoyez et séchez la gourde après usage ; ne prévoyez pas de boissons chaudes."
+    ],
+    "note": "35210027001 · Informations du fabricant : ROCKBROS, vérifiées le 25/12/2026. Conseils rédactionnels originaux, sans essai du produit."
+  },
+  "es": {
+    "heading": "¿Me conviene una botella flexible de 500 ml?",
+    "points": [
+      "Para una carrera corta o una etapa de senderismo, 500 ml ocupan poco espacio; para tramos largos, prevé puntos de recarga u otra botella.",
+      "El fabricante indica 60 g y un cuerpo plegable cuando está vacío. Comprueba que quepa llena en tu bolsillo.",
+      "Abre la boquilla de silicona para beber, ciérrala después y comprueba que no haya fugas antes de guardarla.",
+      "El fabricante recomienda una temperatura de 0–50 °C. Limpia y seca la botella tras usarla; no la destines a bebidas calientes."
+    ],
+    "note": "35210027001 · Información del fabricante: ROCKBROS, verificada el 25/12/2026. Orientación editorial propia, no una prueba del producto."
+  },
+  "it": {
+    "heading": "Una borraccia morbida da 500 ml è adatta alla mia uscita?",
+    "points": [
+      "Per una corsa breve o una tappa a piedi, 500 ml occupano poco spazio; per tragitti più lunghi, prevedi rifornimenti o una seconda borraccia.",
+      "Il produttore indica un peso di 60 g e un corpo pieghevole da vuoto. Verifica che entri nella tasca quando è piena.",
+      "Apri il beccuccio in silicone per bere, richiudilo e verifica eventuali perdite prima di riporla.",
+      "Il produttore raccomanda 0–50 °C. Lava e asciuga la borraccia dopo l'uso; non prevedere bevande calde."
+    ],
+    "note": "35210027001 · Informazioni del produttore: ROCKBROS, verificate il 25/12/2026. Guida editoriale originale, non una prova del prodotto."
+  },
+  "nl": {
+    "heading": "Past een opvouwbare fles van 500 ml bij mijn tocht?",
+    "points": [
+      "Voor een korte loop of wandeltraject neemt 500 ml weinig ruimte in; plan voor langere trajecten bijvulpunten of een tweede fles.",
+      "De fabrikant vermeldt 60 g en een lege fles die opvouwbaar is. Controleer of de gevulde fles in je zak past.",
+      "Open het siliconen mondstuk om te drinken, sluit het daarna en controleer op lekkage voordat je de fles opbergt.",
+      "De fabrikant adviseert 0–50 °C. Reinig en droog de fles na gebruik; gebruik haar niet voor warme dranken."
+    ],
+    "note": "35210027001 · Fabrikantinformatie: ROCKBROS, gecontroleerd op 25-12-2026. Eigen redactioneel koopadvies, geen producttest."
+  },
+  "pl": {
+    "heading": "Czy składana butelka 500 ml pasuje do mojej trasy?",
+    "points": [
+      "Na krótki bieg lub odcinek wędrówki 500 ml zajmuje niewiele miejsca; na dłuższy odcinek zaplanuj uzupełnianie wody lub drugą butelkę.",
+      "Producent podaje masę 60 g i możliwość złożenia pustej butelki. Sprawdź, czy pełna mieści się w kieszeni.",
+      "Otwórz silikonowy ustnik do picia, zamknij go i sprawdź szczelność przed schowaniem.",
+      "Zalecany przez producenta zakres to 0–50°C. Po użyciu umyj i wysusz butelkę; nie planuj gorących napojów."
+    ],
+    "note": "35210027001 · Dane producenta: ROCKBROS, sprawdzone 25.12.2026. Własna porada redakcyjna, nie test produktu."
+  },
+  "pt": {
+    "heading": "Uma garrafa flexível de 500 ml serve para o meu percurso?",
+    "points": [
+      "Para uma corrida curta ou uma etapa de caminhada, 500 ml poupam espaço; para percursos mais longos, planeia locais de reabastecimento ou uma segunda garrafa.",
+      "O fabricante indica 60 g e um corpo dobrável quando vazio. Confirma se a garrafa cheia cabe no bolso.",
+      "Abre o bocal de silicone para beber, fecha-o depois e verifica se há fugas antes de guardar.",
+      "O fabricante recomenda 0–50 °C. Lava e seca a garrafa após a utilização; não a uses para bebidas quentes."
+    ],
+    "note": "35210027001 · Informação do fabricante: ROCKBROS, verificada em 25/12/2026. Orientação editorial própria, não é um teste do produto."
+  },
+  "ar": {
+    "heading": "هل تناسبني قارورة مرنة بسعة 500 مل؟",
+    "points": [
+      "توفر سعة 500 مل المساحة في الجري القصير أو مرحلة من المشي. للمسافات الأطول، خطط لنقاط التعبئة أو قارورة إضافية.",
+      "وفق الشركة المصنعة، يبلغ وزنها 60 غراماً ويمكن طيها فارغة. تحقق من ملاءمة القارورة الممتلئة لجيبك.",
+      "افتح فوهة السيليكون للشرب ثم أغلقها وتحقق من عدم التسرب قبل وضعها في الحقيبة.",
+      "توصي الشركة المصنعة بدرجة حرارة من 0 إلى 50 مئوية. نظف القارورة وجففها بعد الاستعمال، ولا تخصصها للمشروبات الساخنة."
+    ],
+    "note": "35210027001 · معلومات الشركة المصنّعة ROCKBROS، تحقّقنا منها في 25/12/2026. إرشادات تحريرية أصلية وليست اختباراً للمنتج."
+  },
+  "hi": {
+    "heading": "क्या 500 मिलीलीटर की मुड़ने वाली बोतल मेरी यात्रा के लिए सही है?",
+    "points": [
+      "छोटी दौड़ या पैदल यात्रा के एक चरण में 500 मिलीलीटर से जगह बचती है; लंबे रास्ते के लिए पानी भरने की जगह या दूसरी बोतल की योजना बनाएं।",
+      "निर्माता के अनुसार वजन 60 ग्राम है और खाली बोतल मुड़ जाती है। जांचें कि भरी बोतल आपकी जेब में आती है।",
+      "पीने के लिए सिलिकॉन टोंटी खोलें, बाद में बंद करें और रखने से पहले रिसाव की जांच करें।",
+      "निर्माता 0–50 °C तापमान की सलाह देता है। इस्तेमाल के बाद बोतल साफ और सूखी करें; गर्म पेय के लिए इसका उपयोग न करें।"
+    ],
+    "note": "35210027001 · निर्माता ROCKBROS की जानकारी, 25/12/2026 को जाँची गई। मूल संपादकीय खरीद मार्गदर्शन; उत्पाद का परीक्षण नहीं।"
+  }
+}

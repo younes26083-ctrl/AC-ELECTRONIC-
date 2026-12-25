@@ -2461,6 +2461,22 @@ def verified_buyer_guide(o,lang="de"):
     from html import escape
     if (str(o.get("merchant_id","")),o.get("market"),o.get("currency"))!=("122456","DE","EUR") or not affiliate_purchase_allowed(o):
         return ""
+    if str(o.get("gtin",""))=="720073146978":
+        # Exact public identity, authenticated merchant market, and verified retailer variant.
+        if product_path(o)!="/product/e22f9fad7cee24ca7c76cbde" or lang not in europe.DETAIL_BOTTLE_GUIDE:
+            return ""
+        try:
+            link=urlsplit(o.get("url",""))
+            dests=parse_qs(link.query,keep_blank_values=True).get("ued",[])
+            if link.path!="/cread.php" or len(dests)!=1: return ""
+            dest=urlsplit(dests[0]); params=parse_qs(dest.query,keep_blank_values=True)
+            if (dest.scheme,dest.netloc,dest.path,dest.fragment)!=("https","rockbrosbike.de","/products/rockbros-trinkflasche-faltbare-wasserflasche-500ml-fur-laufen-wandern-radfahren","") or params!={"variant":["48184420270425"]}:
+                return ""
+        except (ValueError,TypeError): return ""
+        guide=europe.DETAIL_BOTTLE_GUIDE[lang]
+        safe=lambda value:escape(value,quote=True)
+        return ('<section class="buyer-guide" lang="'+safe(lang)+'" dir="'+("rtl" if lang=="ar" else "ltr")+'" aria-label="'+safe(guide["heading"])+'"><h2>'+safe(guide["heading"])+'</h2><ul>'
+                +''.join('<li>'+safe(point)+'</li>' for point in guide["points"])+'</ul><small>'+safe(guide["note"])+'</small></section>')
     if str(o.get("gtin",""))=="6938692434947":
         # Verify the exact black variant and destination independently of the offer title.
         # This is editorial text only: no new link, consent, price or eligibility change.
@@ -2568,7 +2584,9 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     parts.append('</div></article>')
     guide=verified_buyer_guide(o,lang)
     if guide:
-        if str(o.get("gtin",""))=="6938692434947": parts.append(guide)
+        if str(o.get("gtin",""))=="720073146978":
+            if qualified: parts.append(guide)
+        elif str(o.get("gtin",""))=="6938692434947": parts.append(guide)
         elif str(o.get("gtin",""))=="8581708543577":
             heading,decision,details=europe.DETAIL_AS160_GUIDE[lang]
             parts.append('<section class="buyer-guide" aria-label="'+safe(heading)+'"><h2>'+safe(heading)+'</h2><p>'+safe(decision)+'</p><p>'+safe(details)+'</p><small>AS-160 · 30110105001 · ROCKBROS · 25.12.2026</small></section>')
@@ -2637,7 +2655,8 @@ def public_product_page(o, catalogue=None, comparable=None,lang="de",delivery=""
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
     related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
-    parts.append(verified_buyer_guide(o))
+    if str(o.get("gtin",""))!="720073146978" or not delivery or verified_delivery_country(o)==delivery:
+        parts.append(verified_buyer_guide(o))
     if o.get("supplier_description"):
         parts.append('<section aria-label="Produktbeschreibung"><h2>Produktbeschreibung laut Händler</h2><p>'+escape(o["supplier_description"])+'</p><p><small>Quelle: '+escape(o["shop"])+', Händlerdaten. Angaben vor einem Kauf beim Händler prüfen.</small></p></section>')
     for slug,guide in kaufhilfe.GUIDES.items():
