@@ -144,4 +144,13 @@ class BoundedPreviewTests(unittest.TestCase):
             result=s.lookup_product(s.product_path(active))
             self.assertEqual(result[1],active)
             self.assertEqual(result[2],[active,other])
+
+    def test_verified_buyer_guide_exact_eligible_products_only(self):
+        row={"merchant_id":"122456","market":"DE","currency":"EUR","_member":True}
+        with patch.object(s,"affiliate_purchase_allowed",side_effect=lambda o:o.get("_member") is True):
+            self.assertIn("22210089001",s.verified_buyer_guide(dict(row,gtin="720073146855")))
+            self.assertIn("14210004001",s.verified_buyer_guide(dict(row,gtin="720073143120")))
+            for change in ({"gtin":"unknown"},{"merchant_id":"other"},{"market":"AT"},{"currency":"USD"},{"_member":False}):
+                self.assertEqual(s.verified_buyer_guide({**row,"gtin":"720073146855",**change}),"")
+
 if __name__=="__main__": unittest.main()

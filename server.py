@@ -2353,6 +2353,26 @@ def verified_offer_costs(o, catalogue, include_summary=True):
     parts.append('<p><a href="/produkte">Alle Händlerangebote durchsuchen</a></p></section>')
     return ''.join(parts)
 
+# Pilot: original buying guidance for two exact, currently eligible ROCKBROS variants.
+# Manufacturer specifications checked against the exact SKU/GTIN on 2026-12-25.
+# Never infer fit, protection certification, stock, or shipping from these static notes.
+def verified_buyer_guide(o):
+    from html import escape
+    if (str(o.get("merchant_id","")),o.get("market"),o.get("currency"))!=("122456","DE","EUR") or not affiliate_purchase_allowed(o):
+        return ""
+    items={
+        "720073146855":("22210089001","Schaltpad oder Motorradstiefel?",
+            "Dieses Schaltpad wird am vorhandenen Schuh befestigt. Es ist eine Option, wenn der Schaltkontakt am Schuh Spuren hinterlässt. Wer bereits einen passenden Motorradstiefel mit Schaltverstärkung hat, braucht möglicherweise kein zusätzliches Pad.",
+            "Nach Herstellerangaben: etwa 30 g, 32 × 5,5 cm, PVC mit elastischen Bändern und Klettverschluss. Prüfe vor dem Kauf, ob das Band zu deinem Schuh passt. Das Pad ersetzt keine Motorradschutzbekleidung."),
+        "720073143120":("14210004001","Welche Gläser passen zu deiner Radtour?",
+            "Für wechselnde Lichtverhältnisse ist das selbsttönende Gläserpaar interessant; das polarisierte Paar ist eine Alternative bei hellem Licht und Spiegelungen. Wer häufig zwischen beiden Situationen wechselt, sollte vor der Fahrt auswählen, welches Paar er benötigt.",
+            "Der Hersteller nennt zwei Gläserpaare und einen TR90-Rahmen mit abnehmbarem Unterteil. Prüfe die Passform mit deinem Helm; die Angaben sind keine unabhängige Prüfung der Schutzwirkung.")
+    }
+    item=items.get(str(o.get("gtin","")))
+    if not item: return ""
+    sku,heading,decision,details=item
+    return '<section class="buyer-guide" aria-label="Kaufberatung"><h2>'+escape(heading)+'</h2><p>'+escape(decision)+'</p><p>'+escape(details)+'</p><small>Modell '+escape(sku)+' · Herstellerangaben: ROCKBROS, Stand 25.12.2026 · Eigene redaktionelle Kaufhilfe, kein Produkttest.</small></section>'
+
 def public_product_page(o, catalogue=None, comparable=None):
     from html import escape
     title=escape(o["title"])
@@ -2382,6 +2402,7 @@ def public_product_page(o, catalogue=None, comparable=None):
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
     related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
     parts.append('</div></article>')
+    parts.append(verified_buyer_guide(o))
     if o.get("supplier_description"):
         parts.append('<section aria-label="Produktbeschreibung"><h2>Produktbeschreibung laut Händler</h2><p>'+escape(o["supplier_description"])+'</p><p><small>Quelle: '+escape(o["shop"])+', Händlerdaten. Angaben vor einem Kauf beim Händler prüfen.</small></p></section>')
     for slug,guide in kaufhilfe.GUIDES.items():
