@@ -1587,10 +1587,10 @@ def language_market_options(codes,lang):
     return sorted(codes,key=lambda code:(language_market_rank(code,lang),code))
 
 def country_ui_label(code,lang):
+    if lang=="de": return catalog_country_label(code) if code in _CATALOG_COUNTRY_LABELS else code+" · "+_COUNTRY_EXTRA[code] if code in _COUNTRY_EXTRA else code
     label=_LOCAL_COUNTRY_NAMES.get(lang,{}).get(code)
     if label: return code+" · "+label
     if code in ("DE","AT"):return code+" · "+europe.SHIP_CARD_I18N[lang][code]
-    if lang=="de": return catalog_country_label(code) if code in _CATALOG_COUNTRY_LABELS else code+" · "+_COUNTRY_EXTRA[code] if code in _COUNTRY_EXTRA else code
     # Show actual source-market ISO code, never substitute a guessed delivery location.
     return code
 
@@ -1658,7 +1658,7 @@ def international_catalog_page(params,pending=False,full=False):
     elif full:
         # The complete catalogue remains accessible, but shoppers see eligible
         # partner offers before preview-only listings in the default ordering.
-        selected.sort(key=lambda o:(not affiliate_purchase_allowed(o),language_market_rank(o["market"],lang),o["currency"]!="EUR",o["currency"],o["title"].casefold(),product_path(o)))
+        selected.sort(key=lambda o:(not affiliate_purchase_allowed(o),o["market"]!="DE",o["currency"]!="EUR",o["currency"],o["title"].casefold(),product_path(o)))
     else: selected.sort(key=lambda o:(o["currency"],o["title"].casefold(),product_path(o)))
     page_size=48; total_pages=max(1,(len(selected)+page_size-1)//page_size)
     page=max(1,min(page,total_pages))
