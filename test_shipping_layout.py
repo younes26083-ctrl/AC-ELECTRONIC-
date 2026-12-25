@@ -76,7 +76,7 @@ function check(f){
         image="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
         row=fixture.member(title="ROCKBROS Fahrrad Oberrohrtasche wasserdicht",gtin="6938692434947",price_cents=3699,shipping_cents=499,brand="ROCKBROS",stock_status="in_stock",image_url="https://approved.example/product.png")
         pages={}
-        with patch.dict(os.environ,fixture.config(),clear=True):
+        with patch.dict(os.environ,fixture.config(AC_AWIN_CLICKREF_COHORT=s.product_path(row).split('/')[-1]),clear=True):
             for lang in s.awin_consent.COPY:
                 pages[lang]=s.awin_consent.decorate(s.public_product_page(row,[row],lang=lang),lang).decode().replace("https://approved.example/product.png",image)
         # Snapshot of previous geometry only; never change stored choices, URLs or JavaScript.
@@ -90,9 +90,9 @@ function check(f){
  const r=y.getBoundingClientRect(),t=n.getBoundingClientRect(),b=a.getBoundingClientRect(),cy=w.getComputedStyle(y),cn=w.getComputedStyle(n),links=[...p.querySelectorAll('a')];
  const after=p.getBoundingClientRect().height;
  const old=d.createElement('style');old.textContent=oldCSS;d.head.append(old);const before=p.getBoundingClientRect().height;old.remove();
- const flag=()=>new URL(a.href).searchParams.get('cons');const initial=!p.hidden&&flag()==='0';const u0=new URL(a.href);
- y.click();const optIn=p.hidden&&flag()==='1';const u1=new URL(a.href);u0.searchParams.delete('cons');u1.searchParams.delete('cons');
- sett.click();const reopened=!p.hidden;n.click();const optOut=p.hidden&&flag()==='0';
+ const flag=()=>new URL(a.href).searchParams.get('cons'),ref=()=>new URL(a.href).searchParams.get('clickref');const initial=!p.hidden&&flag()==='0'&&ref()===null;const u0=new URL(a.href);
+ y.click();const optIn=p.hidden&&flag()==='1'&&/^ac1-122456-de-web-[a-f0-9]{24}$/.test(ref());const u1=new URL(a.href);u0.searchParams.delete('cons');u1.searchParams.delete('cons');u1.searchParams.delete('clickref');
+ sett.click();const reopened=!p.hidden;n.click();const optOut=p.hidden&&flag()==='0'&&ref()===null;
  w.localStorage.removeItem(k);w.dispatchEvent(new w.StorageEvent('storage',{key:k}));
  results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,lang:p.lang,dir:p.dir,before,after,
   equal:Math.abs(r.width-t.width)<1&&Math.abs(r.height-t.height)<1&&cy.backgroundColor===cn.backgroundColor&&cy.color===cn.color&&cy.fontSize===cn.fontSize&&cy.fontWeight===cn.fontWeight&&cy.border===cn.border,

@@ -5,6 +5,76 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_awin_clickref_cohort_consent_partner_identity_and_report(self):
+        from test_server import StartupPartnerTests
+        from urllib.parse import parse_qs,urlsplit, urlencode
+        import awin_clickref as refs
+        fx=StartupPartnerTests()
+        r=fx.member(gtin="6938692434947",url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p=123&campaign=existing&extra=one%26two&CONS=1&gdpr=1")
+        destination="https://rockbrosbike.de/products/100-wasserdichte-lenkertasche-1-3l-as-160?variant=57406760091993"
+        c=fx.member(gtin="8581708543577",url="https://www.awin1.com/cread.php?"+urlencode({"awinmid":"122456","awinaffid":"3184717","ued":destination}))
+        a=fx.member(merchant_id="17430",market="AT",shop="getgoods",gtin="6938692434947",offer_id="17430:999",url="https://www.awin1.com/pclick.php?a=3184717&m=17430&p=999")
+        ids=','.join(s.product_path(row).split('/')[-1] for row in (r,c,a))
+        with patch.dict(os.environ,fx.config(AC_AWIN_CLICKREF_COHORT=ids),clear=True):
+            expected=set()
+            for row in (r,c,a):
+                self.assertTrue(s.affiliate_purchase_allowed(row))
+                off,on=s.affiliate_consent_urls(row)
+                q0=parse_qs(urlsplit(off).query,keep_blank_values=True);q1=parse_qs(urlsplit(on).query,keep_blank_values=True)
+                ref=q1.pop('clickref')[0];expected.add(ref)
+                self.assertLessEqual(len(ref),50);self.assertRegex(ref,r'^[a-z0-9-]+$')
+                self.assertEqual(q0.pop('cons'),['0']);self.assertEqual(q1.pop('cons'),['1']);self.assertEqual(q0,q1)
+                self.assertNotIn('CONS',q0);self.assertNotIn('gdpr',q0)
+                decoded=refs.parse_ref(ref,row['merchant_id'],refs.cohort(ids));self.assertEqual(decoded['product_path'],s.product_path(row));self.assertEqual(decoded['merchant_market'],row['market']);self.assertEqual(decoded['channel'],'web')
+                self.assertIsNone(refs.parse_ref(ref,row['merchant_id'],frozenset()));self.assertIsNone(refs.parse_ref(ref,'000000',refs.cohort(ids)));self.assertIsNone(refs.parse_ref(ref+'-extra',row['merchant_id'],refs.cohort(ids)))
+                self.assertEqual(s.affiliate_consent_urls(dict(row,title='changed',price_cents=9999))[1].split('clickref=')[-1],on.split('clickref=')[-1])
+                if row is c: self.assertLess(on.index('clickref='),on.index('ued='))
+                # Existing partner-defined ClickRef family is never overwritten, duplicated or removed.
+                for parameter in ('clickref=partner','ClickRef=partner','clickref1=partner','clickref2=partner','clickref=','CLICKREF=partner&clickref=another'):
+                    old=dict(row,url=row['url']+'&'+parameter)
+                    self.assertEqual(s.affiliate_consent_urls(old),(s.consent_link(old['url'],0),s.consent_link(old['url'],1)))
+                duplicate=dict(row,url=row['url']+'&extra=duplicate&EXTRA=duplicate')
+                self.assertNotIn('clickref=',s.affiliate_consent_urls(duplicate)[1])
+                blocked=dict(row,_member=False);self.assertNotIn('clickref=',s.affiliate_consent_urls(blocked)[1]);self.assertNotIn('id="affiliate-offer-link"',s.affiliate_choice_html(blocked))
+                self.assertNotIn('clickref=',refs.insert_ref('https://merchant.example/item?cons=1',ref))
+                self.assertNotIn('clickref=',refs.insert_ref(off,ref))
+                self.assertNotIn('clickref=',refs.insert_ref('https://www.awin1.com/awclick.php?cons=1',ref))
+            self.assertEqual(len(expected),3)
+            foreign='https://www.awin1.com/pclick.php?a=3184717&m=122456&p=99999'
+            self.assertEqual(s.affiliate_consent_urls(r,foreign),s.affiliate_consent_urls(r))
+            privacy=s.preview_legal_page('/datenschutz').decode();self.assertIn('ClickRef',privacy);self.assertIn('keine solche Referenz',privacy)
+            self.assertEqual(refs.cohort(ids+','+ids.split(',')[0]),frozenset());self.assertEqual(refs.cohort('bad'),frozenset())
+            self.assertEqual(refs.cohort(','.join(f'{i:024x}' for i in range(5001))),frozenset())
+            for raw in ('','invalid',s.product_path(c).split('/')[-1]):
+                with patch.dict(os.environ,{'AC_AWIN_CLICKREF_COHORT':raw}): self.assertNotIn('clickref=',s.affiliate_consent_urls(r)[1])
+
+    def test_awin_clickref_real_product_route_all_languages_no_raw_input(self):
+        import html,http.client,re,threading
+        from urllib.parse import urlencode,parse_qs,urlsplit
+        from test_server import StartupPartnerTests
+        fx=StartupPartnerTests()
+        dest="https://rockbrosbike.de/products/100-wasserdichte-lenkertasche-1-3l-as-160?variant=57406760091993"
+        link="https://www.awin1.com/cread.php?"+urlencode({"awinmid":"122456","awinaffid":"3184717","ued":dest})
+        r=fx.member(gtin="8581708543577",title="Lenkertasche AS-160",brand="ROCKBROS",category="sports",stock_status="in_stock",price_cents=3399,shipping_cents=499,shipping_country="DE",url=link)
+        path=s.product_path(r);tag='ac1-122456-de-web-'+path.split('/')[-1];ready=threading.Event();ready.set()
+        with patch.dict(os.environ,fx.config(AC_AWIN_CLICKREF_COHORT=path.split('/')[-1]),clear=True),patch.dict(s._sync_rows,{"awin":[r]}),patch.dict(s._sync_state,{"awin":{"state":"ready"}}),patch.object(s,"_first_sync_complete",ready),patch.object(s,"_product_index",None):
+            with s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start();c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
+                try:
+                    def get(p):
+                        c.request('GET',p,headers={'Referer':'https://example.invalid/?user=private','User-Agent':'fixture-person'});reply=c.getresponse();out=reply.read().decode();self.assertEqual(reply.status,200);return out
+                    for lang in s.europe.LANGS:
+                        page=get(path+'?lang='+lang+'&delivery=DE&campaign=private-email&clickref=raw-value');section=re.search(r'<a class="buy"[^>]*id="affiliate-offer-link"[^>]*>',page).group()
+                        attr=lambda key:html.unescape(re.search(r'\b'+key+r'="([^"]+)"',section).group(1))
+                        off=attr('data-opt-out-url');on=attr('data-opt-in-url');self.assertEqual(attr('href'),off)
+                        self.assertNotIn('clickref=',off);self.assertNotIn('private-email',on);self.assertNotIn('raw-value',on);self.assertNotIn('fixture-person',on)
+                        q0=parse_qs(urlsplit(off).query);q1=parse_qs(urlsplit(on).query);self.assertEqual(q1.pop('clickref'),[tag]);self.assertEqual(q0.pop('cons'),['0']);self.assertEqual(q1.pop('cons'),['1']);self.assertEqual(q0,q1)
+                        actual_dest=dest.replace('/products/','/'+lang+'/products/') if lang in ('en','fr') else dest
+                        self.assertEqual(q0['ued'],[actual_dest]);self.assertEqual(q0['awinaffid'],['3184717']);self.assertEqual(q0['awinmid'],['122456'])
+                    blocked=get(path+'?lang=es&delivery=MX');self.assertNotIn('id="affiliate-offer-link"',blocked);self.assertNotIn(tag,blocked)
+                    catalog=get('/produkte?buy=1&lang=ar');self.assertNotIn(tag,catalog);self.assertIn(path,catalog)
+                finally:c.close();httpd.shutdown()
+
     def test_phone_guide_exact_variant_all_customer_routes(self):
         import html, http.client, re, threading
         from urllib.parse import urlencode
