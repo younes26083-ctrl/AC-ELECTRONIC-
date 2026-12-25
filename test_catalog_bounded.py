@@ -5,6 +5,60 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_phone_guide_exact_variant_all_customer_routes(self):
+        import html, http.client, re, threading
+        from urllib.parse import urlencode
+        from test_server import StartupPartnerTests
+        fixture=StartupPartnerTests()
+        dest="https://rockbrosbike.de/products/fahrrad-handyhalterung-360-drehbar-fur-4-5-7-2-zoll?variant=54687611552089"
+        link="https://www.awin1.com/cread.php?"+urlencode({"awinmid":"122456","awinaffid":"3184717","ued":dest})
+        row=fixture.member(gtin="6938692434947",title="Fahrrad Handyhalterung 360° Drehbar für 4,5-7,2 Zoll - Schwarz",brand="ROCKBROS",category="sports",stock_status="in_stock",price_cents=1699,shipping_cents=None,url=link)
+        self.assertEqual(s.product_path(row),"/product/2e6b15e673411ee066435fc9")
+        other=fixture.member(gtin="8581708543577",title="Lenkertasche AS-160",brand="ROCKBROS",category="sports",offer_id="122456:456")
+        ready=threading.Event();ready.set()
+        with patch.dict(os.environ,fixture.config(),clear=True),patch.dict(s._sync_rows,{"awin":[row,other]}),patch.dict(s._sync_state,{"awin":{"state":"ready"}}),patch.object(s,"_first_sync_complete",ready),patch.object(s,"_product_index",None):
+            self.assertEqual(set(s.europe.DETAIL_PHONE_GUIDE),set(s.europe.LANGS))
+            self.assertTrue(s.affiliate_purchase_allowed(row))
+            for changed in (dict(row,gtin="6938692434930"),dict(row,shop="different seller"),dict(row,market="AT"),dict(row,_member=False),dict(row,url=link.replace("54687611552089","54687611519321")),dict(row,url=link.replace("rockbrosbike.de","other.de")),dict(row,url=link+"&ued=other"),dict(row,url=fixture.member()["url"])):
+                self.assertNotIn("25210030001",s.verified_buyer_guide(changed))
+            malicious=dict(s.europe.DETAIL_PHONE_GUIDE["en"],heading='<script>alert(1)</script>')
+            with patch.dict(s.europe.DETAIL_PHONE_GUIDE,{"en":malicious}):
+                text=s.verified_buyer_guide(row,"en")
+                self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;",text)
+                self.assertNotIn("<script>",text)
+            with s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start()
+                c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
+                try:
+                    def get(path):
+                        c.request("GET",path);reply=c.getresponse();body=reply.read().decode();self.assertEqual(reply.status,200,path);return reply,body
+                    for lang,copy in s.europe.DETAIL_PHONE_GUIDE.items():
+                        suffix="" if lang=="de" else "?lang="+lang
+                        # Link is present in real customer catalog and detail reachable via that href.
+                        _,catalog=get("/produkte?buy=1&lang="+lang)
+                        path=s.product_path(row)+suffix
+                        self.assertIn(path,catalog)
+                        reply,detail=get(path)
+                        self.assertEqual(detail.count('class="buyer-guide"'),1)
+                        section=re.search(r'<section class="buyer-guide".*?</section>',detail,re.S).group(0)
+                        self.assertIn('lang="'+lang+'"',section)
+                        self.assertIn('dir="'+("rtl" if lang=="ar" else "ltr")+'"',section)
+                        for value in [copy["heading"],copy["intro"],copy["note"]]+copy["points"]:
+                            self.assertIn(html.escape(value,quote=True),section,lang)
+                        self.assertEqual(section.count("<li>"),4)
+                        self.assertNotIn("href=",section);self.assertNotIn("<script",section);self.assertNotIn("€",section)
+                        self.assertIn('rel="canonical" href="'+s.PUBLIC_URL.rstrip("/")+s.product_path(row)+'"',detail)
+                        self.assertIn("index, follow",reply.getheader("X-Robots-Tag"))
+                        self.assertIn('id="affiliate-offer-link"',detail);self.assertIn("cons=0",detail);self.assertIn("cons=1",detail)
+                        self.assertIn('6938692434947',detail)
+                        self.assertIn("16,99",detail if lang=="de" else detail.replace("16.99","16,99"))
+                    _,blocked=get(s.product_path(row)+"?lang=es&delivery=MX")
+                    self.assertNotIn('id="affiliate-offer-link"',blocked)
+                    _,prior=get(s.product_path(other)+"?lang=en")
+                    self.assertIn(s.europe.DETAIL_AS160_GUIDE["en"][0],prior)
+                    self.assertNotIn("25210030001",prior)
+                finally:c.close();httpd.shutdown()
+
     def test_verified_retailer_locale_mapping_preserves_offer_and_tracking(self):
         from urllib.parse import urlencode,urlsplit,parse_qs
         from test_server import StartupPartnerTests
