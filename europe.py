@@ -415,9 +415,770 @@ for source,family,variants in [
     ("ROCKBROS Fahrrad Kappe UV-Schutz Sport Hut für Damen Herren 54-61 cm - ","cap",("Blau Rosa","Schwarz")),
 ]:
     for variant in variants:TITLE_MATCHES[source+variant]=(family,variant)
+# Human-reviewed exact title translations for live catalogue page and verified phone mounts.
+TITLE_FAMILIES.update({
+  "top09": [
+    "0.9 L waterproof bicycle top-tube bag with twist closure – Black",
+    "Sacoche de cadre supérieure étanche 0,9 L, fermeture rotative – Noir",
+    "Bolsa de tubo superior para bicicleta impermeable, 0,9 L, cierre giratorio – Negro",
+    "Borsa da tubo superiore impermeabile 0,9 L, chiusura girevole – Nero",
+    "Waterdichte bovenbuistas 0,9 L, draaisluiting – Zwart",
+    "Wodoodporna torba na górną rurę 0,9 l, zamknięcie obrotowe – Czarny",
+    "Bolsa impermeável de tubo superior 0,9 L, fecho giratório – Preto",
+    "حقيبة أنبوب علوي للدراجة مقاومة للماء 0.9 لتر بإغلاق دوار – أسود",
+    "0.9 L वाटरप्रूफ साइकिल टॉप ट्यूब बैग, घुमावदार बंद – काला"
+  ],
+  "bar13": [
+    "100% waterproof handlebar bag 1.3 L – AS-160",
+    "Sacoche de guidon 100 % étanche 1,3 L – AS-160",
+    "Bolsa de manillar 100 % impermeable 1,3 L – AS-160",
+    "Borsa da manubrio 100% impermeabile 1,3 L – AS-160",
+    "100% waterdichte stuurtas 1,3 L – AS-160",
+    "W 100% wodoodporna torba na kierownicę 1,3 l – AS-160",
+    "Bolsa de guiador 100% impermeável 1,3 L – AS-160",
+    "حقيبة مقود مقاومة للماء 100% بسعة 1.3 لتر – AS-160",
+    "100% वाटरप्रूफ हैंडलबार बैग 1.3 L – AS-160"
+  ],
+  "frame19": [
+    "100% waterproof triangular bicycle frame bag 1.9 L AS-152 RideMate",
+    "Sacoche de cadre triangulaire 100 % étanche 1,9 L AS-152 RideMate",
+    "Bolsa triangular de cuadro para bicicleta 100 % impermeable 1,9 L AS-152 RideMate",
+    "Borsa triangolare da telaio 100% impermeabile 1,9 L AS-152 RideMate",
+    "100% waterdichte driehoekige frametas 1,9 L AS-152 RideMate",
+    "W 100% wodoodporna trójkątna torba na ramę 1,9 l AS-152 RideMate",
+    "Bolsa triangular de quadro 100% impermeável 1,9 L AS-152 RideMate",
+    "حقيبة إطار دراجة مثلثة مقاومة للماء 100% بسعة 1.9 لتر AS-152 RideMate",
+    "100% वाटरप्रूफ त्रिकोणीय साइकिल फ्रेम बैग 1.9 L AS-152 RideMate"
+  ],
+  "saddle13": [
+    "100% waterproof bicycle saddle bag 13 L AS-157 RideMate",
+    "Sacoche de selle vélo 100 % étanche 13 L AS-157 RideMate",
+    "Bolsa de sillín de bicicleta 100 % impermeable 13 L AS-157 RideMate",
+    "Borsa da sella bici 100% impermeabile 13 L AS-157 RideMate",
+    "100% waterdichte fietszadeltas 13 L AS-157 RideMate",
+    "W 100% wodoodporna torba podsiodłowa 13 l AS-157 RideMate",
+    "Bolsa de selim de bicicleta 100% impermeável 13 L AS-157 RideMate",
+    "حقيبة سرج للدراجة مقاومة للماء 100% بسعة 13 لتر AS-157 RideMate",
+    "100% वाटरप्रूफ साइकिल सैडल बैग 13 L AS-157 RideMate"
+  ],
+  "bar8": [
+    "100% waterproof bicycle handlebar bag 8 L AS-154 RideMate",
+    "Sacoche de guidon vélo 100 % étanche 8 L AS-154 RideMate",
+    "Bolsa de manillar de bicicleta 100 % impermeable 8 L AS-154 RideMate",
+    "Borsa da manubrio bici 100% impermeabile 8 L AS-154 RideMate",
+    "100% waterdichte fietsstuurtas 8 L AS-154 RideMate",
+    "W 100% wodoodporna torba na kierownicę 8 l AS-154 RideMate",
+    "Bolsa de guiador de bicicleta 100% impermeável 8 L AS-154 RideMate",
+    "حقيبة مقود دراجة مقاومة للماء 100% بسعة 8 لتر AS-154 RideMate",
+    "100% वाटरप्रूफ साइकिल हैंडलबार बैग 8 L AS-154 RideMate"
+  ],
+  "fork7": [
+    "100% waterproof front-fork rack bag 7 L AS-156 RideMate – {v}",
+    "Sacoche de porte-bagages de fourche avant 100 % étanche 7 L AS-156 RideMate – {v}",
+    "Bolsa para portaequipajes de horquilla delantera 100 % impermeable 7 L AS-156 RideMate – {v}",
+    "Borsa per portapacchi da forcella anteriore 100% impermeabile 7 L AS-156 RideMate – {v}",
+    "100% waterdichte voorvorkdrager-tas 7 L AS-156 RideMate – {v}",
+    "W 100% wodoodporna torba na przedni widelec/bagażnik 7 l AS-156 RideMate – {v}",
+    "Bolsa para bagageiro de forqueta dianteira 100% impermeável 7 L AS-156 RideMate – {v}",
+    "حقيبة حامل أمتعة للشوكة الأمامية مقاومة للماء 100% بسعة 7 لتر AS-156 RideMate – {v}",
+    "100% वाटरप्रूफ फ्रंट फोर्क रैक बैग 7 L AS-156 RideMate – {v}"
+  ],
+  "top1": [
+    "100% waterproof top-tube bag 1 L AS-151 RideMate",
+    "Sacoche de tube supérieur 100 % étanche 1 L AS-151 RideMate",
+    "Bolsa de tubo superior 100 % impermeable 1 L AS-151 RideMate",
+    "Borsa da tubo superiore 100% impermeabile 1 L AS-151 RideMate",
+    "100% waterdichte bovenbuistas 1 L AS-151 RideMate",
+    "W 100% wodoodporna torba na górną rurę 1 l AS-151 RideMate",
+    "Bolsa para tubo superior 100% impermeável 1 L AS-151 RideMate",
+    "حقيبة أنبوب علوي مقاومة للماء 100% بسعة 1 لتر AS-151 RideMate",
+    "100% वाटरप्रूफ टॉप ट्यूब बैग 1 L AS-151 RideMate"
+  ],
+  "rack1520": [
+    "15–20 L 3-in-1 bicycle rack bag – {v}",
+    "Sacoche porte-bagages vélo 3-en-1 15–20 L – {v}",
+    "Bolsa 3 en 1 para portaequipajes de bicicleta 15–20 L – {v}",
+    "Borsa da portapacchi bici 3 in 1 15–20 L – {v}",
+    "3-in-1 fietsdragertas 15–20 L – {v}",
+    "Torba rowerowa na bagażnik 3 w 1 15–20 l – {v}",
+    "Bolsa de bagageiro para bicicleta 3 em 1 15–20 L – {v}",
+    "حقيبة حامل أمتعة للدراجة 3 في 1 بسعة 15–20 لتر – {v}",
+    "3-इन-1 साइकिल रैक बैग 15–20 L – {v}"
+  ],
+  "tool16": [
+    "16-in-1 bicycle mini-tool set, tyre levers and ratchet wrench",
+    "Kit mini-outils vélo 16-en-1, démonte-pneus avec clé à cliquet",
+    "Kit de miniherramientas de bicicleta 16 en 1, desmontables y llave de carraca",
+    "Set mini attrezzi bici 16 in 1, leve copertoni e chiave a cricchetto",
+    "16-in-1 fietsgereedschapsset, bandenlichters met ratelsleutel",
+    "Zestaw mini narzędzi rowerowych 16 w 1, łyżki do opon i klucz z grzechotką",
+    "Kit de mini ferramentas de bicicleta 16 em 1, desmonta-pneus e chave de roquete",
+    "طقم أدوات دراجة صغير 16 في 1، رافعات إطار ومفتاح سقاطة",
+    "16-इन-1 साइकिल मिनी टूल सेट, टायर लीवर और रैचेट रिंच"
+  ],
+  "backpack17": [
+    "17 L outdoor backpack with 2 L hydration bladder",
+    "Sac à dos outdoor 17 L avec poche à eau 2 L",
+    "Mochila de actividades al aire libre 17 L con bolsa de hidratación 2 L",
+    "Zaino outdoor 17 L con sacca idrica 2 L",
+    "17 L outdoor rugzak met waterreservoir 2 L",
+    "Plecak outdoorowy 17 l z bukłakiem 2 l",
+    "Mochila outdoor 17 L com bolsa de hidratação 2 L",
+    "حقيبة ظهر خارجية 17 لتر مع كيس ماء 2 لتر",
+    "17 L आउटडोर बैकपैक, 2 L हाइड्रेशन ब्लैडर के साथ"
+  ],
+  "feed1": [
+    "Insulated bikepacking feed bag 1 L – bottle holder and snack bag with shoulder strap",
+    "Sacoche ravitaillement isolée bikepacking 1 L – porte-bidon et provisions, bandoulière incluse",
+    "Bolsa aislante de bikepacking 1 L – portabidón y provisiones con correa de hombro",
+    "Borsa ristoro isolata bikepacking 1 L – portaborraccia e provviste con tracolla",
+    "Geïsoleerde bikepacking-feedbag 1 L – bidon- en snacktas met schouderriem",
+    "Izolowana torba bikepackingowa 1 l – uchwyt na bidon i prowiant z paskiem",
+    "Bolsa térmica de bikepacking 1 L – porta-garrafa e provisões com alça",
+    "حقيبة مؤونة معزولة لرحلات الدراجات 1 لتر – حاملة قارورة ومؤونة مع حزام كتف",
+    "1 L इंसुलेटेड बाइकपैकिंग फीड बैग – बोतल और स्नैक्स होल्डर, कंधे का पट्टा"
+  ],
+  "glasses2": [
+    "2-in-1 cycling glasses: polarized and photochromic",
+    "Lunettes de cyclisme 2-en-1 : polarisées et photochromiques",
+    "Gafas de ciclismo 2 en 1: polarizadas y fotocromáticas",
+    "Occhiali da ciclismo 2 in 1: polarizzati e fotocromatici",
+    "2-in-1 fietsbril: gepolariseerd en meekleurend",
+    "Okulary rowerowe 2 w 1: polaryzacyjne i fotochromowe",
+    "Óculos de ciclismo 2 em 1: polarizados e fotocromáticos",
+    "نظارات دراجة 2 في 1: مستقطبة ومتغيرة اللون",
+    "2-इन-1 साइकिल चश्मा: पोलराइज़्ड और फोटोक्रोमिक"
+  ],
+  "bag2": [
+    "2-in-1 water-repellent bicycle bag set – {v}",
+    "Ensemble sacoches vélo 2-en-1 déperlant – {v}",
+    "Juego de bolsas de bicicleta 2 en 1 repelente al agua – {v}",
+    "Set borse bici 2 in 1 idrorepellenti – {v}",
+    "2-in-1 waterafstotende fietstassenset – {v}",
+    "Zestaw toreb rowerowych 2 w 1, hydrofobowy – {v}",
+    "Conjunto de bolsas de bicicleta 2 em 1 repelente à água – {v}",
+    "طقم حقائب دراجة 2 في 1 طارد للماء – {v}",
+    "2-इन-1 जल-विकर्षक साइकिल बैग सेट – {v}"
+  ],
+  "kids": [
+    "2-in-1 children's scarf and hat, reversible warming multifunctional neck gaiter – {v}",
+    "Écharpe et bonnet enfant 2-en-1, tour de cou chaud multifonction réversible – {v}",
+    "Bufanda y gorro infantil 2 en 1, braga de cuello térmica multifunción reversible – {v}",
+    "Scaldacollo e berretto bambini 2 in 1, reversibile caldo multifunzione – {v}",
+    "2-in-1 kindersjaal en muts, omkeerbare warme multifunctionele nekwarmer – {v}",
+    "Szalik i czapka dziecięca 2 w 1, dwustronny ciepły komin wielofunkcyjny – {v}",
+    "Cachecol e gorro infantil 2 em 1, gola térmica multifuncional reversível – {v}",
+    "وشاح وقبعة أطفال 2 في 1، دفاية عنق متعددة الوظائف قابلة للعكس – {v}",
+    "2-इन-1 बच्चों का स्कार्फ और टोपी, रिवर्सिबल गर्म मल्टीफंक्शन नेक वार्मर – {v}"
+  ],
+  "bar15": [
+    "2-in-1 water-repellent handlebar bag with shoulder strap {v}",
+    "Sacoche de guidon 2-en-1 déperlante avec bandoulière {v}",
+    "Bolsa de manillar 2 en 1 repelente al agua con correa de hombro {v}",
+    "Borsa da manubrio 2 in 1 idrorepellente con tracolla {v}",
+    "2-in-1 waterafstotende stuurtas met schouderriem {v}",
+    "Torba na kierownicę 2 w 1, hydrofobowa, z paskiem {v}",
+    "Bolsa de guiador 2 em 1 repelente à água com alça {v}",
+    "حقيبة مقود 2 في 1 طاردة للماء مع حزام كتف {v}",
+    "2-इन-1 जल-विकर्षक हैंडलबार बैग, कंधे के पट्टे सहित {v}"
+  ],
+  "top2": [
+    "2-in-1 water-repellent top-tube bag with shoulder strap 0.9 L",
+    "Sacoche de tube supérieur 2-en-1 déperlante avec bandoulière 0,9 L",
+    "Bolsa de tubo superior 2 en 1 repelente al agua con correa 0,9 L",
+    "Borsa da tubo superiore 2 in 1 idrorepellente con tracolla 0,9 L",
+    "2-in-1 waterafstotende bovenbuistas met schouderriem 0,9 L",
+    "Torba na górną rurę 2 w 1, hydrofobowa, z paskiem 0,9 l",
+    "Bolsa de tubo superior 2 em 1 repelente à água com alça 0,9 L",
+    "حقيبة أنبوب علوي 2 في 1 طاردة للماء مع حزام كتف 0.9 لتر",
+    "2-इन-1 जल-विकर्षक टॉप ट्यूब बैग, कंधे का पट्टा 0.9 L"
+  ],
+  "frame2": [
+    "2-in-1 water-repellent frame bag with shoulder strap 0.7 L",
+    "Sacoche de cadre 2-en-1 déperlante avec bandoulière 0,7 L",
+    "Bolsa de cuadro 2 en 1 repelente al agua con correa 0,7 L",
+    "Borsa da telaio 2 in 1 idrorepellente con tracolla 0,7 L",
+    "2-in-1 waterafstotende frametas met schouderriem 0,7 L",
+    "Torba na ramę 2 w 1, hydrofobowa, z paskiem 0,7 l",
+    "Bolsa de quadro 2 em 1 repelente à água com alça 0,7 L",
+    "حقيبة إطار 2 في 1 طاردة للماء مع حزام كتف 0.7 لتر",
+    "2-इन-1 जल-विकर्षक फ्रेम बैग, कंधे का पट्टा 0.7 L"
+  ],
+  "rack18": [
+    "3-in-1 waterproof rack bag, backpack and shoulder bag 18 L",
+    "Sacoche porte-bagages étanche 3-en-1, sac à dos et bandoulière 18 L",
+    "Bolsa impermeable 3 en 1 para portaequipajes, mochila y bandolera 18 L",
+    "Borsa impermeabile da portapacchi 3 in 1, zaino e tracolla 18 L",
+    "3-in-1 waterdichte dragertas, rugzak en schoudertas 18 L",
+    "Wodoodporna torba na bagażnik 3 w 1, plecak i torba na ramię 18 l",
+    "Bolsa impermeável de bagageiro 3 em 1, mochila e bolsa de ombro 18 L",
+    "حقيبة حامل أمتعة مقاومة للماء 3 في 1، حقيبة ظهر وكتف 18 لتر",
+    "3-इन-1 वाटरप्रूफ रैक बैग, बैकपैक और शोल्डर बैग 18 L"
+  ],
+  "rack1116": [
+    "3-in-1 bicycle rack bag 11–16 L – {v}",
+    "Sacoche porte-bagages vélo 3-en-1 11–16 L – {v}",
+    "Bolsa de bicicleta 3 en 1 para portaequipajes 11–16 L – {v}",
+    "Borsa da portapacchi bici 3 in 1 11–16 L – {v}",
+    "3-in-1 fietsdragertas 11–16 L – {v}",
+    "Torba rowerowa na bagażnik 3 w 1 11–16 l – {v}",
+    "Bolsa de bicicleta 3 em 1 para bagageiro 11–16 L – {v}",
+    "حقيبة حامل أمتعة للدراجة 3 في 1 بسعة 11–16 لتر – {v}",
+    "3-इन-1 साइकिल रैक बैग 11–16 L – {v}"
+  ],
+  "socks": [
+    "7A antibacterial cycling socks, 2 pairs – {v}",
+    "Chaussettes de cyclisme antibactériennes 7A, 2 paires – {v}",
+    "Calcetines de ciclismo antibacterianos 7A, 2 pares – {v}",
+    "Calze da ciclismo antibatteriche 7A, 2 paia – {v}",
+    "7A antibacteriële fietssokken, 2 paar – {v}",
+    "Antybakteryjne skarpetki rowerowe 7A, 2 pary – {v}",
+    "Meias de ciclismo antibacterianas 7A, 2 pares – {v}",
+    "جوارب دراجة مضادة للبكتيريا 7A، زوجان – {v}",
+    "7A एंटीबैक्टीरियल साइकिलिंग मोज़े, 2 जोड़े – {v}"
+  ],
+  "tool8": [
+    "8-in-1 mini bicycle ratchet multitool",
+    "Mini outil multifonction vélo 8-en-1 à cliquet",
+    "Multiherramienta de bicicleta 8 en 1 con minicarraca",
+    "Mini cricchetto multitool bici 8 in 1",
+    "8-in-1 mini-fietsratel multitool",
+    "Mini narzędzie rowerowe z grzechotką 8 w 1",
+    "Mini multiferramenta de bicicleta 8 em 1 com roquete",
+    "أداة سقاطة صغيرة للدراجة 8 في 1",
+    "8-इन-1 मिनी साइकिल रैचेट मल्टीटूल"
+  ],
+  "pumpA8": [
+    "A8 electric bicycle air pump 150 PSI – Grey (A8)",
+    "Pompe électrique vélo A8 150 PSI – Gris (A8)",
+    "Bomba de aire eléctrica para bicicleta A8 150 PSI – Gris (A8)",
+    "Pompa elettrica bici A8 150 PSI – Grigio (A8)",
+    "A8 elektrische fietspomp 150 PSI – Grijs (A8)",
+    "Elektryczna pompka rowerowa A8 150 PSI – Szary (A8)",
+    "Bomba de ar elétrica para bicicleta A8 150 PSI – Cinzento (A8)",
+    "مضخة هواء كهربائية للدراجة A8 بضغط 150 PSI – رمادي (A8)",
+    "A8 इलेक्ट्रिक साइकिल एयर पंप 150 PSI – धूसर (A8)"
+  ],
+  "fold": [
+    "ACS 16-inch folding bicycle – {v}",
+    "Vélo pliant ACS 16 pouces – {v}",
+    "Bicicleta plegable ACS de 16 pulgadas – {v}",
+    "Bicicletta pieghevole ACS 16 pollici – {v}",
+    "ACS 16-inch vouwfiets – {v}",
+    "Rower składany ACS 16 cali – {v}",
+    "Bicicleta dobrável ACS 16 polegadas – {v}",
+    "دراجة ACS قابلة للطي 16 بوصة – {v}",
+    "ACS 16 इंच फोल्डिंग साइकिल – {v}"
+  ],
+  "sports": [
+    "Adaptive photochromic sports sunglasses (UV400) – {v}",
+    "Lunettes de soleil sport photochromiques adaptatives (UV400) – {v}",
+    "Gafas de sol deportivas fotocromáticas adaptativas (UV400) – {v}",
+    "Occhiali da sole sportivi fotocromatici adattivi (UV400) – {v}",
+    "Adaptieve meekleurende sportzonnebril (UV400) – {v}",
+    "Adaptacyjne fotochromowe okulary sportowe (UV400) – {v}",
+    "Óculos de sol desportivos fotocromáticos adaptativos (UV400) – {v}",
+    "نظارات شمسية رياضية متكيفة ومتغيرة اللون (UV400) – {v}",
+    "एडैप्टिव फोटोक्रोमिक स्पोर्ट्स सनग्लासेस (UV400) – {v}"
+  ],
+  "aerix": [
+    "AERIX aluminium road bicycle – {v}",
+    "Vélo de route AERIX en aluminium – {v}",
+    "Bicicleta de carretera AERIX de aluminio – {v}",
+    "Bici da strada AERIX in alluminio – {v}",
+    "AERIX aluminium racefiets – {v}",
+    "Rower szosowy AERIX aluminiowy – {v}",
+    "Bicicleta de estrada AERIX em alumínio – {v}",
+    "دراجة طريق AERIX من الألومنيوم – {v}",
+    "AERIX एल्युमिनियम रोड साइकिल – {v}"
+  ],
+  "phone360": [
+    "360° rotating bicycle phone mount for 4.5–7.2-inch phones – {v}",
+    "Support de téléphone vélo rotatif à 360° pour 4,5–7,2 pouces – {v}",
+    "Soporte de móvil para bicicleta giratorio 360° para 4,5–7,2 pulgadas – {v}",
+    "Supporto smartphone bici girevole 360° per 4,5–7,2 pollici – {v}",
+    "360° draaibare fietstelefoonhouder voor 4,5–7,2 inch – {v}",
+    "Obrotowy uchwyt na telefon do roweru 360° dla 4,5–7,2 cala – {v}",
+    "Suporte de telemóvel para bicicleta giratório 360° para 4,5–7,2 polegadas – {v}",
+    "حامل هاتف للدراجة قابل للدوران 360° لهواتف 4.5–7.2 بوصة – {v}",
+    "4.5–7.2 इंच फ़ोन के लिए 360° घूमने वाला साइकिल फ़ोन माउंट – {v}"
+  ]
+})
+TITLE_VARIANTS.update({
+  "Eine Tasche + Fahrrad-Gepäckträger": [
+    "One bag + bicycle rack",
+    "Une sacoche + porte-bagages vélo",
+    "Una bolsa + portaequipajes de bicicleta",
+    "Una borsa + portapacchi bici",
+    "Eén tas + fietsdrager",
+    "Jedna torba + bagażnik rowerowy",
+    "Uma bolsa + bagageiro de bicicleta",
+    "حقيبة واحدة + حامل أمتعة دراجة",
+    "एक बैग + साइकिल रैक"
+  ],
+  "Nur Eine Tasche": [
+    "One bag only",
+    "Une sacoche seule",
+    "Solo una bolsa",
+    "Solo una borsa",
+    "Alleen één tas",
+    "Tylko jedna torba",
+    "Apenas uma bolsa",
+    "حقيبة واحدة فقط",
+    "केवल एक बैग"
+  ],
+  "Zwei Taschen": [
+    "Two bags",
+    "Deux sacoches",
+    "Dos bolsas",
+    "Due borse",
+    "Twee tassen",
+    "Dwie torby",
+    "Duas bolsas",
+    "حقيبتان",
+    "दो बैग"
+  ],
+  "Zwei Taschen + Zwei Fahrrad-Gepäckträger": [
+    "Two bags + two bicycle racks",
+    "Deux sacoches + deux porte-bagages vélo",
+    "Dos bolsas + dos portaequipajes de bicicleta",
+    "Due borse + due portapacchi bici",
+    "Twee tassen + twee fietsdragers",
+    "Dwie torby + dwa bagażniki rowerowe",
+    "Duas bolsas + dois bagageiros de bicicleta",
+    "حقيبتان + حاملان لأمتعة الدراجة",
+    "दो बैग + दो साइकिल रैक"
+  ],
+  "Grün": [
+    "Green",
+    "Vert",
+    "Verde",
+    "Verde",
+    "Groen",
+    "Zielony",
+    "Verde",
+    "أخضر",
+    "हरा"
+  ],
+  "Vollreflektierend": [
+    "Fully reflective",
+    "Entièrement réfléchissant",
+    "Totalmente reflectante",
+    "Completamente riflettente",
+    "Volledig reflecterend",
+    "W pełni odblaskowy",
+    "Totalmente refletor",
+    "عاكس بالكامل",
+    "पूरी तरह परावर्तक"
+  ],
+  "Blau": [
+    "Blue",
+    "Bleu",
+    "Azul",
+    "Blu",
+    "Blauw",
+    "Niebieski",
+    "Azul",
+    "أزرق",
+    "नीला"
+  ],
+  "Khaki": [
+    "Khaki",
+    "Kaki",
+    "Caqui",
+    "Cachi",
+    "Kaki",
+    "Khaki",
+    "Caqui",
+    "كاكي",
+    "खाकी"
+  ],
+  "Olivgrün": [
+    "Olive green",
+    "Vert olive",
+    "Verde oliva",
+    "Verde oliva",
+    "Olijfgroen",
+    "Oliwkowy",
+    "Verde-azeitona",
+    "أخضر زيتوني",
+    "जैतूनी हरा"
+  ],
+  "Weiß": [
+    "White",
+    "Blanc",
+    "Blanco",
+    "Bianco",
+    "Wit",
+    "Biały",
+    "Branco",
+    "أبيض",
+    "सफ़ेद"
+  ],
+  "Braun": [
+    "Brown",
+    "Marron",
+    "Marrón",
+    "Marrone",
+    "Bruin",
+    "Brązowy",
+    "Castanho",
+    "بني",
+    "भूरा"
+  ],
+  "Gelb": [
+    "Yellow",
+    "Jaune",
+    "Amarillo",
+    "Giallo",
+    "Geel",
+    "Żółty",
+    "Amarelo",
+    "أصفر",
+    "पीला"
+  ],
+  "Rosa": [
+    "Pink",
+    "Rose",
+    "Rosa",
+    "Rosa",
+    "Roze",
+    "Różowy",
+    "Rosa",
+    "وردي",
+    "गुलाबी"
+  ],
+  "Orange": [
+    "Orange",
+    "Orange",
+    "Naranja",
+    "Arancione",
+    "Oranje",
+    "Pomarańczowy",
+    "Laranja",
+    "برتقالي",
+    "नारंगी"
+  ],
+  "Durchsichtig": [
+    "Clear",
+    "Transparent",
+    "Transparente",
+    "Trasparente",
+    "Transparant",
+    "Przezroczysty",
+    "Transparente",
+    "شفاف",
+    "पारदर्शी"
+  ],
+  "1,5L": [
+    "1.5 L",
+    "1,5 L",
+    "1,5 L",
+    "1,5 L",
+    "1,5 L",
+    "1,5 l",
+    "1,5 L",
+    "1.5 لتر",
+    "1.5 L"
+  ],
+  "1.5L": [
+    "1.5 L",
+    "1,5 L",
+    "1,5 L",
+    "1,5 L",
+    "1,5 L",
+    "1,5 l",
+    "1,5 L",
+    "1.5 لتر",
+    "1.5 L"
+  ],
+  "Schwarz / S(35-38)": [
+    "Black / S (35–38)",
+    "Noir / S (35–38)",
+    "Negro / S (35–38)",
+    "Nero / S (35–38)",
+    "Zwart / S (35–38)",
+    "Czarny / S (35–38)",
+    "Preto / S (35–38)",
+    "أسود / S (35–38)",
+    "काला / S (35–38)"
+  ],
+  "Weiß / M(39-42)": [
+    "White / M (39–42)",
+    "Blanc / M (39–42)",
+    "Blanco / M (39–42)",
+    "Bianco / M (39–42)",
+    "Wit / M (39–42)",
+    "Biały / M (39–42)",
+    "Branco / M (39–42)",
+    "أبيض / M (39–42)",
+    "सफ़ेद / M (39–42)"
+  ],
+  "Grün / L (Körpergröße 170–175 cm)": [
+    "Green / L (height 170–175 cm)",
+    "Vert / L (taille 170–175 cm)",
+    "Verde / L (estatura 170–175 cm)",
+    "Verde / L (altezza 170–175 cm)",
+    "Groen / L (lichaamslengte 170–175 cm)",
+    "Zielony / L (wzrost 170–175 cm)",
+    "Verde / L (altura 170–175 cm)",
+    "أخضر / L (الطول 170–175 سم)",
+    "हरा / L (कद 170–175 सेमी)"
+  ],
+  "Grün / M (Körpergröße 165–170 cm)": [
+    "Green / M (height 165–170 cm)",
+    "Vert / M (taille 165–170 cm)",
+    "Verde / M (estatura 165–170 cm)",
+    "Verde / M (altezza 165–170 cm)",
+    "Groen / M (lichaamslengte 165–170 cm)",
+    "Zielony / M (wzrost 165–170 cm)",
+    "Verde / M (altura 165–170 cm)",
+    "أخضر / M (الطول 165–170 سم)",
+    "हरा / M (कद 165–170 सेमी)"
+  ],
+  "Grün / S (Körpergröße 160–165 cm)": [
+    "Green / S (height 160–165 cm)",
+    "Vert / S (taille 160–165 cm)",
+    "Verde / S (estatura 160–165 cm)",
+    "Verde / S (altezza 160–165 cm)",
+    "Groen / S (lichaamslengte 160–165 cm)",
+    "Zielony / S (wzrost 160–165 cm)",
+    "Verde / S (altura 160–165 cm)",
+    "أخضر / S (الطول 160–165 سم)",
+    "हरा / S (कद 160–165 सेमी)"
+  ],
+  "Grün / XL (Körpergröße ab 175 cm)": [
+    "Green / XL (from 175 cm)",
+    "Vert / XL (à partir de 175 cm)",
+    "Verde / XL (a partir de 175 cm)",
+    "Verde / XL (da 175 cm)",
+    "Groen / XL (vanaf 175 cm)",
+    "Zielony / XL (od 175 cm)",
+    "Verde / XL (a partir de 175 cm)",
+    "أخضر / XL (من 175 سم)",
+    "हरा / XL (175 सेमी से)"
+  ],
+  "Schwarz / L (Körpergröße 170–175 cm)": [
+    "Black / L (height 170–175 cm)",
+    "Noir / L (taille 170–175 cm)",
+    "Negro / L (estatura 170–175 cm)",
+    "Nero / L (altezza 170–175 cm)",
+    "Zwart / L (lichaamslengte 170–175 cm)",
+    "Czarny / L (wzrost 170–175 cm)",
+    "Preto / L (altura 170–175 cm)",
+    "أسود / L (الطول 170–175 سم)",
+    "काला / L (कद 170–175 सेमी)"
+  ]
+})
+TITLE_MATCHES.update({
+  "0,9L Fahrrad Oberrohrtasche Wasserdicht Drehverschluss - Schwarz": [
+    "top09",
+    ""
+  ],
+  "100% wasserdichte Lenkertasche 1,3L - AS-160": [
+    "bar13",
+    ""
+  ],
+  "100% Wasserdichtes Fahrrad Rahmentasche Dreiecktasche 1.9L AS-152 RideMate": [
+    "frame19",
+    ""
+  ],
+  "100% Wasserdichtes Fahrrad Satteltasche 13L AS-157 RideMate": [
+    "saddle13",
+    ""
+  ],
+  "100% Wasserdichtes Fahrradtasche Lenkertasche 8L AS-154 RideMate": [
+    "bar8",
+    ""
+  ],
+  "100% Wasserdichtes Gepäckträgertasche Gepäckträger für Vordergabel 7L AS-156 RideMate - Eine Tasche + Fahrrad-Gepäckträger": [
+    "fork7",
+    "Eine Tasche + Fahrrad-Gepäckträger"
+  ],
+  "100% Wasserdichtes Gepäckträgertasche Gepäckträger für Vordergabel 7L AS-156 RideMate - Nur Eine Tasche": [
+    "fork7",
+    "Nur Eine Tasche"
+  ],
+  "100% Wasserdichtes Gepäckträgertasche Gepäckträger für Vordergabel 7L AS-156 RideMate - Zwei Taschen": [
+    "fork7",
+    "Zwei Taschen"
+  ],
+  "100% Wasserdichtes Gepäckträgertasche Gepäckträger für Vordergabel 7L AS-156 RideMate - Zwei Taschen + Zwei Fahrrad-Gepäckträger": [
+    "fork7",
+    "Zwei Taschen + Zwei Fahrrad-Gepäckträger"
+  ],
+  "100% Wasserdichtes Oberrohrtasche 1L AS-151 RideMate": [
+    "top1",
+    ""
+  ],
+  "15L-20L Fahrrad Gepäckträgertasche 3-in-1 - Grün": [
+    "rack1520",
+    "Grün"
+  ],
+  "15L-20L Fahrrad Gepäckträgertasche 3-in-1 - Schwarz": [
+    "rack1520",
+    "Schwarz"
+  ],
+  "15L-20L Fahrrad Gepäckträgertasche 3-in-1 - Vollreflektierend": [
+    "rack1520",
+    "Vollreflektierend"
+  ],
+  "16 in 1 Fahrradwerkzeug Mini Tool Set Reifenheber mit Ratschenschlüssel": [
+    "tool16",
+    ""
+  ],
+  "17L Outdoor Rucksack mit 2L Hydration Bladder": [
+    "backpack17",
+    ""
+  ],
+  "1L Isolier-Feedbag fürs Bikepacking – Trinkflaschenhalter & Provianttasche inkl. Schultergurt": [
+    "feed1",
+    ""
+  ],
+  "2-in-1 Fahrradbrille: Polarisiert und Selbsttönend": [
+    "glasses2",
+    ""
+  ],
+  "2-in-1 Fahrradtasche Set Wasserabweisend - Blau": [
+    "bag2",
+    "Blau"
+  ],
+  "2-in-1 Fahrradtasche Set Wasserabweisend - Khaki": [
+    "bag2",
+    "Khaki"
+  ],
+  "2-in-1 Fahrradtasche Set Wasserabweisend - Olivgrün": [
+    "bag2",
+    "Olivgrün"
+  ],
+  "2-in-1 Fahrradtasche Set Wasserabweisend - Schwarz": [
+    "bag2",
+    "Schwarz"
+  ],
+  "2-in-1 Fahrradtasche Set Wasserabweisend - Weiß": [
+    "bag2",
+    "Weiß"
+  ],
+  "2-in-1 Kinder Halstuch & Mütze Doppelseitig Schlauchschal Wärmende Halswärmer Multifunktionstuch - Blau": [
+    "kids",
+    "Blau"
+  ],
+  "2-in-1 Kinder Halstuch & Mütze Doppelseitig Schlauchschal Wärmende Halswärmer Multifunktionstuch - Braun": [
+    "kids",
+    "Braun"
+  ],
+  "2-in-1 Kinder Halstuch & Mütze Doppelseitig Schlauchschal Wärmende Halswärmer Multifunktionstuch - Gelb": [
+    "kids",
+    "Gelb"
+  ],
+  "2-in-1 Kinder Halstuch & Mütze Doppelseitig Schlauchschal Wärmende Halswärmer Multifunktionstuch - Rosa": [
+    "kids",
+    "Rosa"
+  ],
+  "2-in-1 Lenkertasche Wasserabweisend mit Schultergurt 1,5L": [
+    "bar15",
+    "1,5L"
+  ],
+  "2-in-1 Lenkertasche Wasserabweisend mit Schultergurt 1.5L": [
+    "bar15",
+    "1.5L"
+  ],
+  "2-in-1 Oberrohrtasche Wasserabweisend mit Schultergurt 0,9L": [
+    "top2",
+    ""
+  ],
+  "2-in-1 Rahmentasche Wasserabweisend mit Schultergurt 0.7L": [
+    "frame2",
+    ""
+  ],
+  "3 in 1 Wasserdicht Gepäckträgertasche Rucksack Umhängetasche 18L": [
+    "rack18",
+    ""
+  ],
+  "3in1 Fahrradtasche für Gepäckträger 11-16L Volumen - Grün": [
+    "rack1116",
+    "Grün"
+  ],
+  "3in1 Fahrradtasche für Gepäckträger 11-16L Volumen - Schwarz": [
+    "rack1116",
+    "Schwarz"
+  ],
+  "7A Antibakterielle Fahrradsocken 2 Paar - Schwarz / S(35-38)": [
+    "socks",
+    "Schwarz / S(35-38)"
+  ],
+  "7A Antibakterielle Fahrradsocken 2 Paar - Weiß / M(39-42)": [
+    "socks",
+    "Weiß / M(39-42)"
+  ],
+  "8-in-1 Mini-Fahrrad-Ratsche Multitool": [
+    "tool8",
+    ""
+  ],
+  "A8 Fahrradpumpe Elektrisch Luftpumpe 150PSI - Grau(A8)": [
+    "pumpA8",
+    ""
+  ],
+  "ACS - 16 Zoll - Faltrad - Grün": [
+    "fold",
+    "Grün"
+  ],
+  "ACS - 16 Zoll - Faltrad - Orange": [
+    "fold",
+    "Orange"
+  ],
+  "ACS - 16 Zoll - Faltrad - Rosa": [
+    "fold",
+    "Rosa"
+  ],
+  "Adaptive Selbsttönende Sportsonnenbrille (UV400) - Blau": [
+    "sports",
+    "Blau"
+  ],
+  "Adaptive Selbsttönende Sportsonnenbrille (UV400) - Durchsichtig": [
+    "sports",
+    "Durchsichtig"
+  ],
+  "Adaptive Selbsttönende Sportsonnenbrille (UV400) - Rosa": [
+    "sports",
+    "Rosa"
+  ],
+  "AERIX Aluminium-Rennrad - Grün / L (Körpergröße 170–175 cm)": [
+    "aerix",
+    "Grün / L (Körpergröße 170–175 cm)"
+  ],
+  "AERIX Aluminium-Rennrad - Grün / M (Körpergröße 165–170 cm)": [
+    "aerix",
+    "Grün / M (Körpergröße 165–170 cm)"
+  ],
+  "AERIX Aluminium-Rennrad - Grün / S (Körpergröße 160–165 cm)": [
+    "aerix",
+    "Grün / S (Körpergröße 160–165 cm)"
+  ],
+  "AERIX Aluminium-Rennrad - Grün / XL (Körpergröße ab 175 cm)": [
+    "aerix",
+    "Grün / XL (Körpergröße ab 175 cm)"
+  ],
+  "AERIX Aluminium-Rennrad - Schwarz / L (Körpergröße 170–175 cm)": [
+    "aerix",
+    "Schwarz / L (Körpergröße 170–175 cm)"
+  ],
+  "Fahrrad Handyhalterung 360° Drehbar für 4,5-7,2 Zoll - Schwarz": [
+    "phone360",
+    "Schwarz"
+  ],
+  "Fahrrad Handyhalterung 360° Drehbar für 4,5-7,2 Zoll - Grau": [
+    "phone360",
+    "Grau"
+  ],
+  "Fahrrad Handyhalterung 360° Drehbar für 4,5-7,2 Zoll - Orange": [
+    "phone360",
+    "Orange"
+  ]
+})
 TITLE_LANGS=("en","fr","es","it","nl","pl","pt","ar","hi")
 def localized_product_title(original,lang):
-    if lang=="de" or original not in TITLE_MATCHES:return original
+    if lang not in TITLE_LANGS or original not in TITLE_MATCHES:return original
     family,variant=TITLE_MATCHES[original];idx=TITLE_LANGS.index(lang)
     return TITLE_FAMILIES[family][idx].format(v=TITLE_VARIANTS[variant][idx] if variant in TITLE_VARIANTS else variant)
 
@@ -457,9 +1218,10 @@ def localized_shelf(lang, data):
     items=[]
     for row in products:
         original=row["title"]; title=localized_product_title(original,lang)
+        title_note=('<small class="source-title-note">'+safe(SHIP_CARD_I18N[lang]["original"])+'</small>') if lang!="de" and title==original else ""
         image=('<img src="'+safe(row["image"])+'" alt="'+safe(title)+'" width="640" height="640" loading="lazy" decoding="async" referrerpolicy="no-referrer">' if row.get("image") else '<div class="no-photo">'+safe(ui["image_missing"])+'</div>')
         items.append('<article class="local-product" data-market="'+safe(row["market"])+'" data-category="'+safe(row["category"])+'" data-price="'+str(row["price_cents"])+'" data-name="'+safe(title)+'" data-original="'+safe(original)+'" data-id="'+safe(row["path"])+'">'
-            +'<div class="local-product-photo">'+image+'</div><span class="product-category">'+safe(LOCAL_GROUPS[lang][row["category"]])+'</span><h4><a href="'+safe(row["path"])+'" title="'+safe(SHIP_CARD_I18N[lang]["original"]+": "+original)+'"><bdi>'+safe(title)+'</bdi></a></h4><small class="market">'+safe(ui["merchant"])+': <bdi>'+safe(row["shop"])+'</bdi><br>'+safe(ui["market"])+': <bdi>'+safe(row["market"])+'</bdi></small><small>'+safe(SHIP_CARD_I18N[lang]["price"])+'</small><strong class="product-price"><bdi>'+safe(localized_price(row["price_cents"],lang))+'</bdi></strong>'
+            +'<div class="local-product-photo">'+image+'</div><span class="product-category">'+safe(LOCAL_GROUPS[lang][row["category"]])+'</span><h4><a href="'+safe(row["path"])+'" title="'+safe(SHIP_CARD_I18N[lang]["original"]+": "+original)+'"><bdi>'+safe(title)+'</bdi></a></h4>'+title_note+'<small class="market">'+safe(ui["merchant"])+': <bdi>'+safe(row["shop"])+'</bdi><br>'+safe(ui["market"])+': <bdi>'+safe(row["market"])+'</bdi></small><small>'+safe(SHIP_CARD_I18N[lang]["price"])+'</small><strong class="product-price"><bdi>'+safe(localized_price(row["price_cents"],lang))+'</bdi></strong>'
             +'<small>'+safe(controls["checked"])+': <bdi>'+safe(short_data_stamp(row["stamp"]))+'</bdi></small>'+compact_shipping_html(row["shipping_quote"],lang)
             +'<a class="product-details" href="'+safe(row["path"])+'">'+safe(ui["details"])+' →</a><div class="local-card-actions"><button type="button" class="save-product" aria-pressed="false">♡ '+safe(controls["save"])+'</button><label><input type="checkbox" class="compare-check"> '+safe(controls["compare"])+'</label></div><a class="local-buy" href="'+safe(row["path"])+'">'+safe(controls["buy"])+' →</a></article>')
     block+='<div class="local-samples"><h3>'+safe(ui["samples"])+'</h3><p class="local-source-note">'+safe(ui["source_note"])+'</p>'
