@@ -2000,3 +2000,108 @@ DETAIL_BOTTLE_TITLES={
   "ar": "ROCKBROS قارورة ماء قابلة للطي سعة 500 مل للجري والمشي لمسافات طويلة وركوب الدراجات",
   "hi": "ROCKBROS दौड़ने, पैदल यात्रा और साइकिल चलाने के लिए 500 मिलीलीटर की मोड़ने योग्य पानी की बोतल"
 }
+
+
+# Independent original editorial buyer guidance; verified ROCKBROS DCBT69TBK, 25.12.2026.
+DETAIL_BOTTLE_750_GUIDE={
+  "de": {
+    "heading": "Ist eine 750-ml-Flasche die richtige Wahl für dein Fahrrad?",
+    "points": [
+      "750 ml entsprechen 0,75 Litern. Plane bei längeren Etappen mögliche Nachfüllstellen ein; die passende Wassermenge hängt von deiner Tour und den Bedingungen ab.",
+      "Der Händler gibt etwa 7,3 cm Durchmesser und 24,5 cm Höhe an. Miss den Flaschenhalter und den freien Platz im Rahmen, auch zum Herausnehmen der Flasche.",
+      "Prüfe den festen Sitz der gefüllten Flasche vor der Fahrt. Schließe den Verschluss vollständig und kontrolliere ihn mit Wasser, bevor du die Flasche in einer Tasche transportierst.",
+      "Spüle Flasche und Verschluss nach der Benutzung mit Wasser und etwas mildem Spülmittel, spüle sie gründlich aus und lasse sie offen trocknen. Ob eine Reinigung in der Spülmaschine zulässig ist, ist nicht bestätigt."
+    ],
+    "note": "DCBT69TBK · Herstellerangaben: ROCKBROS, Stand 25.12.2026. Eigene redaktionelle Kaufhilfe, kein Produkttest."
+  },
+  "en": {
+    "heading": "Is a 750 ml bottle right for your bike?",
+    "points": [
+      "A 750 ml capacity is three quarters of a litre. Plan refill stops for longer rides; the amount of water you need depends on the route and conditions.",
+      "The retailer lists a diameter of about 7.3 cm and a height of about 24.5 cm. Measure your cage and available frame space, including room to remove the bottle.",
+      "Check that the filled bottle sits securely before riding. Close the cap fully and check it with water before carrying the bottle inside a bag.",
+      "After use, wash the bottle and cap with water and mild dish soap, rinse thoroughly and leave them open to dry. Dishwasher suitability has not been confirmed."
+    ],
+    "note": "DCBT69TBK · Manufacturer information: ROCKBROS, checked 25 Dec 2026. Original editorial buying advice, not a product test."
+  },
+  "fr": {
+    "heading": "Une gourde de 750 ml convient-elle à votre vélo ?",
+    "points": [
+      "750 ml correspondent à trois quarts de litre. Prévoyez des points de remplissage pour les longues sorties ; vos besoins en eau dépendent du parcours et des conditions.",
+      "Le vendeur indique environ 7,3 cm de diamètre et 24,5 cm de hauteur. Mesurez le porte-bidon et l’espace disponible dans le cadre, y compris pour retirer la gourde.",
+      "Vérifiez que la gourde pleine tient bien avant de partir. Fermez complètement le bouchon et contrôlez-le avec de l’eau avant de ranger la gourde dans un sac.",
+      "Après usage, lavez la gourde et le bouchon à l’eau avec un peu de liquide vaisselle doux, rincez soigneusement et laissez sécher ouverts. La compatibilité avec le lave-vaisselle n’est pas confirmée."
+    ],
+    "note": "DCBT69TBK · Informations du fabricant : ROCKBROS, vérifiées le 25/12/2026. Conseils rédactionnels originaux, sans essai du produit."
+  },
+  "es": {
+    "heading": "¿Es adecuada una botella de 750 ml para tu bicicleta?",
+    "points": [
+      "750 ml equivalen a tres cuartos de litro. Prevé puntos de recarga para rutas largas; tus necesidades de agua dependen del recorrido y las condiciones.",
+      "El vendedor indica un diámetro aproximado de 7,3 cm y una altura de 24,5 cm. Mide el portabidón y el espacio del cuadro, incluido el espacio para sacar la botella.",
+      "Comprueba que la botella llena quede bien sujeta antes de pedalear. Cierra completamente el tapón y compruébalo con agua antes de guardar la botella en una bolsa.",
+      "Después del uso, lava la botella y el tapón con agua y jabón suave para vajilla, aclara bien y déjalos secar abiertos. No se ha confirmado que sean aptos para el lavavajillas."
+    ],
+    "note": "DCBT69TBK · Información del fabricante: ROCKBROS, verificada el 25/12/2026. Orientación editorial propia, no una prueba del producto."
+  },
+  "it": {
+    "heading": "Una borraccia da 750 ml è adatta alla tua bicicletta?",
+    "points": [
+      "750 ml equivalgono a tre quarti di litro. Prevedi punti di rifornimento per i percorsi lunghi; la quantità d’acqua necessaria dipende dal percorso e dalle condizioni.",
+      "Il venditore indica un diametro di circa 7,3 cm e un’altezza di 24,5 cm. Misura il portaborraccia e lo spazio libero nel telaio, anche per estrarre la borraccia.",
+      "Prima di partire, verifica che la borraccia piena sia ben ferma. Chiudi completamente il tappo e controllalo con acqua prima di riporre la borraccia in una borsa.",
+      "Dopo l’uso lava borraccia e tappo con acqua e un detergente delicato per piatti, risciacqua bene e lascia asciugare aperti. La compatibilità con la lavastoviglie non è stata confermata."
+    ],
+    "note": "DCBT69TBK · Informazioni del produttore: ROCKBROS, verificate il 25/12/2026. Guida editoriale originale, non una prova del prodotto."
+  },
+  "nl": {
+    "heading": "Past een drinkfles van 750 ml bij je fiets?",
+    "points": [
+      "750 ml is driekwart liter. Plan bij langere ritten bijvulpunten; hoeveel water je nodig hebt, hangt af van de route en de omstandigheden.",
+      "De verkoper vermeldt een diameter van ongeveer 7,3 cm en een hoogte van 24,5 cm. Meet de bidonhouder en de vrije ruimte in het frame, ook om de fles uit te nemen.",
+      "Controleer voor vertrek of de gevulde fles stevig zit. Sluit de dop volledig en controleer hem met water voordat je de fles in een tas stopt.",
+      "Was de fles en dop na gebruik met water en mild afwasmiddel, spoel goed na en laat ze open drogen. Geschiktheid voor de vaatwasser is niet bevestigd."
+    ],
+    "note": "DCBT69TBK · Fabrikantinformatie: ROCKBROS, gecontroleerd op 25-12-2026. Eigen redactioneel koopadvies, geen producttest."
+  },
+  "pl": {
+    "heading": "Czy bidon o pojemności 750 ml pasuje do Twojego roweru?",
+    "points": [
+      "750 ml to trzy czwarte litra. Na dłuższych trasach zaplanuj miejsca uzupełnienia wody; potrzebna ilość zależy od trasy i warunków.",
+      "Sprzedawca podaje średnicę około 7,3 cm i wysokość około 24,5 cm. Zmierz koszyk na bidon i wolne miejsce w ramie, uwzględniając wyjmowanie bidonu.",
+      "Przed jazdą sprawdź, czy napełniony bidon jest stabilnie osadzony. Dokładnie zamknij nakrętkę i sprawdź ją z wodą przed umieszczeniem bidonu w torbie.",
+      "Po użyciu umyj bidon i nakrętkę wodą z łagodnym płynem do naczyń, dokładnie wypłucz i pozostaw otwarte do wyschnięcia. Nie potwierdzono możliwości mycia w zmywarce."
+    ],
+    "note": "DCBT69TBK · Dane producenta: ROCKBROS, sprawdzone 25.12.2026. Własna porada redakcyjna, nie test produktu."
+  },
+  "pt": {
+    "heading": "Uma garrafa de 750 ml é adequada para a tua bicicleta?",
+    "points": [
+      "750 ml correspondem a três quartos de litro. Planeia locais de abastecimento em percursos longos; a quantidade de água necessária depende do percurso e das condições.",
+      "O vendedor indica cerca de 7,3 cm de diâmetro e 24,5 cm de altura. Mede o suporte da garrafa e o espaço livre no quadro, incluindo o espaço para retirar a garrafa.",
+      "Antes de pedalar, verifica se a garrafa cheia está bem presa. Fecha completamente a tampa e verifica-a com água antes de guardar a garrafa numa bolsa.",
+      "Depois de usar, lava a garrafa e a tampa com água e detergente suave para loiça, enxagua bem e deixa secar abertas. A compatibilidade com a máquina de lavar loiça não foi confirmada."
+    ],
+    "note": "DCBT69TBK · Informação do fabricante: ROCKBROS, verificada em 25/12/2026. Orientação editorial própria, não é um teste do produto."
+  },
+  "ar": {
+    "heading": "هل قارورة سعة 750 مل مناسبة لدراجتك؟",
+    "points": [
+      "سعة 750 مل تعادل ثلاثة أرباع لتر. خطط لنقاط إعادة التعبئة في الجولات الطويلة؛ فكمية الماء التي تحتاجها تعتمد على المسار والظروف.",
+      "يذكر التاجر قطراً يبلغ نحو 7.3 سم وارتفاعاً نحو 24.5 سم. قِس حامل القارورة والمساحة المتاحة في هيكل الدراجة، بما في ذلك مساحة إخراج القارورة.",
+      "تأكد من ثبات القارورة الممتلئة قبل الانطلاق. أغلق الغطاء بإحكام وافحصه بالماء قبل وضع القارورة داخل حقيبة.",
+      "بعد الاستعمال، اغسل القارورة والغطاء بالماء وقليل من سائل غسل الأطباق اللطيف، واشطفهما جيداً واتركهما مفتوحين ليجفا. لم يُؤكد ملاءمتهما لغسالة الأطباق."
+    ],
+    "note": "DCBT69TBK · معلومات الشركة المصنّعة ROCKBROS، تحقّقنا منها في 25/12/2026. إرشادات تحريرية أصلية وليست اختباراً للمنتج."
+  },
+  "hi": {
+    "heading": "क्या 750 मिलीलीटर की बोतल आपकी साइकिल के लिए उपयुक्त है?",
+    "points": [
+      "750 मिलीलीटर तीन चौथाई लीटर होता है। लंबी यात्राओं में पानी दोबारा भरने की जगहों की योजना बनाएं; आवश्यक मात्रा मार्ग और परिस्थितियों पर निर्भर करती है।",
+      "विक्रेता लगभग 7.3 सेमी व्यास और 24.5 सेमी ऊंचाई बताता है। बोतल के होल्डर और फ्रेम में उपलब्ध जगह को मापें, जिसमें बोतल निकालने की जगह भी शामिल हो।",
+      "चलने से पहले जांचें कि भरी हुई बोतल मजबूती से बैठी है। ढक्कन पूरी तरह बंद करें और बैग में रखने से पहले पानी से जांच लें।",
+      "इस्तेमाल के बाद बोतल और ढक्कन को पानी और हल्के बर्तन धोने वाले साबुन से धोएं, अच्छी तरह खंगालें और खुला छोड़कर सुखाएं। डिशवॉशर में धोने की उपयुक्तता की पुष्टि नहीं हुई है।"
+    ],
+    "note": "DCBT69TBK · निर्माता ROCKBROS की जानकारी, 25/12/2026 को जाँची गई। मूल संपादकीय खरीद मार्गदर्शन; उत्पाद का परीक्षण नहीं।"
+  }
+}
