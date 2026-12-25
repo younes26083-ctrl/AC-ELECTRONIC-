@@ -1563,6 +1563,120 @@ DETAIL_AS160_GUIDE={
   ]
 }
 
+# Exact ROCKBROS black variant 25210030001; manufacturer product data verified 2026-12-25.
+DETAIL_PHONE_GUIDE={
+  "de": {
+    "heading": "Passt die ROCKBROS Handyhalterung zu deinem Fahrrad?",
+    "intro": "Diese schwarze Lenkerhalterung (Art.-Nr. 25210030001) richtet sich an Radfahrer, die ihr Smartphone für die Orientierung am Rad befestigen möchten.",
+    "points": [
+      "Miss dein Smartphone samt Hülle: Der Händler nennt 4,5–7,2 Zoll Bildschirmdiagonale und maximal 19 × 9 cm Außenmaß. Prüfe zusätzlich die Dicke der Hülle und freien Zugang zu den Tasten.",
+      "Der Hersteller beschreibt vier gepolsterte Eckhalter, Kunststoff aus ABS und PC sowie einen drehbaren Kugelkopf mit 360° Drehung und Neigung bis ±30°. Das hilft bei der Wahl von Hoch- oder Querformat.",
+      "Miss vor dem Kauf den Montagebereich am Lenker. Der genaue Klemmdurchmesser dieses Modells ist nicht eindeutig belegt. Prüfe die Montageanleitung und den festen Sitz im Stand; bediene das Telefon nicht während der Fahrt.",
+      "Vergleiche für deine Lieferadresse den Gesamtpreis einschließlich Versand, die richtige schwarze Variante und die Rückgabebedingungen. Maßgeblich sind die aktuellen Angaben des Händlers."
+    ],
+    "note": "Herstellerangaben: ROCKBROS, Stand 25.12.2026. Eigene redaktionelle Kaufhilfe, kein Produkttest."
+  },
+  "en": {
+    "heading": "Will this ROCKBROS phone mount fit your bike?",
+    "intro": "The black handlebar mount, reference 25210030001, is intended for riders who want to mount a phone for route guidance.",
+    "points": [
+      "Measure your phone with its case. The retailer lists 4.5–7.2-inch screens and a maximum outer size of 19 × 9 cm. Check case thickness and button clearance separately.",
+      "The maker describes four padded corner grips, ABS/PC plastic and a ball head that rotates 360° and tilts up to ±30°. This lets you choose portrait or landscape orientation.",
+      "Measure the mounting area on your handlebar before buying. The exact clamp diameter of this model has not been established. Follow the installation instructions, test the fit while stationary and avoid operating the phone while riding.",
+      "Compare the complete delivered price for your address, confirm the black variant and read the returns terms. The retailer’s current conditions apply."
+    ],
+    "note": "Manufacturer information: ROCKBROS, checked 25 Dec 2026. Original editorial buying advice, not a product test."
+  },
+  "fr": {
+    "heading": "Ce support ROCKBROS convient-il à votre vélo ?",
+    "intro": "Le support de guidon noir, référence 25210030001, est destiné aux cyclistes souhaitant fixer leur téléphone pour suivre un itinéraire.",
+    "points": [
+      "Mesurez votre téléphone avec sa coque. Le vendeur indique un écran de 4,5 à 7,2 pouces et des dimensions extérieures maximales de 19 × 9 cm. Vérifiez aussi l’épaisseur et l’accès aux boutons.",
+      "Le fabricant décrit quatre coins rembourrés, un corps en plastique ABS/PC et une rotule pivotant à 360° avec une inclinaison jusqu’à ±30°. Vous pouvez choisir le format portrait ou paysage.",
+      "Mesurez la zone de montage sur le guidon. Le diamètre précis du collier de ce modèle n’est pas établi. Suivez la notice, vérifiez la fixation à l’arrêt et ne manipulez pas le téléphone en roulant.",
+      "Comparez le prix livré à votre adresse, vérifiez la variante noire et lisez les conditions de retour. Les conditions actuelles du vendeur s’appliquent."
+    ],
+    "note": "Informations du fabricant : ROCKBROS, vérifiées le 25/12/2026. Conseils rédactionnels originaux, sans essai du produit."
+  },
+  "es": {
+    "heading": "¿Es compatible este soporte ROCKBROS con tu bicicleta?",
+    "intro": "El soporte negro para manillar, referencia 25210030001, está pensado para ciclistas que quieren colocar el móvil para consultar una ruta.",
+    "points": [
+      "Mide el teléfono con la funda. El vendedor indica pantallas de 4,5 a 7,2 pulgadas y dimensiones exteriores máximas de 19 × 9 cm. Comprueba por separado el grosor y el acceso a los botones.",
+      "El fabricante describe cuatro apoyos acolchados en las esquinas, plástico ABS/PC y una rótula con giro de 360° e inclinación de hasta ±30°. Puedes elegir orientación vertical u horizontal.",
+      "Mide la zona de montaje del manillar. No se ha establecido el diámetro exacto de la abrazadera de este modelo. Sigue las instrucciones, comprueba la sujeción con la bicicleta parada y no manipules el teléfono mientras circulas.",
+      "Compara el precio total con envío a tu dirección, confirma la variante negra y revisa las condiciones de devolución. Se aplican las condiciones actuales del vendedor."
+    ],
+    "note": "Información del fabricante: ROCKBROS, verificada el 25/12/2026. Orientación editorial propia, no una prueba del producto."
+  },
+  "it": {
+    "heading": "Questo supporto ROCKBROS è adatto alla tua bicicletta?",
+    "intro": "Il supporto nero da manubrio, codice 25210030001, è pensato per chi vuole fissare lo smartphone alla bici per seguire il percorso.",
+    "points": [
+      "Misura il telefono con la custodia: il venditore indica schermi da 4,5 a 7,2 pollici e dimensioni esterne massime di 19 × 9 cm. Controlla anche lo spessore e l’accesso ai pulsanti.",
+      "Il produttore descrive quattro angoli imbottiti, plastica ABS/PC e uno snodo sferico con rotazione di 360° e inclinazione fino a ±30°. Puoi scegliere l’orientamento verticale o orizzontale.",
+      "Misura la zona di montaggio del manubrio. Il diametro esatto del morsetto di questo modello non è stato accertato. Segui le istruzioni, verifica il fissaggio da fermo e non utilizzare il telefono durante la marcia.",
+      "Confronta il prezzo totale per il tuo indirizzo, verifica la variante nera e le condizioni di reso. Fanno fede le condizioni attuali del venditore."
+    ],
+    "note": "Informazioni del produttore: ROCKBROS, verificate il 25/12/2026. Guida editoriale originale, non una prova del prodotto."
+  },
+  "nl": {
+    "heading": "Past deze ROCKBROS-telefoonhouder op je fiets?",
+    "intro": "De zwarte stuurhouder met artikelnummer 25210030001 is bedoeld voor fietsers die hun telefoon willen monteren voor routebegeleiding.",
+    "points": [
+      "Meet je telefoon inclusief hoesje. De verkoper noemt een schermdiagonaal van 4,5–7,2 inch en een maximale buitenmaat van 19 × 9 cm. Controleer ook de dikte en de bereikbaarheid van de knoppen.",
+      "De fabrikant beschrijft vier gevoerde hoekgrepen, ABS/PC-kunststof en een kogelgewricht met 360° draaiing en een kanteling tot ±30°. Zo kun je staande of liggende weergave kiezen.",
+      "Meet vooraf de montageplek op het stuur. De exacte klemdiameter van dit model is niet vastgesteld. Volg de montagehandleiding, controleer de bevestiging stilstaand en bedien je telefoon niet tijdens het fietsen.",
+      "Vergelijk de totaalprijs inclusief verzending naar je adres, controleer de zwarte variant en lees de retourvoorwaarden. De actuele voorwaarden van de verkoper gelden."
+    ],
+    "note": "Fabrikantinformatie: ROCKBROS, gecontroleerd op 25-12-2026. Eigen redactioneel koopadvies, geen producttest."
+  },
+  "pl": {
+    "heading": "Czy uchwyt ROCKBROS pasuje do Twojego roweru?",
+    "intro": "Czarny uchwyt na kierownicę o numerze 25210030001 jest przeznaczony dla rowerzystów, którzy chcą zamocować telefon do nawigacji.",
+    "points": [
+      "Zmierz telefon z etui. Sprzedawca podaje ekran 4,5–7,2 cala i maksymalne wymiary zewnętrzne 19 × 9 cm. Sprawdź też grubość etui oraz dostęp do przycisków.",
+      "Producent opisuje cztery wyściełane uchwyty narożne, tworzywo ABS/PC i przegub kulowy z obrotem 360° oraz nachyleniem do ±30°. Pozwala to wybrać ustawienie pionowe lub poziome.",
+      "Zmierz miejsce montażu na kierownicy. Dokładna średnica obejmy tego modelu nie została potwierdzona. Postępuj zgodnie z instrukcją montażu, sprawdź mocowanie na postoju i nie obsługuj telefonu podczas jazdy.",
+      "Porównaj pełną cenę z dostawą na swój adres, potwierdź czarny wariant i zapoznaj się z zasadami zwrotu. Obowiązują aktualne warunki sprzedawcy."
+    ],
+    "note": "Dane producenta: ROCKBROS, sprawdzone 25.12.2026. Własna porada redakcyjna, nie test produktu."
+  },
+  "pt": {
+    "heading": "Este suporte ROCKBROS é adequado à tua bicicleta?",
+    "intro": "O suporte preto para guiador, referência 25210030001, destina-se a ciclistas que querem fixar o telemóvel para seguir o percurso.",
+    "points": [
+      "Mede o telemóvel com a capa. O vendedor indica ecrãs de 4,5 a 7,2 polegadas e dimensões exteriores máximas de 19 × 9 cm. Verifica também a espessura e o acesso aos botões.",
+      "O fabricante descreve quatro apoios acolchoados nos cantos, plástico ABS/PC e uma articulação esférica com rotação de 360° e inclinação até ±30°. Podes escolher a orientação vertical ou horizontal.",
+      "Mede a zona de montagem no guiador. O diâmetro exato da abraçadeira deste modelo não foi confirmado. Segue as instruções, verifica a fixação com a bicicleta parada e não manipules o telemóvel em andamento.",
+      "Compara o preço total com entrega na tua morada, confirma a variante preta e consulta as condições de devolução. Aplicam-se as condições atuais do vendedor."
+    ],
+    "note": "Informação do fabricante: ROCKBROS, verificada em 25/12/2026. Orientação editorial própria, não é um teste do produto."
+  },
+  "ar": {
+    "heading": "هل يناسب حامل الهاتف ROCKBROS دراجتك؟",
+    "intro": "الحامل الأسود للمقود، مرجع 25210030001، مخصص لمن يرغب في تثبيت الهاتف على الدراجة للاستعانة بالملاحة.",
+    "points": [
+      "قِس الهاتف مع غلافه. يذكر التاجر أن الحامل يناسب شاشات من 4.5 إلى 7.2 بوصة، بأبعاد خارجية لا تتجاوز 19 × 9 سم. تحقق أيضاً من سماكة الغلاف وسهولة الوصول إلى الأزرار.",
+      "تصف الشركة المصنّعة أربع نقاط تثبيت مبطنة عند الزوايا، ومادة بلاستيكية ABS/PC، ومفصلاً كروياً يدور 360 درجة ويميل حتى ±30 درجة. يمكنك اختيار الوضع العمودي أو الأفقي.",
+      "قِس موضع التركيب على المقود قبل الشراء. لم يتأكد القطر الدقيق لمشبك هذا الطراز. اتبع تعليمات التركيب وتحقق من ثباته والدراجة متوقفة، ولا تستخدم الهاتف أثناء القيادة.",
+      "قارن السعر الإجمالي مع الشحن إلى عنوانك، وتأكد من اختيار اللون الأسود وشروط الإرجاع. تُطبق الشروط الحالية للتاجر."
+    ],
+    "note": "معلومات الشركة المصنّعة ROCKBROS، تحقّقنا منها في 25/12/2026. إرشادات تحريرية أصلية وليست اختباراً للمنتج."
+  },
+  "hi": {
+    "heading": "क्या यह ROCKBROS फ़ोन होल्डर आपकी साइकिल के लिए उपयुक्त है?",
+    "intro": "काला हैंडलबार होल्डर, संदर्भ 25210030001, उन साइकिल चालकों के लिए है जो मार्ग देखने के लिए फ़ोन लगाना चाहते हैं।",
+    "points": [
+      "कवर सहित फ़ोन को मापें। विक्रेता के अनुसार स्क्रीन 4.5–7.2 इंच और अधिकतम बाहरी आकार 19 × 9 सेमी है। कवर की मोटाई और बटनों तक पहुँच भी अलग से जाँचें।",
+      "निर्माता चार गद्देदार कोने, ABS/PC प्लास्टिक और 360° घूमने व ±30° तक झुकने वाले बॉल हेड का वर्णन करता है। इससे फ़ोन को खड़ा या आड़ा रखा जा सकता है।",
+      "खरीदने से पहले हैंडलबार पर लगाने की जगह मापें। इस मॉडल के क्लैंप का सटीक व्यास पुष्टि नहीं हुआ है। निर्देशों का पालन करें, रुकी हुई साइकिल पर पकड़ जाँचें और चलते समय फ़ोन न चलाएँ।",
+      "अपने पते तक डिलीवरी सहित कुल कीमत की तुलना करें, काला विकल्प और वापसी की शर्तें जाँचें। विक्रेता की वर्तमान शर्तें लागू होंगी।"
+    ],
+    "note": "निर्माता ROCKBROS की जानकारी, 25/12/2026 को जाँची गई। मूल संपादकीय खरीद मार्गदर्शन; उत्पाद का परीक्षण नहीं।"
+  }
+}
+
 def localized_product_title(original,lang):
     if lang not in TITLE_LANGS or original not in TITLE_MATCHES:return original
     family,variant=TITLE_MATCHES[original];idx=TITLE_LANGS.index(lang)
