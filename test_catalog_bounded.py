@@ -5,6 +5,63 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_refresh_title_coverage_counts_exact_locale_and_owner_only(self):
+        import contextlib,copy,http.client,io,json,threading
+        from urllib.parse import urlencode
+        from test_server import StartupPartnerTests
+        fx=StartupPartnerTests()
+        def row(number,title,**extra):
+            return fx.member(gtin='',offer_id='122456:'+str(number),url='https://www.awin1.com/pclick.php?a=3184717&m=122456&p='+str(number),title=title,brand='ROCKBROS',**extra)
+        reviewed=row(1,'0,9L Fahrrad Oberrohrtasche Wasserdicht Drehverschluss - Schwarz')
+        fallback=row(2,'Camping Picknickdecke - Blau-Grün (Kompakt)')
+        neutral=row(3,'ROCKBROS AS-160')
+        invalid=row(4,'---')
+        conflict=row(5,'Verschiedener Titel A');different=dict(conflict,title='Verschiedener Titel B')
+        preview=row(6,'Nur Vorschau',_member=False)
+        suspicious=row(7,'token=fixture-secret@example.invalid')
+        exact_url='https://rockbrosbike.de/products/rockbros-trinkflasche-faltbare-wasserflasche-500ml-fur-laufen-wandern-radfahren?variant=48184420270425'
+        link='https://www.awin1.com/cread.php?'+urlencode({'awinmid':'122456','awinaffid':'3184717','ued':exact_url})
+        bottle=fx.member(gtin='720073146978',title=s.europe.DETAIL_BOTTLE_TITLES['de'],brand='ROCKBROS',category='sports',url=link)
+        rows=[reviewed,copy.deepcopy(reviewed),fallback,neutral,invalid,conflict,different,preview,suspicious,bottle]
+        original=copy.deepcopy(rows)
+        with patch.dict(os.environ,fx.config(PREVIEW_USER='owner',PREVIEW_PASSWORD='fixture-private',AC_AWIN_CLICKREF_COHORT=s.product_path(bottle).split('/')[-1]),clear=True),patch.object(s,'_title_coverage',{'state':'not_calculated'}),patch.dict(s._sync_state,{'awin':{'state':'ok'}}),patch.object(s,'approved_offers',return_value=rows) as approved,patch.object(s,'download') as download,patch.object(s,'_opener') as opener:
+            before=s.eligible_catalog_offers(rows);capture=io.StringIO()
+            with contextlib.redirect_stdout(capture):s.refresh_title_coverage()
+            approved.assert_called_once_with(scope='all');download.assert_not_called();opener.open.assert_not_called()
+            report=s.title_coverage_snapshot();self.assertEqual(report['state'],'calculated');self.assertEqual(report['source_sync_state'],'ok');self.assertEqual(report['unique_total'],8);self.assertEqual(report['eligible']['unique_products'],7);self.assertEqual(report['preview_only']['unique_products'],1);self.assertEqual(report['eligible']['duplicate_rows'],2);self.assertEqual(report['eligible']['conflicting_paths'],1)
+            self.assertEqual(len(before),report['eligible']['unique_products']);self.assertEqual(s.eligible_catalog_offers(rows),before);self.assertEqual(rows,original)
+            self.assertEqual(set(report['eligible']['locales']),set(s.europe.LANGS))
+            for lang in s.europe.LANGS:
+                count=report['eligible']['locales'][lang];self.assertEqual(sum(count.values()),7);self.assertEqual(sum(report['preview_only']['locales'][lang].values()),1);self.assertEqual(count['invalid_or_conflict'],2)
+                if lang=='de':self.assertEqual(count['source_language_review'],5)
+                else:self.assertEqual(count['reviewed_translation'],2);self.assertEqual(count['literal_fallback_review'],2);self.assertEqual(count['neutral_token_review'],1)
+            self.assertNotIn('fixture-secret',json.dumps(report));self.assertNotIn('awin1.com',json.dumps(report));self.assertNotIn('fixture-private',json.dumps(report));self.assertNotIn('candidate_examples',capture.getvalue());self.assertNotIn('/product/',capture.getvalue());self.assertNotIn('Camping Picknickdecke',capture.getvalue())
+            # Changed original title and exact wrong variant are not claimed reviewed.
+            for changed in (dict(bottle,title='Neue Flasche Beschreibung'),dict(bottle,url=link.replace('48184420270425','48184420270426'))):
+                self.assertEqual(s.compute_title_coverage([changed])['eligible']['locales']['ar']['literal_fallback_review'],1)
+            variant_conflict=s.compute_title_coverage([bottle,dict(bottle,url=link.replace('48184420270425','48184420270426'))]);self.assertEqual(variant_conflict['eligible']['locales']['ar']['invalid_or_conflict'],1)
+            large=s.compute_title_coverage([row(n,'Unbekannter Titel '+str(n)) for n in range(100,130)]);self.assertEqual(len(large['eligible']['candidate_examples']),12)
+            # The normal owner /ops consumes only the cached snapshot, never computes on request.
+            with patch.object(s,'compute_title_coverage',side_effect=AssertionError('must not rerun')),s.ThreadingHTTPServer(('127.0.0.1',0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start();c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
+                try:
+                    c.request('GET','/ops');resp=c.getresponse();self.assertNotIn('title_coverage',resp.read().decode())
+                    c.request('GET','/ops',headers={'Cookie':'acpreview='+s.token('fixture-private')});resp=c.getresponse();self.assertEqual(resp.status,200);self.assertEqual(json.loads(resp.read())['title_coverage'],report)
+                finally:c.close();httpd.shutdown()
+            # An earlier result is not silently reused if the computation fails.
+            with patch.object(s,'compute_title_coverage',side_effect=ValueError('password=do-not-log')),contextlib.redirect_stdout(capture):s.refresh_title_coverage()
+            self.assertEqual(s.title_coverage_snapshot()['state'],'error');self.assertNotIn('password=do-not-log',capture.getvalue())
+
+    def test_actual_refresh_cycle_computes_title_coverage_once(self):
+        import contextlib,io
+        from test_server import StartupPartnerTests
+        fx=StartupPartnerTests()
+        row=fx.member(title="Unbekannter Titel",gtin="",offer_id="122456:123")
+        with patch.dict(os.environ,fx.config(),clear=True),patch.dict(s._sync_rows,{"awin":[]}),patch.dict(s._sync_state,{"awin":{"state":"not_configured"}}),patch.object(s,"_title_coverage",{"state":"not_calculated"}),patch.object(s,"awin_refresh",return_value=[row]) as feed,patch.object(s,"refresh_title_coverage",wraps=s.refresh_title_coverage) as audit,patch.object(s,"download") as download,contextlib.redirect_stdout(io.StringIO()):
+            s.refresh_cycle();feed.assert_called_once();audit.assert_called_once();download.assert_not_called()
+            out=s.title_coverage_snapshot();self.assertEqual(out["source_sync_state"],"ok");self.assertEqual(out["eligible"]["unique_products"],1);self.assertEqual(out["eligible"]["locales"]["hi"]["literal_fallback_review"],1)
+            self.assertEqual(s.approved_offers()[0]["title"],row["title"])
+
     def test_exact_bottle_display_title_catalog_home_detail_search_all_languages(self):
         import html,http.client,json,re,threading
         from urllib.parse import urlencode,parse_qs,urlsplit
