@@ -1549,11 +1549,49 @@ def catalog_language(params):
     lang=str(values[0]).lower() if values else "de"
     return lang if lang in europe.LANGS else "de"
 
+# Language is solely a display / ordering preference, not a delivery assertion.
+_LANGUAGE_MARKETS = {
+    "de": ("DE","AT","CH","LI","LU"),
+    "en": ("GB","US","CA","AU","NZ","IE","SG","ZA"),
+    "fr": ("FR","BE","CH","CA","LU","MA","TN","DZ","SN","CI"),
+    "es": ("ES","MX","AR","CO","CL","PE","EC","UY","PY","BO","CR","PA","GT","SV","HN","NI","DO","VE","CU"),
+    "it": ("IT","CH","SM"),
+    "nl": ("NL","BE","SR"),
+    "pl": ("PL",),
+    "pt": ("PT","BR","AO","MZ","CV","GW","ST","TL"),
+    "ar": ("MA","DZ","TN","EG","AE","SA","QA","KW","OM","BH","JO","LB","IQ","PS","LY","SD","YE","MR"),
+    "hi": ("IN",),
+}
+# ISO names for regional suggestions that are not already in the source dictionary.
+_COUNTRY_EXTRA = {
+    "LI":"Liechtenstein","TN":"Tunesien / Tunisia","DZ":"Algerien / Algeria","SN":"Senegal","CI":"Côte d’Ivoire","AR":"Argentinien / Argentina","CO":"Kolumbien / Colombia","CL":"Chile","PE":"Peru","EC":"Ecuador","UY":"Uruguay","PY":"Paraguay","BO":"Bolivien / Bolivia","CR":"Costa Rica","PA":"Panama","GT":"Guatemala","SV":"El Salvador","HN":"Honduras","NI":"Nicaragua","DO":"Dominikanische Republik / Dominican Republic","VE":"Venezuela","CU":"Kuba / Cuba","SM":"San Marino","SR":"Suriname","AO":"Angola","MZ":"Mosambik / Mozambique","CV":"Cabo Verde","GW":"Guinea-Bissau","ST":"São Tomé und Príncipe","TL":"Timor-Leste","EG":"Ägypten / Egypt","QA":"Katar / Qatar","KW":"Kuwait","OM":"Oman","BH":"Bahrain","JO":"Jordanien / Jordan","LB":"Libanon / Lebanon","IQ":"Irak / Iraq","PS":"Palästina / Palestine","LY":"Libyen / Libya","SD":"Sudan","YE":"Jemen / Yemen","MR":"Mauretanien / Mauritania",
+}
+_LOCAL_COUNTRY_NAMES = {
+    "de":{"DE":"Deutschland","AT":"Österreich","CH":"Schweiz","LI":"Liechtenstein","LU":"Luxemburg"},
+    "en":{"GB":"United Kingdom","US":"United States","CA":"Canada","AU":"Australia","NZ":"New Zealand","IE":"Ireland","SG":"Singapore","ZA":"South Africa"},
+    "fr":{"FR":"France","BE":"Belgique","CH":"Suisse","CA":"Canada","LU":"Luxembourg","MA":"Maroc","TN":"Tunisie","DZ":"Algérie","SN":"Sénégal","CI":"Côte d’Ivoire"},
+    "es":{"ES":"España","MX":"México","AR":"Argentina","CO":"Colombia","CL":"Chile","PE":"Perú","EC":"Ecuador","UY":"Uruguay","PY":"Paraguay","BO":"Bolivia","CR":"Costa Rica","PA":"Panamá","GT":"Guatemala","SV":"El Salvador","HN":"Honduras","NI":"Nicaragua","DO":"República Dominicana","VE":"Venezuela","CU":"Cuba","CH":"Suiza","US":"Estados Unidos"},
+    "it":{"IT":"Italia","CH":"Svizzera","SM":"San Marino"},
+    "nl":{"NL":"Nederland","BE":"België","SR":"Suriname"},
+    "pl":{"PL":"Polska"},
+    "pt":{"PT":"Portugal","BR":"Brasil","AO":"Angola","MZ":"Moçambique","CV":"Cabo Verde","GW":"Guiné-Bissau","ST":"São Tomé e Príncipe","TL":"Timor-Leste"},
+    "ar":{"MA":"المغرب","DZ":"الجزائر","TN":"تونس","EG":"مصر","AE":"الإمارات","SA":"السعودية","QA":"قطر","KW":"الكويت","OM":"عُمان","BH":"البحرين","JO":"الأردن","LB":"لبنان","IQ":"العراق","PS":"فلسطين","LY":"ليبيا","SD":"السودان","YE":"اليمن","MR":"موريتانيا"},
+    "hi":{"IN":"भारत"},
+}
+
+def language_market_rank(code,lang):
+    ordered=_LANGUAGE_MARKETS.get(lang,())
+    return ordered.index(code) if code in ordered else len(ordered)
+
+def language_market_options(codes,lang):
+    return sorted(codes,key=lambda code:(language_market_rank(code,lang),code))
+
 def country_ui_label(code,lang):
-    if lang=="de": return catalog_country_label(code)
-    # The two currently evidence-backed shipping countries are named in every
-    # locale; other source markets retain their exact ISO code, never inferred.
+    if lang=="de": return catalog_country_label(code) if code in _CATALOG_COUNTRY_LABELS else code+" · "+_COUNTRY_EXTRA[code] if code in _COUNTRY_EXTRA else code
+    label=_LOCAL_COUNTRY_NAMES.get(lang,{}).get(code)
+    if label: return code+" · "+label
     if code in ("DE","AT"):return code+" · "+europe.SHIP_CARD_I18N[lang][code]
+    # Show actual source-market ISO code, never substitute a guessed delivery location.
     return code
 
 CATALOG_PAGE_KEYS=("global_title","global_heading","full_title","full_heading","partner_heading","total","results","eur_home","home","pilot_disclosure","commercial_disclosure","preview_disclosure","buy_only","all_catalog","eligible_count","preview_explanation","show_eligible","partner_only","partner_payment","group_count","all_categories","pending","pending_partner","pending_availability","grid_aria","preview_badge","ad_badge","purchase","preview_cta","details","pagination","previous","next","footer","legal","imprint","privacy","page")
@@ -1609,11 +1647,11 @@ def international_catalog_page(params,pending=False,full=False):
             pending=True
     total=len(offers)
     currencies=sorted(source_currencies|({currency} if currency else set()))
-    markets=sorted(source_markets|({market} if market else set()))
+    markets=language_market_options(source_markets|({market} if market else set()),lang)
     verified_destinations={d for o in offers if (d:=verified_delivery_country(o))}
     # Other source markets can be selected as a destination request but must
     # produce no matches unless an individual row has explicit delivery proof.
-    destinations=sorted(source_markets|source_destinations|({delivery} if delivery else set()))
+    destinations=language_market_options(source_markets|source_destinations|set(_CATALOG_COUNTRY_LABELS)|set(_COUNTRY_EXTRA)|({delivery} if delivery else set()),lang)
     terms=query.casefold().split()
     selected=[o for o in offers if (not group or catalog_group(o)==group) and (not market or o["market"]==market) and (not delivery or verified_delivery_country(o)==delivery) and (not currency or o["currency"]==currency) and all(t in (o["title"]+" "+o["shop"]+" "+o["category"]+" "+o["brand"]+" "+o["gtin"]).casefold() for t in terms)]
     if currency: selected.sort(key=lambda o:(o["price_cents"],o["title"].casefold()))
