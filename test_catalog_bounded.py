@@ -5,6 +5,53 @@ import server as s
 from test_server import offer,env
 
 class BoundedPreviewTests(unittest.TestCase):
+    def test_full_product_language_journey_over_http(self):
+        import http.client,threading
+        from test_server import StartupPartnerTests
+        fx=StartupPartnerTests()
+        row=fx.member(title="100% wasserdichte Lenkertasche 1,3L - AS-160",brand="ROCKBROS",gtin="8581708543577",category="sports",price_cents=3399,shipping_cents=None,stock_status="in_stock")
+        second=fx.member(title="0,9L Fahrrad Oberrohrtasche Wasserdicht Drehverschluss - Schwarz",brand="ROCKBROS",gtin="17908825",category="sports",price_cents=3699,shipping_cents=None,stock_status="in_stock",offer_id="122456:124")
+        ready=threading.Event();ready.set()
+        path=s.product_path(row)
+        with patch.dict(os.environ,fx.config(),clear=True),patch.dict(s._sync_rows,{"awin":[row,second]}),patch.dict(s._sync_state,{"awin":{"state":"ready"}}),patch.object(s,"_first_sync_complete",ready),patch.object(s,"_product_index",None):
+            with s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start()
+                c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
+                try:
+                    def get(url):
+                        c.request("GET",url);reply=c.getresponse();body=reply.read().decode()
+                        self.assertEqual(reply.status,200,url);return body
+                    for lang,copy in s.europe.DETAIL_I18N.items():
+                        home=get("/"+lang)
+                        self.assertIn(path+"?lang="+lang,home,lang)
+                        catalog=get("/produkte?buy=1&lang="+lang)
+                        self.assertIn(path+"?lang="+lang,catalog,lang)
+                        detail=get(path+"?lang="+lang)
+                        self.assertIn('<html lang="'+lang+'" dir="'+("rtl" if lang=="ar" else "ltr")+'"',detail)
+                        self.assertIn(s.europe.localized_product_title(row["title"],lang),detail)
+                        self.assertIn(copy["shipping"],detail)
+                        self.assertIn(copy["availability"],detail)
+                        self.assertIn(copy["selected"],detail)
+                        self.assertIn(copy["offer"],detail)
+                        self.assertIn("8581708543577",detail)
+                        self.assertIn('href="/produkte?lang='+lang+'"',detail)
+                        self.assertIn(s.product_path(second)+"?lang="+lang,detail)
+                        self.assertIn('id="affiliate-offer-link"',detail)
+                        self.assertIn("cons=0",detail);self.assertIn("cons=1",detail)
+                        self.assertIn(s.awin_consent.COPY[lang][3],detail)
+                        self.assertIn(s.awin_consent.COPY[lang][4],detail)
+                        self.assertNotIn("Preis und Versand im Überblick",detail)
+                        self.assertNotIn("Warenpreis",detail)
+                        self.assertNotIn("Dein ausgewähltes Angebot",detail)
+                        self.assertIn('rel="canonical" href="'+s.PUBLIC_URL.rstrip("/")+path+'"',detail)
+                    blocked=get(path+"?lang=es&delivery=MX")
+                    self.assertNotIn('id="affiliate-offer-link"',blocked)
+                    self.assertIn(s.europe.DETAIL_I18N["es"]["preview"],blocked)
+                    german=get(path)
+                    self.assertIn("Preis und Versand im Überblick",german)
+                    self.assertIn('id="affiliate-offer-link"',german)
+                finally: c.close();httpd.shutdown()
+
     def test_live_shelf_titles_localized_with_exact_identity_and_search(self):
         titles=[
           "0,9L Fahrrad Oberrohrtasche Wasserdicht Drehverschluss - Schwarz",
