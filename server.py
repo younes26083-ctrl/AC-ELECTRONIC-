@@ -493,14 +493,36 @@ def getgoods_at_feed(key, directory_row):
     url="https://productdata.awin.com/datafeed/download/apikey/"+key+"/language/de/fid/40071/bid/76779/columns/"+columns+"/format/csv/delimiter/%2C/compression/gzip/"
     return {"approved":True,"merchant_id":"17430","download_url":url,"delimiter":",","region":"AT","vertical":"tools","membership":directory_row["membership status"].lower(),"last_imported":directory_row["last imported"],"pilot":"getgoods_at_wera"}
 
+def getgoods_delivery_shape(value):
+    """Fixed, bounded diagnostic labels only; never a delivery eligibility decision."""
+    expected="Auf Lager, Lieferzeit 3-4 Werktage"
+    if not isinstance(value,str) or not value: return "missing_or_empty"
+    if len(value)>256: return "oversize"
+    if not value.strip(): return "missing_or_empty"
+    if value==expected: return "exact"
+    if value.strip()==expected: return "outer_whitespace"
+    compact=" ".join(value.split())
+    if compact==expected: return "whitespace"
+    dashes=str.maketrans({"\u2010":"-","\u2011":"-","\u2012":"-","\u2013":"-","\u2014":"-","\u2212":"-"})
+    if value.translate(dashes)==expected: return "dash_typography"
+    if value.casefold()==expected.casefold(): return "case_only"
+    normalized=compact.translate(dashes).casefold()
+    if normalized==expected.casefold(): return "combined_format"
+    for label,days in (("other_range_1_2","1-2"),("other_range_2_3","2-3"),("other_range_4_5","4-5"),("other_range_5_7","5-7")):
+        if normalized==expected.replace("3-4",days).casefold(): return label
+    return "other_unverified"
+
 def getgoods_at_offers(feed, payload):
     # Separate bounded reserve, so the existing preview catalog does not lose its slots.
     # Diagnostic counters contain only fixed labels and numbers, never row data,
     # provider URLs, account credentials, or customer details.
     counters={}
+    delivery_shapes={}
     def reject(code):
         counters[code]=counters.get(code,0)+1
     def finish(rows,accepted):
+        if delivery_shapes:
+            print("getgoods_delivery_shape_summary "+json.dumps({"counts":delivery_shapes}),flush=True)
         print("getgoods_validation_summary "+json.dumps({"rows":rows,"accepted":len(accepted),"rejected":counters}),flush=True)
         return accepted
     if feed.get("pilot")!="getgoods_at_wera" or feed.get("merchant_id")!="17430" or feed.get("region")!="AT" or feed.get("membership") not in ("active","joined"):
@@ -520,6 +542,9 @@ def getgoods_at_offers(feed, payload):
         rows+=1
         mismatch=next((k for k,v in {"data_feed_id":"40071","merchant_id":"17430","merchant_name":"getgoods DE","brand_name":"Wera","condition":"neu","in_stock":"1","is_for_sale":"1","currency":"EUR","delivery_time":"Auf Lager, Lieferzeit 3-4 Werktage"}.items() if row.get(k)!=v),None)
         if mismatch:
+            if mismatch=="delivery_time":
+                shape=getgoods_delivery_shape(row.get("delivery_time"))
+                delivery_shapes[shape]=delivery_shapes.get(shape,0)+1
             reject("row_"+mismatch); continue
         gtin=(row.get("product_GTIN") or row.get("ean") or "").strip()
         if not gtin_ok(gtin) or gtin in seen:
