@@ -924,4 +924,28 @@ class ReviewedSinglesAndPages41To44(unittest.TestCase):
         for group in by_family.values():
             for lang in europe.LANGS:self.assertEqual(len({europe.localized_product_title(r,lang) for r in group}),len(group),(lang,group))
 
+
+class ReviewedSinglesAndPages45To48(unittest.TestCase):
+    def test_169_exact_source_pairs_and_model_variant_integrity(self):
+        import europe
+        by_family={}
+        for prefix,count in (("review41to44single-",16),("review45to48-",153)):
+            selected={r:v for r,v in europe.CARD_LABEL_MATCHES.items() if v[0].startswith(prefix)}
+            self.assertEqual(len(selected),count)
+            self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+            for raw,(family,variant) in selected.items():
+                by_family.setdefault(family,[]).append(raw)
+                self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+                for lang in europe.LANGS:
+                    if lang=="de":continue
+                    label=europe.localized_product_title(raw,lang)
+                    self.assertNotEqual(label,raw)
+                    self.assertNotIn("{v}",label)
+                    if variant:self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+                    self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                    for token in ("ROCKBROS","Thinsulate","4D","SBR","TPU","Brompton","360°","9/16","CO2","IPX5","PVC","100%","2XL","3XL","4XL","XXL","48-52","53-57","55-58"):
+                        if token in raw:self.assertTrue(token in label or token=="100%" and "100 %" in label,(raw,lang,token,label))
+        for group in by_family.values():
+            for lang in europe.LANGS:self.assertEqual(len({europe.localized_product_title(r,lang) for r in group}),len(group),(lang,group))
+
 if __name__=="__main__": unittest.main()
