@@ -783,4 +783,32 @@ class RecoveredFamilyBatchTests(unittest.TestCase):
                 for lang in europe.LANGS:
                     self.assertEqual(len(set(europe.localized_product_title(raw,lang) for raw in names)),len(names),(lang,names))
 
+class NextReviewCohorts(unittest.TestCase):
+    def test_catalogue_review_19_to_24_exact(self):
+        import europe
+        groups={"review19-20-":65,"review21-22-":70,"review23-24-":69}
+        count=0
+        for prefix,expected in groups.items():
+            batch={raw:(family,v) for raw,(family,v) in europe.CARD_LABEL_MATCHES.items() if family.startswith(prefix)}
+            self.assertEqual(len(batch),expected);count+=len(batch)
+            self.assertFalse(set(batch)&set(europe.TITLE_MATCHES))
+            by_family={}
+            for raw,(family,variant) in batch.items():
+                by_family.setdefault(family,[]).append(raw)
+                self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+                self.assertIn(variant,europe.CARD_LABEL_VARIANTS)
+                for lang in europe.LANGS:
+                    if lang=="de":continue
+                    label=europe.localized_product_title(raw,lang)
+                    self.assertTrue(label and label!=raw,(lang,raw,label))
+                    self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+                    self.assertNotIn("{v}",label)
+                    self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                    for token in ("SketchRide","MT200","27.5E","MT400","PGZ-RH 1.0","PGZ-RH 1.5","PGZ-RH 2.0","UV400","SP394","Qunature","EVA","3D","45","USB"):
+                        if token in raw:self.assertIn(token,label,(raw,lang,token))
+            for raws in by_family.values():
+                for lang in europe.LANGS:
+                    self.assertEqual(len(set(europe.localized_product_title(raw,lang) for raw in raws)),len(raws),(lang,raws))
+        self.assertEqual(count,204)
+
 if __name__=="__main__": unittest.main()
