@@ -1038,4 +1038,29 @@ class ReviewedPages55To56(unittest.TestCase):
         for group in by_family.values():
             for lang in europe.LANGS:self.assertEqual(len({europe.localized_product_title(r,lang) for r in group}),len(group),(lang,group))
 
+class ReviewedPages59To60(unittest.TestCase):
+    def test_84_exact_titles_keep_brand_variant_and_ambiguities(self):
+        import europe
+        selected={raw: val for raw,val in europe.CARD_LABEL_MATCHES.items() if val[0].startswith("review59to60-")}
+        self.assertEqual(len(selected),84)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        by_family={}
+        for raw,(family,variant) in selected.items():
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            by_family.setdefault(family,[]).append(raw)
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertNotEqual(label,raw)
+                self.assertNotIn("{v}",label)
+                self.assertNotIn("ROCKBROS",label)
+                self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                for token in ("TVI","TEEN-W22H","TRIH","240","620","1000","1200","550","650","4D","XXS","XS","XXL","XL"):
+                    if token in raw:self.assertIn(token,label,(raw,lang,token,label))
+        for group in by_family.values():
+            for lang in europe.LANGS:self.assertEqual(len({europe.localized_product_title(r,lang) for r in group}),len(group),(lang,group))
+        for raw in ("TVI Damen 2 in 1 Fahrradrock Kurze Gepolstert Radlerhose mit Tasche - Schwarz (ohne Sitzpolster) / EU L / Asien XL","TVI Damen 2 in 1 Fahrradrock Kurze Gepolstert Radlerhose mit Tasche - Schwarz (ohne Sitzpolster) / EU XS / Asien S"):
+            for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
+
 if __name__=="__main__": unittest.main()
