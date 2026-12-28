@@ -248,7 +248,7 @@ function check(f){
         names=["Lenkertasche","Fahrradhelm","Radtrikot","Fahrradpumpe","Fahrradlicht","Fahrradpedale","Mountainbike","Fitnessband"]
         rows=[fixture.member(category="sports",title=name,gtin="",offer_id="122456:"+str(8000+i),
             price_cents=1999+i,image_url="https://approved.example/product.png",url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(8000+i)) for i,name in enumerate(names)]
-        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="approved.example"),clear=True),patch.object(s,"approved_offers",return_value=rows),patch.object(s,"PUBLIC_HOME_PRODUCTS_PER_CATEGORY",len(names)):
+        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="approved.example"),clear=True),patch.object(s,"approved_offers",return_value=rows):
             data=s.localized_storefront_data()
         self.assertEqual(len(data["groups"]),8);self.assertEqual(len(data["products"]),8)
         script="""<script>const results={};function check(f){try{
@@ -471,7 +471,7 @@ function check(f){
         rows=[fixture.member(category="sports",title=name,gtin="",offer_id="122456:"+str(9000+i),
               price_cents=1999+i,image_url="https://approved.example/product.png",
               url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(9000+i)) for i,name in enumerate(names)]
-        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="approved.example"),clear=True),patch.object(s,"approved_offers",return_value=rows):
+        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="approved.example"),clear=True),patch.object(s,"approved_offers",return_value=rows),patch.object(s,"PUBLIC_HOME_PRODUCTS_PER_CATEGORY",len(names)):
             data=s.localized_storefront_data()
         self.assertEqual(len(data["products"]),len(names))
         script="""<script>const results={};function check(f){try{
