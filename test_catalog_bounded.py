@@ -873,4 +873,31 @@ class ReviewedPages31To36(unittest.TestCase):
             for lang in europe.LANGS:
                 self.assertEqual(len({europe.localized_product_title(r,lang) for r in group}),len(group),(lang,group))
 
+
+class ReviewedRemainderAndPages37To40(unittest.TestCase):
+    def test_181_exact_source_pairs_with_variant_and_number_integrity(self):
+        import europe,re
+        by_family={}
+        for prefix,count in (("review31to36-extra-",35),("review37to40-",146)):
+            selected={r:v for r,v in europe.CARD_LABEL_MATCHES.items() if v[0].startswith(prefix)}
+            self.assertEqual(len(selected),count)
+            self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+            for raw,(family,variant) in selected.items():
+                by_family.setdefault(family,[]).append(raw)
+                self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+                for lang in europe.LANGS:
+                    if lang=="de":continue
+                    label=europe.localized_product_title(raw,lang)
+                    self.assertNotEqual(raw,label)
+                    self.assertNotIn("{v}",label)
+                    if variant:
+                        self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+                    self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                    for token in ("ROCKBROS","ROAD TO SKY","4D","3D","SBR","UV","BPA","9/16","A10","150 PSI","110 PSI","PVC","EVA","25","22,2","26–80","2XL","3XL","4XL","XS"):
+                        if token in raw:
+                            self.assertTrue(token in label or token=="22,2" and "22.2" in label or token=="UV" and lang=="ar" and "فوق البنفسجية" in label,(raw,lang,token,label))
+        for group in by_family.values():
+            for lang in europe.LANGS:
+                self.assertEqual(len({europe.localized_product_title(r,lang) for r in group}),len(group),(lang,group))
+
 if __name__=="__main__": unittest.main()
