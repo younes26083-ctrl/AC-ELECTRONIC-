@@ -259,6 +259,50 @@ class Tests(unittest.TestCase):
         self.assertIn("rel=\"noopener noreferrer\"",h)
         self.assertNotIn("<video",h)
         self.assertNotIn("GlobalShop AI",h)
+    def test_getgoods_delivery_shapes_are_private_and_non_authorizing(self):
+        import csv,gzip,io
+        now=datetime.now(timezone.utc)
+        expected="Auf Lager, Lieferzeit 3-4 Werktage"
+        cases=[
+            ("","missing_or_empty"),("   ","missing_or_empty"),("x"*257,"oversize"),
+            (" "+expected+" ","outer_whitespace"),(expected.replace(" ","\u00a0",1),"whitespace"),
+            (expected.replace("-", "\u2013"),"dash_typography"),(expected.lower(),"case_only"),
+            (" "+expected.lower().replace("-", "\u2011")+" ","combined_format"),
+            (expected.replace("3-4","1-2"),"other_range_1_2"),(expected.replace("3-4","2-3"),"other_range_2_3"),
+            (expected.replace("3-4","4-5"),"other_range_4_5"),(expected.replace("3-4","5-7"),"other_range_5_7"),
+            ("PRIVATE_SENTINEL https://example.com/?token=not-for-logs","other_unverified"),
+        ]
+        base={"data_feed_id":"40071","merchant_id":"17430","merchant_name":"getgoods DE",
+              "brand_name":"Wera","condition":"neu","in_stock":"1","is_for_sale":"1",
+              "currency":"EUR","delivery_time":expected,"ean":G,
+              "merchant_deep_link":"https://www.getgoods.com/index.php?dciso=AT",
+              "aw_deep_link":"https://www.awin1.com/pclick.php?a=3184717&m=17430&p=123",
+              "merchant_image_url":"https://asset.re-in.de/sample.jpg","search_price":"15.00",
+              "delivery_cost":"2.95","product_name":"Fixture private row data","last_updated":now.isoformat()}
+        feed={"pilot":"getgoods_at_wera","merchant_id":"17430","region":"AT","membership":"active","last_imported":now.isoformat()}
+        for value,label in cases:
+            self.assertEqual(s.getgoods_delivery_shape(value),label)
+        self.assertEqual(s.getgoods_delivery_shape(None),"missing_or_empty")
+        self.assertEqual(s.getgoods_delivery_shape(expected),"exact")
+        stream=io.StringIO();w=csv.DictWriter(stream,fieldnames=list(base));w.writeheader()
+        w.writerows([dict(base,delivery_time=value) for value,_ in cases]+[
+            dict(base,in_stock="0",delivery_time="PRIVATE_SENTINEL"),
+            dict(base,ean="invalid"),base])
+        payload=gzip.compress(stream.getvalue().encode())
+        with patch("builtins.print") as log:
+            result=s.getgoods_at_offers(feed,payload)
+        self.assertEqual(len(result),1)
+        self.assertEqual(len(log.call_args_list),2)
+        shape_line,validation_line=[call.args[0] for call in log.call_args_list]
+        self.assertTrue(shape_line.startswith("getgoods_delivery_shape_summary "))
+        self.assertEqual(json.loads(shape_line.split(" ",1)[1]),{"counts":dict(__import__("collections").Counter(label for _,label in cases))})
+        self.assertEqual(validation_line,"getgoods_validation_summary "+json.dumps({
+            "rows":len(cases)+3,"accepted":1,"rejected":{"row_delivery_time":len(cases),"row_in_stock":1,"gtin_invalid_or_duplicate":1}}))
+        for line in (shape_line,validation_line):
+            self.assertNotIn("PRIVATE_SENTINEL",line)
+            self.assertNotIn("https://",line)
+            self.assertNotIn("Fixture private row data",line)
+
     def test_getgoods_validation_diagnostics_keep_existing_gates(self):
         import csv,gzip,io
         now=datetime.now(timezone.utc)
