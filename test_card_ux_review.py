@@ -10,14 +10,15 @@ from test_server import StartupPartnerTests
 class ReviewedCardUX(unittest.TestCase):
     def fixture(self):
         f=StartupPartnerTests()
-        raws=list(s.europe.CARD_LABEL_MATCHES)+["ROCKBROS Fahrradtaschen-Halter","Kettenstrebenschutz 2er Set, Universal Chain Guard Rahmen Schutzhülle","Not reviewed model 991X"]
+        raws=[raw for raw,(family,_) in s.europe.CARD_LABEL_MATCHES.items() if not family.startswith("batch-")]+["ROCKBROS Fahrradtaschen-Halter","Kettenstrebenschutz 2er Set, Universal Chain Guard Rahmen Schutzhülle","Not reviewed model 991X"]
         # Synthetic products use only local approved fixture links. No external requests.
         rows=[f.member(gtin="",offer_id="122456:"+str(400+i),url="https://www.awin1.com/pclick.php?"+urlencode({"a":"3184717","m":"122456","p":str(400+i)}),title=t,category="sports",brand="ROCKBROS",stock_status="in_stock",price_cents=499+i*100) for i,t in enumerate(raws)]
         return f,rows
     def test_exact_locales_category_source_and_fallback(self):
         f,rows=self.fixture()
         originals=[dict(x) for x in rows]
-        for raw in s.europe.CARD_LABEL_MATCHES:
+        for raw,(family,_) in s.europe.CARD_LABEL_MATCHES.items():
+            if family.startswith("batch-"):continue
             for lang in s.europe.LANGS:
                 name=s.europe.localized_product_title(raw,lang)
                 self.assertEqual(name==raw,lang=="de")

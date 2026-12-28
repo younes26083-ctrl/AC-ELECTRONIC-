@@ -460,7 +460,7 @@ function check(f){
             if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
             self.skipTest("Local browser binary unavailable")
         fixture=test_server.StartupPartnerTests()
-        names=list(europe.CARD_LABEL_MATCHES)+["Unreviewed model 991X"]
+        names=[raw for raw,(family,_) in europe.CARD_LABEL_MATCHES.items() if not family.startswith("batch-")]+["Unreviewed model 991X"]
         rows=[fixture.member(category="sports",title=name,gtin="",offer_id="122456:"+str(9000+i),
               price_cents=1999+i,image_url="https://approved.example/product.png",
               url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(9000+i)) for i,name in enumerate(names)]
