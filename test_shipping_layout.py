@@ -460,11 +460,18 @@ function check(f){
             if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
             self.skipTest("Local browser binary unavailable")
         fixture=test_server.StartupPartnerTests()
-        names=[raw for raw,(family,_) in europe.CARD_LABEL_MATCHES.items() if not family.startswith("batch-")]+["Unreviewed model 991X"]
+        names=[raw for raw,(family,_) in europe.CARD_LABEL_MATCHES.items() if not family.startswith(("batch-","review"))]
+        # Stress-test the longest title from each latest verified cohort in all ten
+        # locales, while retaining every original layout fixture and fallback.
+        for prefix in ("review13-14-","review15-16-","review17-18-"):
+            candidates=[raw for raw,(family,_) in europe.CARD_LABEL_MATCHES.items() if family.startswith(prefix)]
+            self.assertTrue(candidates,prefix)
+            names.append(max(candidates,key=lambda raw:max(len(europe.localized_product_title(raw,lang)) for lang in europe.LANGS)))
+        names.append("Unreviewed model 991X")
         rows=[fixture.member(category="sports",title=name,gtin="",offer_id="122456:"+str(9000+i),
               price_cents=1999+i,image_url="https://approved.example/product.png",
               url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(9000+i)) for i,name in enumerate(names)]
-        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="approved.example"),clear=True),patch.object(s,"approved_offers",return_value=rows):
+        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="approved.example"),clear=True),patch.object(s,"approved_offers",return_value=rows),patch.object(s,"PUBLIC_HOME_PRODUCTS_PER_CATEGORY",len(names)):
             data=s.localized_storefront_data()
         self.assertEqual(len(data["products"]),len(names))
         script="""<script>const results={};function check(f){try{

@@ -758,4 +758,29 @@ class ReviewedFourthFamilyBatchTests(unittest.TestCase):
             for lang in europe.LANGS:
                 self.assertEqual(len(set(europe.localized_product_title(raw,lang) for raw in names)),len(names),(lang,names))
 
+class RecoveredFamilyBatchTests(unittest.TestCase):
+    def test_recovered_reviewed_variants(self):
+        import europe
+        groups={"review13-14-":52,"review15-16-":72,"review17-18-":41}
+        for prefix,expected in groups.items():
+            batch={raw:(family,v) for raw,(family,v) in europe.CARD_LABEL_MATCHES.items() if family.startswith(prefix)}
+            self.assertEqual(len(batch),expected)
+            self.assertFalse(set(batch)&set(europe.TITLE_MATCHES))
+            by_family={}
+            for raw,(family,variant) in batch.items():
+                by_family.setdefault(family,[]).append(raw)
+                self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+                for lang in europe.LANGS:
+                    if lang=="de":continue
+                    label=europe.localized_product_title(raw,lang)
+                    self.assertTrue(label and label!=raw,(raw,lang))
+                    self.assertNotIn("{v}",label)
+                    self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                    for token in ("Graphene","PORON XRD","S372","3D","Brompton"):
+                        if token in raw:self.assertIn(token,label,(raw,lang,token))
+                    if variant:self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+            for names in by_family.values():
+                for lang in europe.LANGS:
+                    self.assertEqual(len(set(europe.localized_product_title(raw,lang) for raw in names)),len(names),(lang,names))
+
 if __name__=="__main__": unittest.main()
