@@ -972,4 +972,23 @@ class ReviewedSinglesAndPages49To52(unittest.TestCase):
         for group in by_family.values():
             for lang in europe.LANGS:self.assertEqual(len({europe.localized_product_title(r,lang) for r in group}),len(group),(lang,group))
 
+
+class ReviewedRemainingPages49To52(unittest.TestCase):
+    def test_69_remaining_exact_pairs_preserve_source_and_safety(self):
+        import europe
+        selected={r:v for r,v in europe.CARD_LABEL_MATCHES.items() if v[0].startswith("review49to52single-")}
+        self.assertEqual(len(selected),69)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        for raw,(family,variant) in selected.items():
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertNotEqual(label,raw)
+                self.assertNotIn("{v}",label)
+                if variant:self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                for token in ("ROCKBROS","CNC","TPU","PVC","UV400","PP5","AS240 Pro","80 PSI","SPD","SV/AV","Presta","Schrader","360°","5000","2XL","XXL","2024"):
+                    if token in raw:self.assertIn(token,label,(raw,lang,token,label))
+
 if __name__=="__main__": unittest.main()
