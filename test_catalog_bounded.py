@@ -1217,4 +1217,65 @@ class ReviewedResidualSecondBatch(unittest.TestCase):
         for raw in ('Fahrradbrille Polarisiert Magnetische Haftung Herren/Damen - Rot', 'Fahrradcomputer Halterung Kompatibel mit Garmin/Bryton/GPS Fahrradlicht', 'Fahrradhelm 58-62cm Einstellbare - Type 1（Helle Weiß）', 'Fahrradhelm 58-62cm Einstellbare - Type 2（Dunkl Schwarz）', 'Fahrradhelm 58-62cm Leichtgewicht 240g Antibakteriell - Chamäleonblau', 'Fahrradhelm 58-62cm Leichtgewicht 240g Antibakteriell - Mattes Schwarz', 'Fahrradhelm 58-62cm Leichtgewicht 240g Antibakteriell - Nackt-Aprikose Matt', 'Fahrradhelm 58-62cm Leichtgewicht 240g Antibakteriell - Rosa Matt', 'Fahrradhelm 58-62cm Leichtgewicht 240g Antibakteriell - Schwarz Glänzend', 'Fahrradhelm 58-62cm Leichtgewicht 240g Antibakteriell - Weiß Glänzend', 'Fahrradhelm 58-62cm Leichtgewicht 240g Antibakteriell - Weiß Matt', 'Fahrradschloss Hohe Sicherheit 14 mm Bügelschloss', 'Fahrradspiegel, 360° Verstellbar Blendfrei, Konvexer Rückspiegel mit HD-Glas Bruchfest - Links', 'Fahrradspiegel, 360° Verstellbar Blendfrei, Konvexer Rückspiegel mit HD-Glas Bruchfest - Recht', 'Fahrradständer Aufhängebügel Faltbar Rostfrei Tragfähig bis 80/120 kg - Drei-Fahrräder-Version(80kg)', 'Fahrradständer Aufhängebügel Faltbar Rostfrei Tragfähig bis 80/120 kg - Fünf-Fahrräder-Version(120kg)', 'Kinder Fahrradsocken mit 5A Antibakteriell Kompressionszonen Katzenpfoten Design - L', 'Kinder Fahrradsocken mit 5A Antibakteriell Kompressionszonen Katzenpfoten Design - M', 'Kinder Fahrradsocken mit 5A Antibakteriell Kompressionszonen Katzenpfoten Design - S'):
             for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
 
+
+class ReviewedResidualThirdBatch(unittest.TestCase):
+    def test_51_exact_titles_and_13_holds(self):
+        import europe,re
+        selected={raw:val for raw,val in europe.CARD_LABEL_MATCHES.items() if val[0].startswith("reviewresidual3-")}
+        self.assertEqual(len(selected),51)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        for raw,(family,variant) in selected.items():
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            self.assertFalse(variant)
+            nums={x.replace(",",".") for x in re.findall(r"\d+(?:[.,]\d+)?",raw)}
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertNotEqual(label,raw)
+                self.assertEqual("ROCKBROS" in raw,"ROCKBROS" in label)
+                self.assertNotIn("{v}",label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                label_nums={x.replace(",",".") for x in re.findall(r"\d+(?:[.,]\d+)?",label)}
+                missing=nums-label_nums
+                if "3-Schicht-Technologie" in raw:missing.discard("3")
+                if lang=="ar" and "3D" in raw and ("ثلاثية الأبعاد" in label or "ثلاثي الأبعاد" in label):missing.discard("3")
+                if lang=="ar" and "1 Paar" in raw and "زوج واحد" in label:missing.discard("1")
+                if lang=="ar" and "2 Stück" in raw and "قطعتان" in label:missing.discard("2")
+                self.assertFalse(missing,(raw,lang,missing,label))
+                for token in ("ROCKBROS","AERIX","Darwin","FGD","FLR-W3","GRX","Gravis","Brompton","LK-79","SBR","UV400","2XL","3XL","4XL","XXL","XL","XS","700C","6H+"):
+                    if token in raw:self.assertIn(token,label,(raw,lang,token,label))
+        for group in (['Fahrradhelm mit Belüftungssystem Verstellbar & Leicht - Schwarz', 'Fahrradhelm mit Belüftungssystem Verstellbar & Leicht - Titan', 'Fahrradhelm mit Belüftungssystem Verstellbar & Leicht - Weiß'], ['Fahrradhelm mit Magnetverschluss –54-60CM - Schwarz', 'Fahrradhelm mit Magnetverschluss –54-60CM - Weiß'], ['Fahrradhelm mit Rücklicht 55-61cm - Rosa', 'Fahrradhelm mit Rücklicht 55-61cm - Schwarz', 'Fahrradhelm mit Rücklicht 55-61cm - Titan', 'Fahrradhelm mit Rücklicht 55-61cm - Weiß'], ['Fahrradhelm mit Verstärkungsrahmen 58-62cm - Blau', 'Fahrradhelm mit Verstärkungsrahmen 58-62cm - Grau', 'Fahrradhelm mit Verstärkungsrahmen 58-62cm - Schwarz', 'Fahrradhelm mit Verstärkungsrahmen 58-62cm - Weiß', 'Fahrradhelm mit Verstärkungsrahmen 58-62cm - Weiß Gelb Blau Matt, 3D Grid', 'Fahrradhelm mit Verstärkungsrahmen 58-62cm - Weiß Gelb Blau, 3D Grid'], ['Handyhalterung Fahrrad Handyhalter Motorrad 360° Drehbar für 4,7-7,0 Zoll - Lenker / Blau', 'Handyhalterung Fahrrad Handyhalter Motorrad 360° Drehbar für 4,7-7,0 Zoll - Lenker / Rosa', 'Handyhalterung Fahrrad Handyhalter Motorrad 360° Drehbar für 4,7-7,0 Zoll - Lenker / Schwarz', 'Handyhalterung Fahrrad Handyhalter Motorrad 360° Drehbar für 4,7-7,0 Zoll - Rückspiegel / Rosa', 'Handyhalterung Fahrrad Handyhalter Motorrad 360° Drehbar für 4,7-7,0 Zoll - Rückspiegel / Schwarz'], ['Herren Fahrradjacke mit 3-Schicht-Technologie - Winddicht, Atmungsaktiv, Reflektierend - 3XL', 'Herren Fahrradjacke mit 3-Schicht-Technologie - Winddicht, Atmungsaktiv, Reflektierend - M', 'Herren Fahrradjacke mit 3-Schicht-Technologie - Winddicht, Atmungsaktiv, Reflektierend - S'], ['Herren Radtrikot Fahrradtrikot Kurzarm, Atmungsaktiv Fahrrad Trikot - 2XL', 'Herren Radtrikot Fahrradtrikot Kurzarm, Atmungsaktiv Fahrrad Trikot - 4XL'], ['IFN 14-Zoll - Faltrad - Khaki', 'IFN 14-Zoll - Faltrad - Weiß']):
+            for lang in europe.LANGS:
+                self.assertEqual(len({europe.localized_product_title(raw,lang) for raw in group}),len(group),(lang,group))
+        for raw in ('Fahrradpedale aus Carbon Ultralight und rutschfest mit 3 Abgedichtete - L', 'Fahrradpedale aus Carbon Ultralight und rutschfest mit 3 Abgedichtete - S', 'Fahrradträger Umgekehrte Dachträger für das Auto', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Haze-Lila-matt / L (58-62 cm)', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Haze-Lila-matt / M (54-58cm)', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Rosa-matt / L (58-62 cm)', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Rosa-matt / M (54-58cm)', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Schwarz-matt / L (58-62 cm)', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Schwarz-matt / M (54-58cm)', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Silber-glänzend / L (58-62 cm)', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Silber-glänzend / M (54-58cm)', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Weiß-matt / L (58-62 cm)', 'Integrierter Fahrradhelm Stoßfest Verstellbar - Weiß-matt / M (54-58cm)'):
+            for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
+
+
+class ReviewedResidualFourthBatch(unittest.TestCase):
+    def test_66_exact_titles_and_17_holds(self):
+        import europe,re
+        selected={raw:val for raw,val in europe.CARD_LABEL_MATCHES.items() if val[0].startswith("reviewresidual4-")}
+        self.assertEqual(len(selected),66)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        for raw,(family,variant) in selected.items():
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            self.assertFalse(variant)
+            nums={x.replace(",",".") for x in re.findall(r"\d+(?:[.,]\d+)?",raw)}
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertNotEqual(label,raw)
+                self.assertEqual("ROCKBROS" in raw,"ROCKBROS" in label)
+                self.assertNotIn("{v}",label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                label_nums={x.replace(",",".") for x in re.findall(r"\d+(?:[.,]\d+)?",label)}
+                self.assertFalse(nums-label_nums,(raw,lang,nums-label_nums,label))
+                for token in ("ROCKBROS","AERIX","Darwin","FGD","FLR-W3","GRX","Gravis","Brompton","LK-79","SBR","UV400","2XL","3XL","4XL","XXL","XL","XS","700C","6H+"):
+                    if token in raw:self.assertIn(token,label,(raw,lang,token,label))
+        for group in (["LEVO -16'' Kinderfahrrad mit Stützrädern - Violett", "LEVO -16'' Kinderfahrrad mit Stützrädern - Weiß"], ['MBS - 20 Zoll - Faltrad - Grün', 'MBS - 20 Zoll - Faltrad - Titanium Color', 'MBS - 20 Zoll - Faltrad - Weiß'], ['Mini Fahrradpumpe mit CO₂-Adapter - Tragbar, Presta & Schrader Kompatibel, bis 80 PSI - Schwarz', 'Mini Fahrradpumpe mit CO₂-Adapter - Tragbar, Presta & Schrader Kompatibel, bis 80 PSI - Silber'], ['MT300 27.5E MTB - Rot / M(18")', 'MT300 27.5E MTB - Verlauf Grün / M(18")'], ['Photochromic Radbrille für Damen und Herren (UV-Filter) - Schwarz', 'Photochromic Radbrille für Damen und Herren (UV-Filter) - Weiß'], ['Polarisiert Fahrradbrille, UV400 mit TR90 Rahmen - Dunkelgrau / Polarisiert Violett', 'Polarisiert Fahrradbrille, UV400 mit TR90 Rahmen - Transparent Violett / Polarisiert Rosa'], ['Polarisierte Kinder-Fahrradbrille mit UV400-Schutz - Gefleckte Farbe', 'Polarisierte Kinder-Fahrradbrille mit UV400-Schutz - Lila', 'Polarisierte Kinder-Fahrradbrille mit UV400-Schutz - Olivgrün', 'Polarisierte Kinder-Fahrradbrille mit UV400-Schutz - Rosa', 'Polarisierte Kinder-Fahrradbrille mit UV400-Schutz - Rot', 'Polarisierte Kinder-Fahrradbrille mit UV400-Schutz - Rot-Blau', 'Polarisierte Kinder-Fahrradbrille mit UV400-Schutz - Schwarz', 'Polarisierte Kinder-Fahrradbrille mit UV400-Schutz - Transparent Grün', 'Polarisierte Kinder-Fahrradbrille mit UV400-Schutz - Weiß'], ['Polarisierte Sportbrille für Radfahrer (UV-Schutz) - Dunkelblau', 'Polarisierte Sportbrille für Radfahrer (UV-Schutz) - Dunkelblau+rosa', 'Polarisierte Sportbrille für Radfahrer (UV-Schutz) - Weiß Blau', 'Polarisierte Sportbrille für Radfahrer (UV-Schutz) - Weiß Rot'], ['Polarisierte Überbrille für MTB und Rennrad - Blau-Rahmen weiß', 'Polarisierte Überbrille für MTB und Rennrad - Rot-Rahmen schwarz', 'Polarisierte Überbrille für MTB und Rennrad - Schwarz'], ['Qunature Anti-Nebel Skibrille Doppellinse - Hellgrün', 'Qunature Anti-Nebel Skibrille Doppellinse - Weiß'], ['Qunature Antifog UV400 Skibrille für Brillenträger - Militärgrün', 'Qunature Antifog UV400 Skibrille für Brillenträger - Schwarz', 'Qunature Antifog UV400 Skibrille für Brillenträger - Weiß'], ['Qunature Skibrille Anti-Nebel Schneebrille Ski Brille - Grün', 'Qunature Skibrille Anti-Nebel Schneebrille Ski Brille - Schwarz', 'Qunature Skibrille Anti-Nebel Schneebrille Ski Brille - Weiß']):
+            for lang in europe.LANGS:
+                self.assertEqual(len({europe.localized_product_title(raw,lang) for raw in group}),len(group),(lang,group))
+        for raw in ('Mini Fahrradklingel 100dB für mehr Sicherheit - Rot', 'Mini Fahrradklingel 100dB für mehr Sicherheit - Schwarz', 'Mini Fahrradklingel 100dB für mehr Sicherheit - Ti', 'Motorradtaschen 100% Wasserdicht 5L, Seitentasche Motorrad mit Schultergurt', 'Oberrohrtasche 1 L Vollständig Reflektierend Weiß/Orange - Orange', 'Oberrohrtasche 1 L Vollständig Reflektierend Weiß/Orange - Silberweiß', 'Polarisierte Überbrille für MTB und Rennrad - Hell Schwarz', 'Qunature Jugend Skibrille für Kinder & Eltern - Orange / Klei', 'Qunature Jugend Skibrille für Kinder & Eltern - Orange / Mittlere', 'Qunature Jugend Skibrille für Kinder & Eltern - Weiß / Mittlere', 'Qunature Leichtgewichtige Eispickel für Wander - L', 'Qunature Leichtgewichtige Eispickel für Wander - M', 'Qunature Leichtgewichtige Eispickel für Wander - S', 'Qunature Live Shield – EAS Rückenprotektor verstellbare Jacke - EU size L (Asian Size XL)', 'Qunature Live Shield – EAS Rückenprotektor verstellbare Jacke - EU size M (Asian Size L)', 'Qunature Live Shield – EAS Rückenprotektor verstellbare Jacke - EU size XS (Asian Size S)', 'Qunature Ski-Trainingsrucksack Ski Snowboardgeschirr'):
+            for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
+
 if __name__=="__main__": unittest.main()
