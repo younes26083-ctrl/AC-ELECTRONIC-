@@ -1094,4 +1094,66 @@ class ReviewedRemaining57To60(unittest.TestCase):
         for raw in ('ROCKBROS Winter-Radanzug Jacke & Hose Leuchtendes Grün - 4XL / 3XL', 'ROCKBROS Winter-Radanzug Jacke & Hose Leuchtendes Grün - L / 3XL', 'ROCKBROS Winter-Radanzug Jacke & Hose Leuchtendes Grün - L / 4XL', 'ROCKBROS Winter-Radanzug Jacke & Hose Leuchtendes Grün - M / 2XL', 'ROCKBRSO Fahrradträger Tragbar Autodachträger Einfach zu installieren', 'Smarte Fahrradbrille mit Bluetooth: Elektronisch, Selbsttönend & Polarisiert - Grau -Polarisiert', 'Smarte Fahrradbrille mit Bluetooth: Elektronisch, Selbsttönend & Polarisiert - Rot -Polarisiert', 'Smarte Fahrradbrille mit Bluetooth: Elektronisch, Selbsttönend & Polarisiert - Schwarz -Selbsttönend', 'Solarrucksack Solar Rucksack 20L mit Flexiblem Abnehmbarem 10V 14W - Grün', 'SPIN-P2M 700C Trekkingräder - Farbverlauf Grün / 440"(M)', 'SPIN-P2M 700C Trekkingräder - Farbverlauf Rot / 440"(M)', 'SPIN-P2M 700C Trekkingräder - Farbverlauf Rot / 480"(L)', 'SPIN-P2M 700C Trekkingräder - Sandbeige / 400"(S)', 'SPIN-P2M 700C Trekkingräder - Sandbeige / 440"(M)', 'SPIN-P2M 700C Trekkingräder - Sandbeige / 480"(L)', 'SPIN-P2M 700C Trekkingräder - Weiß / 400"(S)', 'SPIN-P2M 700C Trekkingräder - Weiß / 440"(M)', 'SPIN-P2M 700C Trekkingräder - Weiß / 480"(L)', 'TVI Damen 2 in 1 Fahrradrock Kurze Gepolstert Radlerhose mit Tasche - Schwarz (ohne Sitzpolster) / EU L / Asien XL', 'TVI Damen 2 in 1 Fahrradrock Kurze Gepolstert Radlerhose mit Tasche - Schwarz (ohne Sitzpolster) / EU XS / Asien S'):
             for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
 
+
+class ColdStartOfferRecovery(unittest.TestCase):
+    def test_manual_localized_check_only_during_pending_partner_refresh(self):
+        from test_server import StartupPartnerTests
+        from urllib.parse import urlsplit,parse_qs
+        import html
+        fx=StartupPartnerTests()
+        row=fx.member(title="ROCKBROS sample", category="sports",price_cents=999)
+        row["_member"]=False
+        with patch.dict(os.environ,fx.config(),clear=True):
+            for state in ("cached","warming","ready","error"):
+                with patch.object(s,"sync_status",return_value={"networks":{"awin":{"state":state}}}):
+                    for lang in s.europe.LANGS:
+                        page=s.public_product_page(row,[row],[row],lang).decode()
+                        self.assertNotIn('id="affiliate-offer-link"',page)
+                        self.assertNotIn('class="buy"',page)
+                        if state in ("cached","warming"):
+                            expected=html.escape(s.localized_detail_href(s.product_path(row),lang,""),quote=True)
+                            self.assertIn('class="offer-update" role="status"',page)
+                            self.assertIn('href="'+expected+'"',page)
+                            self.assertIn(html.escape(s._OFFER_UPDATE_COPY[lang][0]),page)
+                            self.assertNotIn("http-equiv=\"refresh\"",page)
+                        else:self.assertNotIn('class="offer-update"',page)
+            with patch.object(s,"sync_status",return_value={"networks":{"awin":{"state":"warming"}}}):
+                self.assertEqual(s.offer_update_notice(dict(row,merchant_id="unapproved"),"de"),"")
+                self.assertEqual(s.offer_update_notice(dict(row,currency="USD"),"de"),"")
+                self.assertIn("delivery=FR",s.offer_update_notice(row,"fr","FR"))
+                self.assertNotIn("awin1",s.offer_update_notice(row,"fr","FR"))
+                with patch.object(s,"affiliate_pilot_enabled",return_value=False):
+                    self.assertEqual(s.offer_update_notice(row,"de"),"")
+        with patch.dict(os.environ,fx.config(),clear=True),patch.object(s,"sync_status",return_value={"networks":{"awin":{"state":"warming"}}}):
+            row["_member"]=True
+            self.assertTrue(s.affiliate_purchase_allowed(row))
+            page=s.localized_product_detail(row,[row],[row],"en").decode()
+            self.assertIn('id="affiliate-offer-link"',page)
+            self.assertNotIn('class="offer-update"',page)
+
+
+class ReviewedFinal61To63(unittest.TestCase):
+    def test_114_exact_labels_from_final_pages(self):
+        import europe
+        selected={raw:val for raw,val in europe.CARD_LABEL_MATCHES.items() if val[0].startswith("review61to63-")}
+        self.assertEqual(len(selected),114)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        for raw,(family,variant) in selected.items():
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            self.assertFalse(variant)
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertNotEqual(label,raw)
+                self.assertNotIn("ROCKBROS",label)
+                self.assertNotIn("{v}",label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                for token in ("TVI","SBR","UV400","UPF","VDS","3D","2XL","3XL","4XL","XXL","XL","XS","20"):
+                    if token in raw:self.assertIn(token,label,(raw,lang,token,label))
+        for group in (['TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Grün / L', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Grün / M', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Grün / S', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Grün / XS', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Lila / L', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Lila / M', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Lila / S', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Lila / XS', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Rosa / L', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Rosa / M', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Rosa / S', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Weiß / L', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Weiß / M', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Weiß / S', 'TVI Fahrradjacke Damen Atmungsaktiv Leicht, Windbreaker Frauen Radjacke - Weiß / XS'], ['TVI Lange Fahrradhose mit Sitzpolster Atmungsaktiv Warm - S', 'TVI Lange Fahrradhose mit Sitzpolster Atmungsaktiv Warm - XS'], ['TVI Radtrikot Damen-Radsporttrikot Langarm Warm - Braun / L', 'TVI Radtrikot Damen-Radsporttrikot Langarm Warm - Braun / XL', 'TVI Radtrikot Damen-Radsporttrikot Langarm Warm - Weiß / 2XL', 'TVI Radtrikot Damen-Radsporttrikot Langarm Warm - Weiß / L', 'TVI Radtrikot Damen-Radsporttrikot Langarm Warm - Weiß / XL'], ['Ultraleichte Polarisierte Fahrradbrille mit UV400 - Grau', 'Ultraleichte Polarisierte Fahrradbrille mit UV400 - Schwarz'], ['Ultraleichte und Selbsttönende Fahrradbrille (UV400) - Blau', 'Ultraleichte und Selbsttönende Fahrradbrille (UV400) - Gelb', 'Ultraleichte und Selbsttönende Fahrradbrille (UV400) - Grau', 'Ultraleichte und Selbsttönende Fahrradbrille (UV400) - Grün', 'Ultraleichte und Selbsttönende Fahrradbrille (UV400) - Grün Antibeschlag', 'Ultraleichte und Selbsttönende Fahrradbrille (UV400) - Transparent Antibeschlag', 'Ultraleichte und Selbsttönende Fahrradbrille (UV400) - Weiß'], ['Ultraleichter Packbarer Rucksack - Khaki', 'Ultraleichter Packbarer Rucksack - Schwarz'], ['Unisex Beinlinge Beinwärmer Winddicht Warm Schwarz S-4XL - L-XL', 'Unisex Beinlinge Beinwärmer Winddicht Warm Schwarz S-4XL - S-M', 'Unisex Beinlinge Beinwärmer Winddicht Warm Schwarz S-4XL - XXL-3XL'], ['Unisex Fahrrad-Sonnenbrille mit Starkem UV-Schutz - Blau', 'Unisex Fahrrad-Sonnenbrille mit Starkem UV-Schutz - Schwarz', 'Unisex Fahrrad-Sonnenbrille mit Starkem UV-Schutz - Schwarz Rot', 'Unisex Fahrrad-Sonnenbrille mit Starkem UV-Schutz - Weiß'], ['Urban Cycling Leichter Fahrradhelm - Grau', 'Urban Cycling Leichter Fahrradhelm - Grau+Brille', 'Urban Cycling Leichter Fahrradhelm - Mattweiß', 'Urban Cycling Leichter Fahrradhelm - Mattweiß+Brille', 'Urban Cycling Leichter Fahrradhelm - Reinweiß', 'Urban Cycling Leichter Fahrradhelm - Schwarz', 'Urban Cycling Leichter Fahrradhelm - Schwarz+Brille'], ['VDS - 20 Zoll - Faltrad - Gelb', 'VDS - 20 Zoll - Faltrad - Grün', 'VDS - 20 Zoll - Faltrad - Olivgrün', 'VDS - 20 Zoll - Faltrad - Silber'], ['Wasserabweisende Herren-Regenhose für Fahrrad & Outdoor - 2XL', 'Wasserabweisende Herren-Regenhose für Fahrrad & Outdoor - 3XL', 'Wasserabweisende Herren-Regenhose für Fahrrad & Outdoor - L', 'Wasserabweisende Herren-Regenhose für Fahrrad & Outdoor - XL'], ['Wendbares Thermo-Mütze (2-in-1) Wintermütze mit Ohrenschutz - Blau', 'Wendbares Thermo-Mütze (2-in-1) Wintermütze mit Ohrenschutz - Braun', 'Wendbares Thermo-Mütze (2-in-1) Wintermütze mit Ohrenschutz - Orange', 'Wendbares Thermo-Mütze (2-in-1) Wintermütze mit Ohrenschutz - Rosa', 'Wendbares Thermo-Mütze (2-in-1) Wintermütze mit Ohrenschutz - Rot', 'Wendbares Thermo-Mütze (2-in-1) Wintermütze mit Ohrenschutz - Schwarz'], ['Winddichte Fahrradjacke, Leichte Atmungsaktive Schnelltrocknende Windbreaker, Faltbare - Grün / 2XL', 'Winddichte Fahrradjacke, Leichte Atmungsaktive Schnelltrocknende Windbreaker, Faltbare - Grün / L', 'Winddichte Fahrradjacke, Leichte Atmungsaktive Schnelltrocknende Windbreaker, Faltbare - Grün / M', 'Winddichte Fahrradjacke, Leichte Atmungsaktive Schnelltrocknende Windbreaker, Faltbare - Grün / S', 'Winddichte Fahrradjacke, Leichte Atmungsaktive Schnelltrocknende Windbreaker, Faltbare - Schwarz / S', 'Winddichte Fahrradjacke, Leichte Atmungsaktive Schnelltrocknende Windbreaker, Faltbare - Schwarz / XL', 'Winddichte Fahrradjacke, Leichte Atmungsaktive Schnelltrocknende Windbreaker, Faltbare - Weiß / L', 'Winddichte Fahrradjacke, Leichte Atmungsaktive Schnelltrocknende Windbreaker, Faltbare - Weiß / M', 'Winddichte Fahrradjacke, Leichte Atmungsaktive Schnelltrocknende Windbreaker, Faltbare - Weiß / XL'], ['Winddichte Wärme-Touchscreen-Fahrradhandschuhe - EU L / Asian XL', 'Winddichte Wärme-Touchscreen-Fahrradhandschuhe - EU M / Asian L', 'Winddichte Wärme-Touchscreen-Fahrradhandschuhe - EU S / Asian M', 'Winddichte Wärme-Touchscreen-Fahrradhandschuhe - EU XL / Asian XXL', 'Winddichte Wärme-Touchscreen-Fahrradhandschuhe - EU XS / Asian S'], ['Winter Fahrradhandschuhe Atmungsaktiv Schlagfest Touchscreen Braun - 2XL', 'Winter Fahrradhandschuhe Atmungsaktiv Schlagfest Touchscreen Braun - L', 'Winter Fahrradhandschuhe Atmungsaktiv Schlagfest Touchscreen Braun - M', 'Winter Fahrradhandschuhe Atmungsaktiv Schlagfest Touchscreen Braun - XL'], ['Winter Fahrradhandschuhe Touchscreen Warm Winddicht - 2XL', 'Winter Fahrradhandschuhe Touchscreen Warm Winddicht - M'], ['Winter Fleece Fahrrad-Armstulpen mit Daumenschlaufe - 2XL/3XL', 'Winter Fleece Fahrrad-Armstulpen mit Daumenschlaufe - S/M'], ['Winter Halbe Sturmhaube Fahrrad Balaclava mit Krempe - Grau', 'Winter Halbe Sturmhaube Fahrrad Balaclava mit Krempe - Schwarz'], ['Winter Schlauchschal Fleece Halswärmer, Winddichtes Multifunktionstuch - Grün', 'Winter Schlauchschal Fleece Halswärmer, Winddichtes Multifunktionstuch - Khaki', 'Winter Schlauchschal Fleece Halswärmer, Winddichtes Multifunktionstuch - Orange', 'Winter Schlauchschal Fleece Halswärmer, Winddichtes Multifunktionstuch - Schwarz'], ['Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Braun / 2XL', 'Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Braun / L', 'Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Braun / M', 'Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Braun / S', 'Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Braun / XL', 'Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Schwarz / 2XL', 'Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Schwarz / L', 'Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Schwarz / M', 'Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Schwarz / S', 'Ärmellose Fahrradweste Fahrradjacke Packbar Atmungsaktiv - Schwarz / XL']):
+            for lang in europe.LANGS:
+                self.assertEqual(len({europe.localized_product_title(raw,lang) for raw in group}),len(group),(lang,group))
+        for raw in ('TVI Lange Trägerhose Fahrradhose mit Sitzpolster Abnehmbare - EU XS / Asien S', 'TVI Lange Trägerhose Fahrradhose mit Sitzpolster Abnehmbare - EU XXS / Asien XS', 'Winddichte Selbsttönende und Polarisierte Radbrille - Grün', 'Winddichte Selbsttönende und Polarisierte Radbrille - Klarlila', 'Winddichte Selbsttönende und Polarisierte Radbrille - Klarweiß (Antibeschlag)', 'Winddichte Selbsttönende und Polarisierte Radbrille - Polarisierend-Weiß'):
+            for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
+
 if __name__=="__main__": unittest.main()

@@ -2650,6 +2650,21 @@ def localized_detail_href(path,lang="de",delivery=""):
 
 PRODUCT_DETAIL_CSS=".buyer-guide[lang]{max-width:76ch;overflow-wrap:anywhere}.buyer-guide[lang] li{margin:.4rem 0}.buyer-guide[lang] ul{padding-inline-start:1.4rem}body{font:16px/1.6 system-ui;margin:0;background:#f7f9f6;color:#16382d}main{max-width:1050px;margin:auto;padding:20px}a{color:#126044}.product-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;background:white;border:1px solid #dce6de;border-radius:18px;padding:24px;margin-top:20px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain}.thumbs{display:flex;flex-wrap:wrap;gap:10px}.thumbs button{width:76px;background:white;border:1px solid #dce6de;border-radius:8px;cursor:pointer}.price{font-size:2rem;font-weight:800}.buy{display:inline-block;background:#126044;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}.offer-note{color:#38594c;margin:0 0 10px}.shipping-summary{border:1px solid #dce6de;background:#f8fbf9;border-radius:14px;padding:16px;margin:12px 0 18px;min-width:0}.shipping-summary h2{font-size:1.15rem;line-height:1.3;margin:0 0 10px}.shipping-summary dl{margin:0}.shipping-summary dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:7px 0;border-bottom:1px solid #e4ebe6;align-items:start}.shipping-summary dt{color:#38594c}.shipping-summary dd{font-weight:600;margin:0;text-align:right;overflow-wrap:anywhere}.shipping-summary .shipping-total{background:#e5f1e8;border-radius:8px;padding:9px 7px;color:#16382d}.shipping-policy{margin-top:12px;padding:10px;background:white;border-radius:8px;border:1px solid #dce6de}.shipping-policy p{margin:6px 0}.shipping-estimate{font-weight:600}.shipping-note,.shipping-policy small{font-size:.86rem;color:#38594c}.comparison-details{margin:20px 0}.product-detail>div{min-width:0}.product-detail h1{font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.2;overflow-wrap:anywhere;margin:12px 0}.product-detail .price{margin:12px 0 2px}.gallery{align-self:start}@media(max-width:400px){.shipping-summary{padding:10px}.shipping-summary dl>div{grid-template-columns:1fr;gap:2px}.shipping-summary dd{text-align:left}}.affiliate-choice{background:#fff;border:1px solid #d7e0e8;border-radius:16px;padding:clamp(14px,2.5vw,22px);margin:14px 0 0;color:#14243a;box-shadow:0 3px 14px #152f4510;min-width:0}.affiliate-choice p{font-size:.91rem;line-height:1.48;color:#41566b;margin:6px 0 0;overflow-wrap:anywhere}.affiliate-kicker{font-size:.74rem;font-weight:750;letter-spacing:.03em;color:#38516b}.affiliate-disclosure h2{margin:5px 0 0;font-size:1.3rem;line-height:1.22;color:#14243a}.affiliate-actions{display:block;max-width:100%;margin:8px 0 0}.affiliate-actions .buy{display:flex;width:100%;align-items:center;justify-content:center;text-align:center;font-size:.9rem;line-height:1.3;font-weight:700;min-width:0;min-height:52px;padding:12px 10px;box-sizing:border-box;overflow-wrap:anywhere;border:1px solid #b84b21;border-radius:10px;background:#f36a32;color:#13263e;box-shadow:none}.affiliate-actions .buy:hover{background:#ff955a;color:#13263e}.affiliate-actions .buy:focus-visible{outline:3px solid #ed8b49;outline-offset:3px}@media(max-width:700px){.affiliate-actions .buy{min-height:50px}}dialog{width:min(94vw,900px);max-height:92vh;border:0;border-radius:12px}dialog img{width:100%;max-height:76vh;object-fit:contain}@media(max-width:700px){.product-detail{grid-template-columns:1fr;padding:14px}} "
 
+# A cold-start preview is not an eligible purchase. Offer a manual same-page
+# check only while the natural partner refresh is pending; never poll or track it.
+_OFFER_UPDATE_COPY = {'de': ('Händlerangebote werden gerade aktualisiert. Die Kaufverfügbarkeit steht noch nicht fest.', 'Angebot erneut prüfen'), 'en': ('Retailer offers are being updated. Purchase availability is not yet confirmed.', 'Check this offer again'), 'fr': ('Les offres des marchands sont en cours de mise à jour. La possibilité d’achat reste à confirmer.', 'Vérifier cette offre à nouveau'), 'es': ('Las ofertas de los comercios se están actualizando. La posibilidad de compra aún no está confirmada.', 'Comprobar esta oferta de nuevo'), 'it': ('Le offerte dei rivenditori sono in aggiornamento. La disponibilità all’acquisto non è ancora confermata.', 'Controlla di nuovo questa offerta'), 'nl': ('De aanbiedingen van verkopers worden bijgewerkt. De aankoopmogelijkheid is nog niet bevestigd.', 'Controleer deze aanbieding opnieuw'), 'pl': ('Oferty sprzedawców są aktualizowane. Możliwość zakupu nie została jeszcze potwierdzona.', 'Sprawdź tę ofertę ponownie'), 'pt': ('As ofertas dos comerciantes estão a ser atualizadas. A possibilidade de compra ainda não está confirmada.', 'Verificar novamente esta oferta'), 'ar': ('يجري تحديث عروض التجار. لم تتأكد إمكانية الشراء بعد.', 'تحقق من هذا العرض مرة أخرى'), 'hi': ('विक्रेताओं के ऑफ़र अपडेट हो रहे हैं। खरीद की उपलब्धता की अभी पुष्टि नहीं हुई है।', 'इस ऑफ़र को फिर से जाँचें')}
+def offer_update_notice(o,lang,delivery=""):
+    if not affiliate_pilot_enabled() or lang not in _OFFER_UPDATE_COPY:
+        return ""
+    if (str(o.get("merchant_id","")),o.get("market")) not in _AFFILIATE_PILOT_PARTNERS or o.get("currency")!="EUR":
+        return ""
+    if sync_status().get("networks",{}).get("awin",{}).get("state") not in ("cached","warming"):
+        return ""
+    from html import escape
+    message,label=_OFFER_UPDATE_COPY[lang]
+    href=localized_detail_href(product_path(o),lang,delivery)
+    return '<aside class="offer-update" role="status"><p>'+escape(message)+'</p><p><a href="'+escape(href,quote=True)+'">'+escape(label)+'</a></p></aside>'
+
 def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     from html import escape
     d=europe.DETAIL_I18N[lang]; ui=europe.STORE_I18N[lang]; card=europe.SHIP_CARD_I18N[lang]
@@ -2706,7 +2721,10 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
         parts.append('<section aria-label="'+safe(d["partner"])+'" class="affiliate-choice"><div class="affiliate-disclosure"><span class="affiliate-kicker">'+safe(CATALOG_PAGE_I18N[lang]["ad_badge"])+'</span><h2>'+safe(d["selected"])+'</h2><p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p></div><div class="affiliate-actions"><a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank" data-opt-in-url="'+consent+'" id="affiliate-offer-link" data-ac-awin-offer="" data-opt-out-url="'+declined+'">'+safe(d["offer"])+' →</a>'+locale_note+'</div></section>')
     elif commercial_ready() and (not delivery or country==delivery):
         parts.append('<p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p><a class="buy" href="'+safe(o["url"])+'" rel="sponsored noopener noreferrer" target="_blank">'+safe(d["offer"])+' →</a>')
-    else: parts.append('<p>'+safe(d["preview"])+'</p><p><a href="'+safe(catalog_href)+'">'+safe(d["all_offers"])+' →</a></p>')
+    else:
+        parts.append('<p>'+safe(d["preview"])+'</p>')
+        parts.append(offer_update_notice(o,lang,delivery))
+        parts.append('<p><a href="'+safe(catalog_href)+'">'+safe(d["all_offers"])+' →</a></p>')
     parts.append('</div></article>')
     guide=verified_buyer_guide(o,lang)
     if guide:
@@ -2777,6 +2795,7 @@ def public_product_page(o, catalogue=None, comparable=None,lang="de",delivery=""
     elif commercial_ready() and (not delivery or verified_delivery_country(o)==delivery): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
     else:
         parts.append('<p><strong>Produktvorschau:</strong> Dieses Angebot dient aktuell zur Information. Ein Partnerlink zum Kauf ist noch nicht verfügbar.</p>')
+        parts.append(offer_update_notice(o,"de",delivery))
         if affiliate_pilot_enabled(): parts.append('<p><a href="/produkte?buy=1">Aktuell kaufbare Partnerangebote ansehen →</a></p>')
     catalogue=approved_offers(scope="all") if catalogue is None else catalogue
     related=[p for p in catalogue if p["category"]==o["category"] and p["market"]==o["market"] and p["currency"]==o["currency"] and product_path(p)!=product_path(o)][:4]
