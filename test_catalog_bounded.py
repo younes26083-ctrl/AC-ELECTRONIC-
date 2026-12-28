@@ -1063,4 +1063,35 @@ class ReviewedPages59To60(unittest.TestCase):
         for raw in ("TVI Damen 2 in 1 Fahrradrock Kurze Gepolstert Radlerhose mit Tasche - Schwarz (ohne Sitzpolster) / EU L / Asien XL","TVI Damen 2 in 1 Fahrradrock Kurze Gepolstert Radlerhose mit Tasche - Schwarz (ohne Sitzpolster) / EU XS / Asien S"):
             for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
 
+
+class ReviewedRemaining57To60(unittest.TestCase):
+    def test_88_new_exact_labels_preserve_source_and_variants(self):
+        import europe
+        prefixes=("review57to58-","review57to58single-","review59to60single-")
+        selected={raw:val for raw,val in europe.CARD_LABEL_MATCHES.items() if val[0].startswith(prefixes)}
+        self.assertEqual(len(selected),88)
+        self.assertEqual(sum(v[0].startswith(prefixes[0]) for v in selected.values()),61)
+        self.assertEqual(sum(v[0].startswith(prefixes[1]) for v in selected.values()),17)
+        self.assertEqual(sum(v[0].startswith(prefixes[2]) for v in selected.values()),10)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        by_family={}
+        for raw,(family,variant) in selected.items():
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            by_family.setdefault(family,[]).append(raw)
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertNotEqual(label,raw)
+                self.assertNotIn("{v}",label)
+                self.assertEqual("ROCKBROS" in raw,"ROCKBROS" in label)
+                if variant:self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                for token in ("UV400","SPD","TVI","SHOWDOW","700C","W2M","SGD","SKN","SLT","MTB","96","UPF","520","490","460","175–190","170–185","160–175","43–44","41–42","39–40","45–46","XXL","2XL","3XL","4XL","XL"):
+                    if token in raw and not (token=="MTB" and lang in ("fr","ar","es")):
+                        self.assertIn(token,label,(raw,lang,token,label))
+        for group in by_family.values():
+            for lang in europe.LANGS:self.assertEqual(len({europe.localized_product_title(x,lang) for x in group}),len(group),(lang,group))
+        for raw in ('ROCKBROS Winter-Radanzug Jacke & Hose Leuchtendes Grün - 4XL / 3XL', 'ROCKBROS Winter-Radanzug Jacke & Hose Leuchtendes Grün - L / 3XL', 'ROCKBROS Winter-Radanzug Jacke & Hose Leuchtendes Grün - L / 4XL', 'ROCKBROS Winter-Radanzug Jacke & Hose Leuchtendes Grün - M / 2XL', 'ROCKBRSO Fahrradträger Tragbar Autodachträger Einfach zu installieren', 'Smarte Fahrradbrille mit Bluetooth: Elektronisch, Selbsttönend & Polarisiert - Grau -Polarisiert', 'Smarte Fahrradbrille mit Bluetooth: Elektronisch, Selbsttönend & Polarisiert - Rot -Polarisiert', 'Smarte Fahrradbrille mit Bluetooth: Elektronisch, Selbsttönend & Polarisiert - Schwarz -Selbsttönend', 'Solarrucksack Solar Rucksack 20L mit Flexiblem Abnehmbarem 10V 14W - Grün', 'SPIN-P2M 700C Trekkingräder - Farbverlauf Grün / 440"(M)', 'SPIN-P2M 700C Trekkingräder - Farbverlauf Rot / 440"(M)', 'SPIN-P2M 700C Trekkingräder - Farbverlauf Rot / 480"(L)', 'SPIN-P2M 700C Trekkingräder - Sandbeige / 400"(S)', 'SPIN-P2M 700C Trekkingräder - Sandbeige / 440"(M)', 'SPIN-P2M 700C Trekkingräder - Sandbeige / 480"(L)', 'SPIN-P2M 700C Trekkingräder - Weiß / 400"(S)', 'SPIN-P2M 700C Trekkingräder - Weiß / 440"(M)', 'SPIN-P2M 700C Trekkingräder - Weiß / 480"(L)', 'TVI Damen 2 in 1 Fahrradrock Kurze Gepolstert Radlerhose mit Tasche - Schwarz (ohne Sitzpolster) / EU L / Asien XL', 'TVI Damen 2 in 1 Fahrradrock Kurze Gepolstert Radlerhose mit Tasche - Schwarz (ohne Sitzpolster) / EU XS / Asien S'):
+            for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
+
 if __name__=="__main__": unittest.main()
