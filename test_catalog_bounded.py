@@ -44,6 +44,40 @@ class BoundedPreviewTests(unittest.TestCase):
                 finally:c.close();httpd.shutdown()
             self.assertEqual(row['title'],raw);self.assertEqual(row['url'],link)
 
+    def test_verified_merchant_variants_are_exact_and_all_language_surfaces(self):
+        import html, http.client, json, re, threading
+        from test_server import StartupPartnerTests
+        fx=StartupPartnerTests()
+        rows=[]
+        for i,((path,gtin,raw),labels) in enumerate(s._EXACT_VARIANT_TITLES.items(),500):
+            row=fx.member(gtin=gtin,title=raw,brand="ROCKBROS",offer_id="122456:"+str(i),url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(i))
+            self.assertEqual(s.product_path(row),path);self.assertEqual(labels['de'],raw);self.assertEqual(set(labels),set(s.europe.LANGS));rows.append(row)
+        self.assertEqual(len(rows),5)
+        ready=threading.Event();ready.set()
+        with patch.dict(os.environ,fx.config(),clear=True),patch.dict(s._sync_rows,{'awin':rows}),patch.dict(s._sync_state,{'awin':{'state':'ready'}}),patch.object(s,'_first_sync_complete',ready),patch.object(s,'_product_index',None),patch.object(s.europe,'record'):
+            for row in rows:
+                labels=s.verified_exact_titles(row);self.assertTrue(labels);self.assertTrue(s.affiliate_purchase_allowed(row))
+                for bad in (dict(row,gtin='0000000000000'),dict(row,shop='other'),dict(row,title=row['title']+' changed'),dict(row,merchant_id='17430'),dict(row,market='AT'),dict(row,currency='USD'),dict(row,_member=False),dict(row,checked_at='2020-01-01T00:00:00Z')):
+                    self.assertEqual(s.verified_exact_titles(bad),{})
+                for lang,label in labels.items():self.assertEqual(s.localized_offer_title(row,lang),label)
+            coverage=s.compute_title_coverage(rows)['eligible'];self.assertEqual(coverage['unique_products'],5)
+            for lang in s.europe.LANGS:
+                self.assertEqual(coverage['locales'][lang]['source_language_review' if lang=='de' else 'reviewed_translation'],5)
+            with s.ThreadingHTTPServer(('127.0.0.1',0),s.Handler) as httpd:
+                threading.Thread(target=httpd.serve_forever,daemon=True).start();c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
+                try:
+                    for lang in s.europe.LANGS:
+                        suffix='' if lang=='de' else '?lang='+lang
+                        c.request('GET','/produkte?buy=1&lang='+lang);r=c.getresponse();catalog=r.read().decode();self.assertEqual(r.status,200)
+                        for row in rows:
+                            label=s.verified_exact_titles(row)[lang];self.assertIn(html.escape(label),catalog)
+                            path=s.product_path(row);c.request('GET',path+suffix);r=c.getresponse();detail=r.read().decode();self.assertEqual(r.status,200)
+                            self.assertEqual(html.unescape(re.sub('<[^>]+>','',re.search(r'<h1>(.*?)</h1>',detail,re.S).group(1))),label)
+                            if lang!='de':self.assertIn('<bdi lang="de">'+html.escape(row['title'])+'</bdi>',detail)
+                            product=next(json.loads(x) for x in re.findall(r'<script type="application/ld\+json">(.*?)</script>',detail,re.S) if json.loads(x)['@type']=='Product')
+                            self.assertEqual(product['name'],label);self.assertEqual(product['gtin'],row['gtin']);self.assertIn('id="affiliate-offer-link"',detail)
+                finally:c.close();httpd.shutdown()
+
     def test_refresh_title_coverage_counts_exact_locale_and_owner_only(self):
         import contextlib,copy,http.client,io,json,threading
         from urllib.parse import urlencode
