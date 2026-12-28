@@ -452,4 +452,46 @@ function check(f){
                 self.assertEqual((row["market"],row["delivery"],row["currency"],row["action"],row["cards"]),("US","US","USD","/international",0))
                 self.assertTrue(row["noMatch"])
 
+    def test_reviewed_card_titles_fit_all_locales_mobile_desktop(self):
+        """Check reviewed card text and category hierarchy in every actual locale."""
+        import europe
+        chrome=next((q for name in ("google-chrome","chromium","chromium-browser") if (q:=shutil.which(name))),None)
+        if not chrome or (chrome=="/usr/bin/chromium" and not Path("/usr/lib/chromium/chromium").exists()):
+            if os.getenv("GITHUB_ACTIONS")=="true": self.fail("Chrome is required on CI runner")
+            self.skipTest("Local browser binary unavailable")
+        fixture=test_server.StartupPartnerTests()
+        names=list(europe.CARD_LABEL_MATCHES)+["Unreviewed model 991X"]
+        rows=[fixture.member(category="sports",title=name,gtin="",offer_id="122456:"+str(9000+i),
+              price_cents=1999+i,image_url="https://approved.example/product.png",
+              url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(9000+i)) for i,name in enumerate(names)]
+        with patch.dict(os.environ,fixture.config(AC_PREVIEW_IMAGE_HOSTS="approved.example"),clear=True),patch.object(s,"approved_offers",return_value=rows):
+            data=s.localized_storefront_data()
+        self.assertEqual(len(data["products"]),len(names))
+        script="""<script>const results={};function check(f){try{
+          const d=f.contentDocument,w=f.contentWindow,cards=[...d.querySelectorAll('.local-product')];
+          const fit=cards.every(c=>{const h=c.querySelector('.local-card-heading'),p=c.querySelector('.product-price'),t=c.querySelector('.local-buy');return !!(h&&p&&t)&&h.scrollHeight<=h.clientHeight+1&&c.scrollWidth<=c.clientWidth+1&&h.getBoundingClientRect().bottom<=p.getBoundingClientRect().top+1&&p.getBoundingClientRect().bottom<=t.getBoundingClientRect().top+1;});
+          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:cards.length,fit,office:cards.some(c=>c.dataset.category==='office'),protection:cards.some(c=>c.dataset.category==='sport-protection')};
+          }catch(error){results[f.id]={error:String(error)}}document.getElementById('out').textContent=JSON.stringify(results);
+        }</script>"""
+        wrapper='<!doctype html><html><body><pre id="out"></pre>'+script
+        fixture_image="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='640'%20height='941'%3E%3Crect%20width='640'%20height='941'%20fill='gray'/%3E%3C/svg%3E"
+        for lang in europe.LANGS:
+            page=html.escape(s.awin_consent.decorate(europe.render(lang,s.PUBLIC_URL,buyable=True,storefront=data),lang).decode().replace("https://approved.example/product.png",fixture_image).replace('loading="lazy"','loading="eager"'),quote=True)
+            for mode,width in (("phone",390),("desktop",1836)):
+                wrapper+='<iframe id="'+lang+'-'+mode+'" style="width:'+str(width)+'px;height:720px;border:0" onload="check(this)" srcdoc="'+page+'"></iframe>'
+        wrapper+='</body></html>'
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"reviewed-card.html";path.write_text(wrapper)
+            result=subprocess.run([chrome,"--headless","--disable-gpu","--no-sandbox","--disable-background-networking","--no-first-run","--window-size=1900,1000","--user-data-dir="+str(Path(td)/"profile"),"--virtual-time-budget=10000","--dump-dom",path.as_uri()],capture_output=True,text=True,timeout=70,check=True)
+        import re
+        match=re.search(r'<pre id="out">(.*?)</pre>',result.stdout,re.S)
+        self.assertIsNotNone(match)
+        data=json.loads(html.unescape(match.group(1)))
+        self.assertEqual(set(data),{lang+"-"+mode for lang in europe.LANGS for mode in ("phone","desktop")})
+        for mode,row in data.items():
+            self.assertNotIn("error",row,(mode,row))
+            self.assertLessEqual(row["scroll"],row["inner"],mode)
+            self.assertEqual(row["count"],len(names),mode)
+            for key in ("fit","office","protection"):self.assertTrue(row[key],(mode,key,row))
+
 if __name__=="__main__": unittest.main()
