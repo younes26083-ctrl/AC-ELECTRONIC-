@@ -786,7 +786,7 @@ class RecoveredFamilyBatchTests(unittest.TestCase):
 class NextReviewCohorts(unittest.TestCase):
     def test_catalogue_review_19_to_24_exact(self):
         import europe
-        groups={"review19-20-":65,"review21-22-":70,"review23-24-":69}
+        groups={"review19-20-":65,"review21-22-":70,"review23-24-":76}  # Seven exact continuation variants from pages 25–26.
         count=0
         for prefix,expected in groups.items():
             batch={raw:(family,v) for raw,(family,v) in europe.CARD_LABEL_MATCHES.items() if family.startswith(prefix)}
@@ -809,6 +809,40 @@ class NextReviewCohorts(unittest.TestCase):
             for raws in by_family.values():
                 for lang in europe.LANGS:
                     self.assertEqual(len(set(europe.localized_product_title(raw,lang) for raw in raws)),len(raws),(lang,raws))
-        self.assertEqual(count,204)
+        self.assertEqual(count,211)
+
+class ReviewedPages25To30(unittest.TestCase):
+    def test_reviewed_exact_regional_dimensions_and_continuations(self):
+        import europe
+        prefixes={"review25-26-":77,"review27-28-":72,"review29-30-":87}
+        selected={}
+        for prefix,expected in prefixes.items():
+            batch={raw:(family,v) for raw,(family,v) in europe.CARD_LABEL_MATCHES.items() if family.startswith(prefix)}
+            self.assertEqual(len(batch),expected)
+            selected.update(batch)
+        balaclava_prefix="Qunature Sturmhaube Winter Warme Balaclava Thermo Winddichte Sturmmaske Skimaske - "
+        for variant in ("Grün / M","Rosa / L","Rosa / M","Schwarz / L","Schwarz / M","White / L","White / M"):
+            raw=balaclava_prefix+variant
+            self.assertEqual(europe.CARD_LABEL_MATCHES[raw],("review23-24-f18",variant))
+            selected[raw]=europe.CARD_LABEL_MATCHES[raw]
+        self.assertEqual(len(selected),243)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        by_family={}
+        for raw,(family,variant) in selected.items():
+            by_family.setdefault(family,[]).append(raw)
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            self.assertIn(variant,europe.CARD_LABEL_VARIANTS)
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertTrue(label and label!=raw,(raw,lang,label))
+                self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+                self.assertNotIn("{v}",label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                for token in ("Qunature","EVA","4D","T500","SPD-SL/Look KEO","SHIMANO TIAGRA R4700","ROAD TO SKY","ROCKBROS","TLS005","SBR","700C*440","700C*473","100", "50-58", "40-48"):
+                    if token in raw:self.assertIn(token,label,(raw,lang,token))
+        for raws in by_family.values():
+            for lang in europe.LANGS:
+                self.assertEqual(len(set(europe.localized_product_title(r,lang) for r in raws)),len(raws),(lang,raws))
 
 if __name__=="__main__": unittest.main()
