@@ -661,7 +661,7 @@ class BoundedPreviewTests(unittest.TestCase):
 class ReviewedFamilyBatchTests(unittest.TestCase):
     def test_exact_variant_batch_all_locales(self):
         import europe
-        batch={raw:(family,v) for raw,(family,v) in europe.CARD_LABEL_MATCHES.items() if family.startswith("batch-") and not family.startswith("batch-second-")}
+        batch={raw:(family,v) for raw,(family,v) in europe.CARD_LABEL_MATCHES.items() if family.startswith("batch-") and not family.startswith(("batch-second-","batch-third-","batch-fourth-"))}
         self.assertEqual(len(batch),49)
         self.assertEqual(len({f for f,v in batch.values()}),24)
         self.assertFalse(set(batch)&set(europe.TITLE_MATCHES))
@@ -701,6 +701,56 @@ class ReviewedSecondFamilyBatchTests(unittest.TestCase):
                 self.assertNotIn("{v}",label)
                 self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
                 for token in ("Elastic Interface®","ROCKBROS","SHOWDOW","TT-16","UV400","CO2","Presta","Schrader","USB","PC+ABS","Magic Arm","Brompton","SP204","EVA","PSI","9/16","BMX"):
+                    if token in raw:self.assertIn(token,label,(raw,lang,token))
+                if variant:
+                    self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+        for names in by_family.values():
+            for lang in europe.LANGS:
+                self.assertEqual(len(set(europe.localized_product_title(raw,lang) for raw in names)),len(names),(lang,names))
+
+class ReviewedThirdFamilyBatchTests(unittest.TestCase):
+    def test_exact_variant_batch_all_locales(self):
+        import europe
+        batch={raw:(family,v) for raw,(family,v) in europe.CARD_LABEL_MATCHES.items() if family.startswith("batch-third-")}
+        self.assertEqual(len(batch),95)
+        self.assertEqual(len({f for f,v in batch.values()}),23)
+        self.assertFalse(set(batch)&set(europe.TITLE_MATCHES))
+        by_family={}
+        for raw,(family,variant) in batch.items():
+            by_family.setdefault(family,[]).append(raw)
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertTrue(label and label!=raw,(raw,lang))
+                self.assertNotIn("{v}",label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                for token in ("Elastic Interface®","ROCKBROS","SHOWDOW","TT-16","UV400","CO2","Presta","Schrader","USB","PC+ABS","Magic Arm","Brompton","Thinsulate","3D","9/16"):
+                    if token in raw:self.assertIn(token,label,(raw,lang,token))
+                if variant:
+                    self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+        for names in by_family.values():
+            for lang in europe.LANGS:
+                self.assertEqual(len(set(europe.localized_product_title(raw,lang) for raw in names)),len(names),(lang,names))
+
+class ReviewedFourthFamilyBatchTests(unittest.TestCase):
+    def test_exact_variant_batch_all_locales(self):
+        import europe
+        batch={raw:(family,v) for raw,(family,v) in europe.CARD_LABEL_MATCHES.items() if family.startswith("batch-fourth-")}
+        self.assertEqual(len(batch),100)
+        self.assertEqual(len({f for f,v in batch.values()}),16)
+        self.assertFalse(set(batch)&set(europe.TITLE_MATCHES))
+        by_family={}
+        for raw,(family,variant) in batch.items():
+            by_family.setdefault(family,[]).append(raw)
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertTrue(label and label!=raw,(raw,lang))
+                self.assertNotIn("{v}",label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                for token in ("Elastic Interface®","ROCKBROS","SHOWDOW","TT-16","UV400","CO2","Presta","Schrader","USB","PC+ABS","Magic Arm","Brompton","NR3","SPD-SL","Look KEO","UV400","HD"):
                     if token in raw:self.assertIn(token,label,(raw,lang,token))
                 if variant:
                     self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
