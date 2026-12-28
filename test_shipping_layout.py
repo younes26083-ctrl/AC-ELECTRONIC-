@@ -463,7 +463,7 @@ function check(f){
         names=[raw for raw,(family,_) in europe.CARD_LABEL_MATCHES.items() if not family.startswith(("batch-","review"))]
         # Stress-test the longest title from each latest verified cohort in all ten
         # locales, while retaining every original layout fixture and fallback.
-        for prefix in ("review13-14-","review15-16-","review17-18-","review19-20-","review21-22-","review23-24-","review25-26-","review27-28-","review29-30-","review31-","review33-","review35-","review31to36-extra-","review37to40-","review37to40single-","review41to44-","review41to44single-","review45to48-","review45to48single-","review49to52-","review49to52single-","review53to54-","review55to56-","review59to60-","review57to58-","review57to58single-","review59to60single-","review61to63-","reviewresidual1-"):
+        for prefix in ("review13-14-","review15-16-","review17-18-","review19-20-","review21-22-","review23-24-","review25-26-","review27-28-","review29-30-","review31-","review33-","review35-","review31to36-extra-","review37to40-","review37to40single-","review41to44-","review41to44single-","review45to48-","review45to48single-","review49to52-","review49to52single-","review53to54-","review55to56-","review59to60-","review57to58-","review57to58single-","review59to60single-","review61to63-","reviewresidual1-","reviewresidual2-"):
             candidates=[raw for raw,(family,_) in europe.CARD_LABEL_MATCHES.items() if family.startswith(prefix)]
             self.assertTrue(candidates,prefix)
             names.append(max(candidates,key=lambda raw:max(len(europe.localized_product_title(raw,lang)) for lang in europe.LANGS)))
