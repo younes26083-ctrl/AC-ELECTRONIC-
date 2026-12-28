@@ -991,4 +991,28 @@ class ReviewedRemainingPages49To52(unittest.TestCase):
                 for token in ("ROCKBROS","CNC","TPU","PVC","UV400","PP5","AS240 Pro","80 PSI","SPD","SV/AV","Presta","Schrader","360°","5000","2XL","XXL","2024"):
                     if token in raw:self.assertIn(token,label,(raw,lang,token,label))
 
+
+class ReviewedPages53To54(unittest.TestCase):
+    def test_83_exact_titles_preserve_variants_and_source(self):
+        import europe
+        selected={raw: val for raw,val in europe.CARD_LABEL_MATCHES.items() if val[0].startswith("review53to54-")}
+        self.assertEqual(len(selected),83)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        by_family={}
+        for raw,(family,variant) in selected.items():
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            by_family.setdefault(family,[]).append(raw)
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertNotEqual(label,raw)
+                self.assertNotIn("{v}",label)
+                if variant:self.assertIn(europe.CARD_LABEL_VARIANTS[variant][europe.CARD_LABEL_LANGS.index(lang)],label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                for token in ("ROCKBROS","TVI","Thermo-Sensitiv","T700","SHIMANO","TPU","MTB","Lock-on","2XL","XXL","XL/2XL","XL/XXL"):
+                    if token in raw and token not in ("MTB","Lock-on"):
+                        self.assertIn(token,label,(raw,lang,token,label))
+        for group in by_family.values():
+            for lang in europe.LANGS:self.assertEqual(len({europe.localized_product_title(r,lang) for r in group}),len(group),(lang,group))
+
 if __name__=="__main__": unittest.main()
