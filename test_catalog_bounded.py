@@ -1278,4 +1278,61 @@ class ReviewedResidualFourthBatch(unittest.TestCase):
         for raw in ('Mini Fahrradklingel 100dB für mehr Sicherheit - Rot', 'Mini Fahrradklingel 100dB für mehr Sicherheit - Schwarz', 'Mini Fahrradklingel 100dB für mehr Sicherheit - Ti', 'Motorradtaschen 100% Wasserdicht 5L, Seitentasche Motorrad mit Schultergurt', 'Oberrohrtasche 1 L Vollständig Reflektierend Weiß/Orange - Orange', 'Oberrohrtasche 1 L Vollständig Reflektierend Weiß/Orange - Silberweiß', 'Polarisierte Überbrille für MTB und Rennrad - Hell Schwarz', 'Qunature Jugend Skibrille für Kinder & Eltern - Orange / Klei', 'Qunature Jugend Skibrille für Kinder & Eltern - Orange / Mittlere', 'Qunature Jugend Skibrille für Kinder & Eltern - Weiß / Mittlere', 'Qunature Leichtgewichtige Eispickel für Wander - L', 'Qunature Leichtgewichtige Eispickel für Wander - M', 'Qunature Leichtgewichtige Eispickel für Wander - S', 'Qunature Live Shield – EAS Rückenprotektor verstellbare Jacke - EU size L (Asian Size XL)', 'Qunature Live Shield – EAS Rückenprotektor verstellbare Jacke - EU size M (Asian Size L)', 'Qunature Live Shield – EAS Rückenprotektor verstellbare Jacke - EU size XS (Asian Size S)', 'Qunature Ski-Trainingsrucksack Ski Snowboardgeschirr'):
             for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
 
+
+class ReviewedResidualFifthBatch(unittest.TestCase):
+    def test_40_exact_titles_and_4_holds(self):
+        import europe,re
+        selected={raw:val for raw,val in europe.CARD_LABEL_MATCHES.items() if val[0].startswith("reviewresidual5-")}
+        self.assertEqual(len(selected),40)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        for raw,(family,variant) in selected.items():
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            self.assertFalse(variant)
+            nums={x.replace(",",".") for x in re.findall(r"\d+(?:[.,]\d+)?",raw)}
+            for lang in europe.LANGS:
+                if lang=="de":continue
+                label=europe.localized_product_title(raw,lang)
+                self.assertNotEqual(label,raw)
+                self.assertEqual("ROCKBROS" in raw,"ROCKBROS" in label)
+                self.assertNotIn("{v}",label)
+                self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                label_nums={x.replace(",",".") for x in re.findall(r"\d+(?:[.,]\d+)?",label)}
+                missing=nums-label_nums
+                if lang=="ar" and "1 Stück" in raw and "قطعة واحدة" in label:missing.discard("1")
+                self.assertFalse(missing,(raw,lang,missing,label))
+                for token in ("ROCKBROS","Qunature","AERIX","Darwin","FGD","FLR-W3","GRX","Gravis","Brompton","LK-79","SBR","UV400","2XL","3XL","4XL","XXL","XL","XS","700C","6H+"):
+                    if token in raw:self.assertIn(token,label,(raw,lang,token,label))
+        for group in (['Qunature UV400 Antifog Rahmenlose Skibrille - Lila', 'Qunature UV400 Antifog Rahmenlose Skibrille - Wasserblau'], ['Qunature UV400 Antifog Skibrille - Grau', 'Qunature UV400 Antifog Skibrille - Rosa', 'Qunature UV400 Antifog Skibrille - Schwarz', 'Qunature UV400 Antifog Skibrille - Weiß'], ['Qunature Verstellbare Weiche Ellenbogenschoner mit SBR Polster - EU size L (Asian Size XL)', 'Qunature Verstellbare Weiche Ellenbogenschoner mit SBR Polster - EU size XS (Asian Size S)'], ['Qunature Verstellbare Weiche Ellenbogenschoner/Knieschoner mit SBR Polster - EU size L (Asian Size XL)', 'Qunature Verstellbare Weiche Ellenbogenschoner/Knieschoner mit SBR Polster - EU size XS (Asian Size S)'], ['Qunature Verstellbare Weiche Knieschoner mit SBR Polster - EU size L (Asian Size XL)', 'Qunature Verstellbare Weiche Knieschoner mit SBR Polster - EU size M (Asian Size L)', 'Qunature Verstellbare Weiche Knieschoner mit SBR Polster - EU size S (Asian Size M)', 'Qunature Verstellbare Weiche Knieschoner mit SBR Polster - EU size XS (Asian Size S)'], ['Qunature Wanderstöcke Kinder, 51–100 cm verstellbar Trekkingstöcke, Aluminium 1 Stück - Grün', 'Qunature Wanderstöcke Kinder, 51–100 cm verstellbar Trekkingstöcke, Aluminium 1 Stück - Olivgrün'], ['Qunature Warme Strick-Beanie mit Ohrenschutz - beige', 'Qunature Warme Strick-Beanie mit Ohrenschutz - schwarz'], ['Radtrikot Herren Kurzarm Fahrradtrikot - 3XL', 'Radtrikot Herren Kurzarm Fahrradtrikot - XL'], ['Regenjacke Wasserdichte Atmungsaktiv Regenponcho Regenmantel Windjacke - Grau Weiß', 'Regenjacke Wasserdichte Atmungsaktiv Regenponcho Regenmantel Windjacke - Schwarz'], ['Rennrad MTB Fahrradklingel mit Doppel-Klopfer 180° drehbar - Kupferfarben', 'Rennrad MTB Fahrradklingel mit Doppel-Klopfer 180° drehbar - Schwarz'], ['Rennrad Sattel Fahrradsattel Ergonomisch Wasserabweisend - Braun', 'Rennrad Sattel Fahrradsattel Ergonomisch Wasserabweisend - Schwarz'], ['ROAD TO SKY 2-in-1 Fahrrad Flaschenhalter mit Reifenheber Leicht - Blau-Orange', 'ROAD TO SKY 2-in-1 Fahrrad Flaschenhalter mit Reifenheber Leicht - Schwarz']):
+            for lang in europe.LANGS:
+                self.assertEqual(len({europe.localized_product_title(raw,lang) for raw in group}),len(group),(lang,group))
+        for raw in ('Qunature Titanstahl Pfeife', 'ROAD TO SKY 100 % Wasserdicht Lenkertasche 2L - Blau', 'ROAD TO SKY 100 % Wasserdicht Lenkertasche 2L - Orange', 'ROAD TO SKY 100 % Wasserdicht Lenkertasche 2L Grün'):
+            for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
+
+
+class ReviewedResidualSeventhBatch(unittest.TestCase):
+    def test_three_exact_titles_preserve_road_warning_and_variant(self):
+        import europe
+        selected={raw:val for raw,val in europe.CARD_LABEL_MATCHES.items() if val[0].startswith("reviewresidual7-")}
+        self.assertEqual(len(selected),3)
+        self.assertFalse(set(selected)&set(europe.TITLE_MATCHES))
+        road=[raw for raw in selected if "Nicht im Straßenverkehr verwenden" in raw]
+        self.assertEqual(len(road),2)
+        for raw,(family,variant) in selected.items():
+            self.assertEqual(europe.localized_product_title(raw,"de"),raw)
+            self.assertFalse(variant)
+            for lang in europe.LANGS:
+                label=europe.localized_product_title(raw,lang)
+                if lang!="de":
+                    self.assertNotEqual(label,raw)
+                    self.assertEqual("ROCKBROS" in raw,"ROCKBROS" in label)
+                    self.assertNotIn("{v}",label)
+                    self.assertEqual(europe.localized_product_title(raw+" OTHER MODEL",lang),raw+" OTHER MODEL")
+                if raw in road:
+                    self.assertIn({'de': 'Nicht im Straßenverkehr verwenden', 'en': 'Do not use in road traffic', 'fr': 'Ne pas utiliser dans la circulation routière', 'es': 'No utilizar en el tráfico vial', 'it': 'Non utilizzare nella circolazione stradale', 'nl': 'Niet gebruiken in het wegverkeer', 'pl': 'Nie używać w ruchu drogowym', 'pt': 'Não utilizar no trânsito rodoviário', 'ar': 'لا تستخدمه في حركة المرور على الطرق', 'hi': 'सड़क यातायात में उपयोग न करें'}[lang],label)
+                    if "*2" in raw:self.assertIn("2",label)
+        for lang in europe.LANGS:
+            self.assertNotEqual(europe.localized_product_title(road[0],lang),europe.localized_product_title(road[1],lang))
+        for raw in ('ROCKBROS Fahrradsattel Atmungsaktiv Sattelbezug Regenschutz Rot/Blau - Rot', 'ROCKBROS Rahmen Box Abschließbare Fahrradbox Niemals Verformen/Sicher/Wasserdicht - Beige-Braun', 'ROCKBROS Rahmen Box Abschließbare Fahrradbox Niemals Verformen/Sicher/Wasserdicht - Blau-Orange', 'ROCKBROS Regen-Set Wasserdicht Atmungsaktiv - L / 4XL'):
+            for lang in europe.LANGS:self.assertEqual(europe.localized_product_title(raw,lang),raw)
+
 if __name__=="__main__": unittest.main()
