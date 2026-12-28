@@ -259,9 +259,18 @@ def product_image_url(value):
     except ValueError: return ""
 
 CATEGORY_NAMES={"electronics":"Elektronik / Electronics","fashion":"Mode & Accessoires / Fashion","home":"Wohnen & Haushalt / Home","garden":"Garten / Garden","sports":"Sport & Freizeit / Sports","tools":"Werkzeug & DIY / Tools","beauty":"Beauty & Pflege / Beauty","books":"Bücher & Medien / Books","office":"Büro & Schule / Office","kids":"Spielzeug & Familie / Family","pets":"Haustierbedarf / Pets","auto":"Auto & Zubehör / Automotive","food":"Lebensmittel / Food","other":"Weitere Produkte / More"}
+def semantic_card_category(title, fallback):
+    # Merchant vertical is not evidence that an explicit stationery product is sporting goods.
+    # Do not infer "notebook" alone: it may mean a laptop.
+    name=" ".join(str(title).casefold().split())
+    if re.search(r"\b(?:notizblock|haftnotizen|sticky notes|sticky-note pad|bloc de notes adhésives|bloc de notas adhesivas)\b",name):return "office"
+    return fallback
+
 def catalog_category(title, shop, fallback):
     import re, unicodedata
     name = " ".join(unicodedata.normalize("NFKC", title).casefold().split())
+    corrected=semantic_card_category(name,fallback)
+    if corrected!=fallback:return corrected
     if name in {"shipping protection", "versandschutz", "shipping insurance"}:
         return None
     if re.search(r"\b(abito donna|costume triangolo|décolleté|decolletè|pantalone donna)\b", name):
@@ -903,6 +912,7 @@ def approved_offers(query="",scope="eur"):
             u=urlsplit(url)
             if u.scheme!="https" or u.hostname not in hosts or u.username or u.password or u.port not in (443,None): continue
         except (ValueError,TypeError,AttributeError): continue
+        cat=semantic_card_category(title,cat)
         if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
         found.append({"gtin":g,"offer_id":offer_id,"merchant_id":str(o.get("merchant_id","")),"_member":id(o) in live_row_ids and o.get("_member") is True,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":currency,"url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"supplier_description":verified_text(o.get("supplier_description"),1201) if id(o) in live_row_ids and (not auto or o.get("_member") is True) else "","market":o.get("market","DE"),"shipping_country":o.get("shipping_country","") if id(o) in live_row_ids and o.get("_member") is True and o.get("shipping_country") in ("DE","AT") else "","shipping_method":verified_text(o.get("shipping_method"),80) if id(o) in live_row_ids and o.get("_member") is True else "","delivery_time":verified_text(o.get("delivery_time"),80) if id(o) in live_row_ids and o.get("_member") is True else "","stock_status":"in_stock" if id(o) in live_row_ids and o.get("_member") is True and o.get("stock_status")=="in_stock" else "","checked_at":checked.astimezone(timezone.utc).isoformat()})
     return sorted(found,key=lambda o:(o["currency"],o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
@@ -1479,8 +1489,8 @@ def preview_campaign(total=None, compact=False):
 # Rules are ordered so accessories with "Rennrad" etc. do not become bicycles.
 SPORT_GROUP_RULES=(
     ("sport-bags","Taschen & Transport",r"tasche|rucksack|pannier|saddlebag|handlebar bag|bike bag|gepäckträger|transportkorb"),
-    ("sport-protection","Helme, Brillen & Zubehör",r"helm|brille|goggle|protektor|visor|helmet|schutzpolster"),
-    ("sport-clothing","Radbekleidung & Handschuhe",r"handschuh|trikot|fahrradjack|radjack|radlerhose|radhose|radweste|socken|baselayer|jersey|cycling gloves|armwärmer|beinwärmer|schuhüber|radschuh|cycling clothing"),
+    ("sport-protection","Helme, Brillen & Zubehör",r"helm|brille|goggle|protektor|visor|helmet|schutzpolster|kurzsichtige fassungen"),
+    ("sport-clothing","Sportbekleidung & Handschuhe",r"handschuh|trikot|fahrradjack|radjack|radlerhose|radhose|radweste|socken|baselayer|jersey|cycling gloves|armwärmer|beinwärmer|schuhüber|radschuh|cycling clothing"),
     ("sport-tools","Pumpen, Werkzeug & Pflege",r"pumpe|pump|werkzeug|tools? kit|reparatur|ratsche|flickzeug|fahrradreiniger|kettenöl|reifendicht"),
     ("sport-tech","Licht, Navigation & Zubehör",r"fahrradlicht|rücklicht|frontlicht|beleuchtung|fahrradcomputer|radcomputer|tachometer|tacho|gps|kamera|headlight|taillight|computer mount"),
     ("sport-parts","Fahrradteile & Zubehör",r"pedal|bremse|brems|schaltwerk|schalthebel|kettenblatt|kurbel|sattel|lenker|vorbau|gabel|rahmen|reifen|schlauch|ventil|flaschenhalter|flasche|klingel|schloss|ständer|halter|griff|nabe|speiche|felge|kassette|kette|schutzblech|bicycle parts|bike lock|bike mount"),
@@ -1492,7 +1502,7 @@ GROUP_LABELS={key:label.split(" / ")[0] for key,label in CATEGORY_NAMES.items()}
 GROUP_LABELS.update(SPORT_GROUP_LABELS)
 
 def catalog_group(o):
-    key=o.get("category","other")
+    key=semantic_card_category(o.get("title",""),o.get("category","other"))
     if key!="sports": return key if key in CATEGORY_NAMES else "other"
     title=o.get("title","").casefold()
     for group,_,pattern in SPORT_GROUP_RULES:
@@ -1777,7 +1787,7 @@ def international_catalog_page(params,pending=False,full=False):
         parts.append('<article class="product" data-currency="'+escape(o["currency"],quote=True)+'" data-market="'+escape(o["market"],quote=True)+'" data-delivery="'+escape(destination or "",quote=True)+'">')
         if image: parts.append('<a class="photo" href="'+path+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+escape(image,quote=True)+'" alt="'+title+'"></a>')
         eligible=affiliate_purchase_allowed(o)
-        parts.append('<small>'+escape(copy["market_card"])+': <bdi>'+escape(country_ui_label(o["market"],lang))+'</bdi> · <bdi>'+escape(o["shop"])+'</bdi></small><h2>'+title+'</h2>'+title_note+'<strong class="price"><bdi>'+escape(catalog_source_price(o["price_cents"],o["currency"],lang))+'</bdi></strong><small>'+escape("Preis laut Händlerdaten" if lang=="de" else storefront["source_price"])+'</small><small>'+escape(copy["delivery_card"])+': <bdi>'+escape(country_ui_label(destination,lang) if destination else copy["unconfirmed"])+'</bdi></small>'+europe.compact_shipping_html(shipping_quote(o),lang))
+        parts.append('<small class="product-category">'+escape(europe.LOCAL_GROUPS[lang][catalog_group(o)])+'</small><small>'+escape(copy["market_card"])+': <bdi>'+escape(country_ui_label(o["market"],lang))+'</bdi> · <bdi>'+escape(o["shop"])+'</bdi></small><h2>'+title+'</h2>'+title_note+'<strong class="price"><bdi>'+escape(catalog_source_price(o["price_cents"],o["currency"],lang))+'</bdi></strong><small>'+escape("Preis laut Händlerdaten" if lang=="de" else storefront["source_price"])+'</small><small>'+escape(copy["delivery_card"])+': <bdi>'+escape(country_ui_label(destination,lang) if destination else copy["unconfirmed"])+'</bdi></small>'+europe.compact_shipping_html(shipping_quote(o),lang))
         if affiliate_pilot_enabled() and not eligible:
             parts.append('<small><strong>'+escape(page_copy["preview_badge"])+'</strong></small>')
         if eligible:
@@ -1829,7 +1839,7 @@ def localized_storefront_data():
     products=[]
     for o in sample:
         images=preview_image_list(o)
-        products.append(dict(title=o["title"],shop=o["shop"],market=o["market"],category=o.get("category","other") if o.get("category","other") in CATEGORY_NAMES else "other",path=product_path(o),
+        products.append(dict(title=o["title"],shop=o["shop"],market=o["market"],category=catalog_group(o),path=product_path(o),
                              price_cents=o["price_cents"],image=images[0] if images else "",stamp=o["checked_at"],
                              shipping_quote=shipping_quote(o),verified_titles=verified_bottle_titles(o)))
     return dict(groups=groups,products=products,home_total=total)
@@ -1854,12 +1864,14 @@ def public_catalog(offers=None, *, category_section=""):
     if not offers:
         parts.append('<p>Derzeit werden aktuelle Angebote synchronisiert. Bitte laden Sie die Seite erneut, sobald aktuelle Angebote vorliegen.</p>')
     else:
-        categories={str(o.get("category","other")) for o in offers[:PUBLIC_CATALOG_LIMIT]}
+        category_for=lambda o: catalog_group(o) if affiliate_pilot_enabled() else semantic_card_category(o["title"],o.get("category","other"))
+        labels=GROUP_LABELS if affiliate_pilot_enabled() else CATEGORY_NAMES
+        categories={str(category_for(o)) for o in offers[:PUBLIC_CATALOG_LIMIT]}
         markets=sorted({str(o.get("market","DE")) for o in offers if re.fullmatch(r"[A-Z]{2}",str(o.get("market","DE")))})
         market_options=['<option value="all">Alle Märkte / All markets</option>']+['<option value="'+escape(m,quote=True)+'">'+escape(m)+'</option>' for m in markets]
         options=['<option value="all">Alle Kategorien / All categories</option>']
         for key in sorted(categories):
-            options.append('<option value="'+escape(key,quote=True)+'">'+escape(CATEGORY_NAMES.get(key,key))+'</option>')
+            options.append('<option value="'+escape(key,quote=True)+'">'+escape(labels.get(key,key))+'</option>')
         parts.append('<div class="catalog-controls"><label>Produktsuche / Search<input id="product-search" type="search" placeholder="Produkt oder Händler suchen…" autocomplete="off"></label><label>Kategorie / Category<select id="product-category">'+''.join(options)+'</select></label><label>Händlermarkt / Merchant market<select id="product-market">'+''.join(market_options)+'</select></label><label>Sortieren / Sort<select id="product-sort"><option value="default">Empfohlen</option><option value="price-asc">Preis aufsteigend</option><option value="price-desc">Preis absteigend</option><option value="name">Name A–Z</option></select></label></div><p id="catalog-status" role="status" aria-live="polite"></p><div class="live-product-grid" id="product-grid">')
         for o in offers[:PUBLIC_CATALOG_LIMIT]:
             price=o["price_cents"]
@@ -1870,13 +1882,13 @@ def public_catalog(offers=None, *, category_section=""):
             stamp=escape(o["checked_at"])
             images=preview_image_list(o)
             image=images[0] if images else ""
-            category=str(o.get("category","other"))
+            category=str(category_for(o))
             parts.append('<article class="live-product" data-market="'+escape(str(o.get("market","DE")),quote=True)+'" data-category="'+escape(category,quote=True)+'" data-price="'+str(price)+'" data-name="'+escape(o["title"],quote=True)+'" data-id="'+product_path(o)+'">')
             if image:
                 parts.append('<div class="live-image">'+editorial_picture(o)+'</div>')
             else:
                 parts.append('<div class="live-image no-photo">Produktbild nicht verfügbar</div>')
-            parts.append('<span class="product-category">'+escape(CATEGORY_NAMES.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3><a href="'+product_path(o)+'">'+title+'</a></h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong>'+shipping_card_html(o)+'<small>Datenstand: '+stamp+'</small>')
+            parts.append('<span class="product-category">'+escape(labels.get(category,category))+'</span><span class="market">'+region+' · '+shop+'</span><h3><a href="'+product_path(o)+'">'+title+'</a></h3><strong class="live-price">'+f'{price//100},{price%100:02d} €'+'</strong>'+shipping_card_html(o)+'<small>Datenstand: '+stamp+'</small>')
             parts.append('<a class="detail-link" href="'+product_path(o)+'">Produktdetails / Details</a><div class="card-actions"><button type="button" class="save-product" aria-pressed="false">♡ Merken</button><label><input type="checkbox" class="compare-check"> Vergleichen</label></div>')
             if affiliate_purchase_allowed(o):
                 parts.append('<small>Werbung · Kauf beim Händler</small><a class="live-buy" href="'+product_path(o)+'">Jetzt kaufen</a>')
@@ -2529,7 +2541,7 @@ def compute_title_coverage(offers):
         result["duplicate_rows"]+=len(sets["eligible"])+len(sets["preview_only"])-1
         signature=title_identity_signature(o);conflict=any(title_identity_signature(row)!=signature for row in rows[1:])
         if conflict:result["conflicting_paths"]+=1
-        title=o["title"]; exact=verified_bottle_titles(o) if not conflict else {}; mapped=title in europe.TITLE_MATCHES
+        title=o["title"]; exact=verified_bottle_titles(o) if not conflict else {}; mapped=title in europe.TITLE_MATCHES or title in europe.CARD_LABEL_MATCHES
         invalid_title=any(ord(c)<32 for c in title) or not any(c.isalnum() for c in title)
         candidate_reason=None
         for lang in europe.LANGS:
@@ -2543,7 +2555,7 @@ def compute_title_coverage(offers):
             result["locales"][lang][status]+=1
         if candidate_reason and len(result["candidate_examples"])<_TITLE_COVERAGE_EXAMPLES:
             result["candidate_examples"].append(safe_title_example(path,title,o.get("market"),candidate_reason))
-    return {"eligible":groups["eligible"],"preview_only":groups["preview_only"],"unique_total":len(by_path),"invalid_rows_without_path":invalid,"registry_title_keys":len(europe.TITLE_MATCHES),"metric":"source_title_registry_only_not_live_render_or_description_coverage"}
+    return {"eligible":groups["eligible"],"preview_only":groups["preview_only"],"unique_total":len(by_path),"invalid_rows_without_path":invalid,"registry_title_keys":len(set(europe.TITLE_MATCHES)|set(europe.CARD_LABEL_MATCHES)),"metric":"source_title_registry_only_not_live_render_or_description_coverage"}
 
 def refresh_title_coverage():
     global _title_coverage
@@ -2663,7 +2675,7 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     else: parts.append('<p>'+safe(d["missing"])+'</p>')
     parts.append('</div><div><p>'+safe(cat)+'</p><h1><bdi>'+safe(name)+'</bdi></h1>')
     if name==raw: parts.append('<small class="source-title-note">'+safe(card["original"])+'</small>')
-    elif verified_bottle_titles(o): parts.append('<small class="source-title-note">'+safe(card["original"])+': <bdi lang="de">'+safe(raw)+'</bdi></small>')
+    elif verified_bottle_titles(o) or raw in europe.CARD_LABEL_MATCHES: parts.append('<small class="source-title-note">'+safe(card["original"])+': <bdi lang="de">'+safe(raw)+'</bdi></small>')
     if o.get("brand"): parts.append('<p>'+safe(d["brand"])+': <bdi>'+safe(o["brand"])+'</bdi></p>')
     parts.append('<p>'+safe(ui["merchant"])+': <bdi>'+safe(o["shop"])+'</bdi> · '+safe(d["market"])+': <bdi>'+safe(country_ui_label(str(o.get("market","DE")),lang))+'</bdi></p>')
     stamp=catalog_timestamp(o.get("checked_at"))
@@ -2754,7 +2766,7 @@ def public_product_page(o, catalogue=None, comparable=None,lang="de",delivery=""
             parts.append('<button type="button" data-photo="'+escape(image,quote=True)+'" aria-label="Produktbild auswählen"><img loading="lazy" src="'+escape(image,quote=True)+'" alt="'+title+'" referrerpolicy="no-referrer"></button>')
         parts.append('</div><dialog id="photo-dialog"><form method="dialog"><button>Schließen</button></form><img id="zoom-image" alt="'+title+'" referrerpolicy="no-referrer"></dialog>')
     else: parts.append('<p>Produktbild nicht verfügbar</p>')
-    parts.append('</div><div><p>'+escape(CATEGORY_NAMES.get(o["category"],o["category"]))+'</p><h1>'+title+'</h1>')
+    parts.append('</div><div><p>'+escape(GROUP_LABELS.get(catalog_group(o),o["category"]) if affiliate_pilot_enabled() else CATEGORY_NAMES.get(o["category"],o["category"]))+'</p><h1>'+title+'</h1>')
     if o.get("brand"): parts.append('<p>Marke: '+escape(o["brand"])+'</p>')
     stamp=catalog_timestamp(o.get("checked_at"))
     price_date=stamp.astimezone(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y, %H:%M Uhr (deutsche Zeit)") if stamp else "nicht bekannt"
