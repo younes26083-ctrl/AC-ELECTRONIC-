@@ -332,7 +332,16 @@ header>div{padding:14px 0;gap:14px}.logo{color:#142439;font-size:1.45rem;letter-
 @media(max-width:820px){.local-header-search{order:3;flex-basis:100%}.local-catalog-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.local-catalog-controls label:first-child{grid-column:1/-1}.local-header-search button{padding-inline:12px}.shophero{grid-template-columns:1fr;gap:18px;padding:24px;min-height:auto}.shophero h1{font-size:clamp(2.25rem,7vw,3.4rem)}
 .department-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.department-card{font-size:.86rem;padding:12px 8px;gap:6px;min-height:116px}
 .local-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.local-product{padding:9px}.local-card-heading{min-block-size:6.7rem}.local-product h4{font-size:.84rem}.local-product .product-price{font-size:1.1rem}}
-@media(max-width:355px){.local-product-grid{grid-template-columns:1fr}.shophero{padding:18px}}
+/* Bound mobile grid/flex intrinsic widths, including long Arabic labels and fallback fonts. */
+@media(max-width:820px){
+ .shophero{grid-template-columns:minmax(0,1fr)}
+ .hero-copy,.local-catalog-head>* ,.local-categories,.local-samples,.local-resources,#compare-result{min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere}
+ .local-language,.local-header-search,.local-catalog-controls,#saved-products{min-inline-size:0;max-inline-size:100%}
+ .local-card-actions>* ,.shophero h1,.shophero p,.shophero .shop-primary,.local-catalog-head h2,.local-count{min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere}
+ .local-header-search button{flex:0 1 auto;min-inline-size:0;overflow-wrap:anywhere}
+ .local-catalog-controls input,.local-catalog-controls select{max-inline-size:100%}
+}
+@media(max-width:355px){.local-product-grid{grid-template-columns:minmax(0,1fr)}.shophero{padding:18px}}
 """
 
 def localized_price(cents, lang):

@@ -264,7 +264,8 @@ function check(f){
           const product=cards[0],photo=product.querySelector('.local-product-photo'),productImage=photo.querySelector('img'),box=photo.getBoundingClientRect(),pi=productImage.getBoundingClientRect(),price=product.querySelector('.product-price').getBoundingClientRect(),shipping=product.querySelector('.catalog-shipping').getBoundingClientRect(),cta=product.querySelector('.local-buy').getBoundingClientRect();
           const img=hero.querySelector('img'),caption=hero.querySelector('figcaption'),im=img.getBoundingClientRect(),fr=hero.getBoundingClientRect(),cr=caption?caption.getBoundingClientRect():{height:0},section=hero.closest('.shophero').getBoundingClientRect();
           const cp=d.getElementById('ac-awin-panel'),cy=d.getElementById('ac-awin-accept'),cn=d.getElementById('ac-awin-decline'),cs=d.getElementById('ac-awin-settings');
-          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,count:photos.length,products:cards.length,consentLang:cp.lang,consentDir:cp.dir,consentControls:!!(cy&&cn&&cs),
+          const overflow=[...d.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return (r.width>0&&(r.right>w.innerWidth+1||r.left< -1))&&!e.closest('.local-department-nav')}).slice(0,12).map(e=>({tag:e.tagName,className:typeof e.className==='string'?e.className:'',id:e.id,left:Math.round(e.getBoundingClientRect().left),right:Math.round(e.getBoundingClientRect().right),scroll:e.scrollWidth}));
+          results[f.id]={inner:w.innerWidth,scroll:d.documentElement.scrollWidth,overflow,count:photos.length,products:cards.length,consentLang:cp.lang,consentDir:cp.dir,consentControls:!!(cy&&cn&&cs),
             hero:hero.getBoundingClientRect().width>0, imageWidth:im.width,imageHeight:im.height,figureHeight:fr.height,captionHeight:cr.height,captionAbsent:!caption,heroHeight:section.height, art:photos.every(x=>w.getComputedStyle(x).backgroundSize==='400% 200%'&&x.getBoundingClientRect().width>0),
             resourcesClosed:!resources.open, backdrop:w.getComputedStyle(d.body).backgroundImage.includes("linear-gradient")&&w.getComputedStyle(d.body).backgroundImage.includes("rgb(248, 244, 237)"), direction:d.documentElement.dir, shippingLang:product.querySelector(".catalog-shipping").lang, shippingHeight:shipping.height, form:head.getAttribute('action')==='/produkte'&&head.querySelector('[name=buy]').value==='1',
             filtered, favorites, compare, descending, productPhotoHeight:box.height, productImageHeight:pi.height, productPhotoWidth:box.width, productImageWidth:pi.width, fit:w.getComputedStyle(productImage).objectFit==='contain', imageLoaded:productImage.naturalWidth===640&&productImage.naturalHeight===941, order:box.bottom<=price.top&&price.bottom<=shipping.top&&shipping.bottom<=cta.top};
@@ -288,7 +289,7 @@ function check(f){
         self.assertEqual(set(data),{lang+"-"+mode for lang in europe.LANGS for mode in ("phone","desktop")})
         for mode,row in data.items():
             self.assertNotIn("error",row,(mode,row))
-            self.assertLessEqual(row["scroll"],row["inner"],mode)
+            self.assertLessEqual(row["scroll"],row["inner"],(mode,row.get("overflow",[])))
             self.assertEqual(row["count"],8,mode)
             self.assertEqual(row["products"],8,mode)
             self.assertGreater(row["imageWidth"],100,mode)
