@@ -103,6 +103,7 @@ class DeliveryDestinationTests(unittest.TestCase):
                                 self.assertIn('id="ac-awin-panel"',body)
                 finally:c.close();httpd.shutdown()
 
+    @patch.object(s, "_GETGOODS_ACCESS_HOLD", False)  # healthy merchant fixture; production hold covered independently
     def test_real_http_route_keeps_merchant_market_separate_from_delivery(self):
         fx=test_server.StartupPartnerTests()
         config=fx.config()
@@ -314,3 +315,72 @@ class DeliveryDestinationTests(unittest.TestCase):
                 for key in ("previous","next"):
                     self.assertIn(">"+escape(copy[key])+"</a>",body)
                 if lang!="de":self.assertIn("&amp;lang="+lang,body)
+
+class WeraAustriaExactTitleTests(unittest.TestCase):
+    def test_twenty_reviewed_titles_and_unknown_variants(self):
+        from europe import CARD_LABEL_MATCHES, CARD_LABEL_LANGS, localized_product_title
+        rows = [(title, family) for title, (family, _) in CARD_LABEL_MATCHES.items()
+                if family.startswith("wera-at-verified20-")]
+        self.assertEqual(len(rows), 20)
+        for title, family in rows:
+            part = family.rsplit("-", 1)[-1]
+            self.assertEqual(localized_product_title(title, "de"), title)
+            for lang in CARD_LABEL_LANGS[1:]:
+                localized = localized_product_title(title, lang)
+                self.assertNotEqual(localized, title, (part, lang))
+                self.assertIn(part, localized)
+                self.assertIn("Wera", localized)
+                if "Steckschlüsseleinsatz" in title:
+                    self.assertIn(title.rsplit(" ", 1)[-1], localized)
+            self.assertEqual(localized_product_title(title + " X", "en"), title + " X")
+        # Feed identifiers and manufacturer EAN differ for these bits; no fuzzy registry entry.
+        for part in ("05066102001", "05066108001", "05066110001"):
+            self.assertFalse(any(part in title for title, _ in rows))
+
+    def test_exact_wrench_and_socket(self):
+        from europe import localized_product_title
+        wrench = "Wera 05003760001 6002 Joker Double Doppel-Maulschlüssel Schlüsselweite (Metrisch) 10 - 13 mm"
+        socket = "Wera 05004502001 Steckschlüsseleinsatz 5.5 mm 1 Stück 1/4"
+        self.assertEqual(localized_product_title(wrench, "en"),
+            "Wera 05003760001 6002 Joker Double – metric double open-end wrench, jaw sizes 10 and 13 mm")
+        self.assertEqual(localized_product_title(socket, "fr"),
+            "Wera 05004502001 douille de 5,5 mm, 1 pièce, entraînement 1/4″")
+
+class GetgoodsAccessHoldTests(unittest.TestCase):
+    def test_hold_preserves_identity_and_excludes_purchase_routes_all_languages(self):
+        import re
+        from html.parser import HTMLParser
+        from html import unescape
+        class Anchors(HTMLParser):
+            def __init__(self):
+                super().__init__(); self.links=[]
+            def handle_starttag(self,tag,attrs):
+                if tag=="a": self.links.append(dict(attrs))
+        fx=test_server.StartupPartnerTests()
+        row=fx.member(merchant_id="17430",market="AT",shop="getgoods DE",gtin="4013288173010",
+            title="Wera 05003760001 6002 Joker Double Doppel-Maulschlüssel Schlüsselweite (Metrisch) 10 - 13 mm",
+            shipping_country="AT",shipping_cents=695,stock_status="in_stock",
+            offer_id="17430:123",url="https://www.awin1.com/pclick.php?a=3184717&m=17430&p=123")
+        other=fx.member(gtin="709688666897",shipping_country="DE",
+            offer_id="122456:777",url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p=777")
+        ready=threading.Event();ready.set()
+        with patch.dict(os.environ,fx.config(),clear=True),patch.dict(s._sync_rows,{"awin":[row,other]}),patch.object(s,"_first_sync_complete",ready),patch.object(s,"_product_index",None):
+            self.assertTrue(s.getgoods_access_blocked(row))
+            self.assertFalse(s.affiliate_purchase_allowed(row))
+            self.assertTrue(s.affiliate_purchase_allowed(other))
+            self.assertNotIn(s.product_path(row),{s.product_path(o) for o in s.eligible_catalog_offers(s.approved_offers(scope="all"))})
+            for lang in s.europe.CARD_LABEL_LANGS:
+                page=s.public_product_page(row,[row,other],lang=lang).decode()
+                # Match actual anchor elements, not shared consent JavaScript.
+                parser=Anchors();parser.feed(page)
+                self.assertFalse(any("data-ac-awin-offer" in a or "m=17430" in a.get("href","") for a in parser.links))
+                self.assertIn(s.offer_access_notice(row,lang),unescape(page))
+                self.assertIn(s.PUBLIC_URL.rstrip("/")+s.product_path(row),page)
+                product=json.loads(re.findall(r'<script type="application/ld\+json">(.*?)</script>',page,re.S)[0])
+                self.assertEqual(product["gtin"],row["gtin"])
+                self.assertNotIn("offers",product)
+                listing=s.international_catalog_page({"buy":["1"],"market":["AT"],"delivery":["AT"],"lang":[lang]},full=True).decode()
+                self.assertNotIn(s.product_path(row),listing)
+                preview=s.international_catalog_page({"buy":["0"],"market":["AT"],"delivery":["AT"],"lang":[lang]},full=True).decode()
+                self.assertIn(s.product_path(row),preview)
+                self.assertIn(s.offer_access_notice(row,lang),unescape(preview))

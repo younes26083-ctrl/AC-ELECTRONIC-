@@ -225,6 +225,7 @@ class BoundedPreviewTests(unittest.TestCase):
                     _,blocked_de=get(path+'?delivery=MX');self.assertNotIn('id="affiliate-offer-link"',blocked_de);self.assertNotIn('class="buyer-guide"',blocked_de)
                 finally:c.close();httpd.shutdown()
 
+    @patch.object(s, "_GETGOODS_ACCESS_HOLD", False)  # healthy merchant fixture; production hold covered independently
     def test_awin_clickref_cohort_consent_partner_identity_and_report(self):
         from test_server import StartupPartnerTests
         from urllib.parse import parse_qs,urlsplit, urlencode
