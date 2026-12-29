@@ -3,6 +3,7 @@ import kaufhilfe
 import auswahl
 import europe
 import rockbros_enhanced
+import rockbros_stock_guard
 import awin_consent
 import awin_clickref
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -801,6 +802,10 @@ def refresh_cycle():
             continue
         try:
             rows=fetch()
+            # One fixed, bounded public merchant query for the exact known conflict.
+            # No per-request lookups and no changes to other merchant offers.
+            if affiliate_pilot_enabled() or commercial_ready():
+                rockbros_stock_guard.refresh(rows,_opener)
             with _sync_lock:
                 _sync_rows[name]=rows
                 _sync_state[name]={"state":"ok","count":len(rows),"eur_count":sum(o.get("currency")=="EUR" for o in rows),"international_count":sum(o.get("currency") in INTERNATIONAL_CURRENCIES for o in rows),"updated_at":datetime.now(timezone.utc).isoformat()}
@@ -914,7 +919,9 @@ def approved_offers(query="",scope="eur"):
         except (ValueError,TypeError,AttributeError): continue
         cat=semantic_card_category(title,cat)
         if not all(w in (title+" "+shop+" "+cat+" "+g).casefold() for w in query.casefold().split()): continue
-        found.append({"gtin":g,"offer_id":offer_id,"merchant_id":str(o.get("merchant_id","")),"_member":id(o) in live_row_ids and o.get("_member") is True,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":currency,"url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"supplier_description":verified_text(o.get("supplier_description"),1201) if id(o) in live_row_ids and (not auto or o.get("_member") is True) else "","market":o.get("market","DE"),"shipping_country":o.get("shipping_country","") if id(o) in live_row_ids and o.get("_member") is True and o.get("shipping_country") in ("DE","AT") else "","shipping_method":verified_text(o.get("shipping_method"),80) if id(o) in live_row_ids and o.get("_member") is True else "","delivery_time":verified_text(o.get("delivery_time"),80) if id(o) in live_row_ids and o.get("_member") is True else "","stock_status":"in_stock" if id(o) in live_row_ids and o.get("_member") is True and o.get("stock_status")=="in_stock" else "","checked_at":checked.astimezone(timezone.utc).isoformat()})
+        stock_state=rockbros_stock_guard.state(o)
+        stock_status=("out_of_stock" if stock_state=="out_of_stock" else "" if stock_state=="unverified" else "in_stock" if id(o) in live_row_ids and o.get("_member") is True and o.get("stock_status")=="in_stock" else "")
+        found.append({"gtin":g,"offer_id":offer_id,"merchant_id":str(o.get("merchant_id","")),"_member":id(o) in live_row_ids and o.get("_member") is True,"title":title,"shop":shop,"category":cat,"price_cents":p,"shipping_cents":s,"currency":currency,"url":url,"image_url":product_image_url(o.get("image_url")),"image_urls":image_list(o),"brand":verified_text(o.get("brand"),100),"supplier_description":verified_text(o.get("supplier_description"),1201) if id(o) in live_row_ids and (not auto or o.get("_member") is True) else "","market":o.get("market","DE"),"shipping_country":o.get("shipping_country","") if id(o) in live_row_ids and o.get("_member") is True and o.get("shipping_country") in ("DE","AT") else "","shipping_method":verified_text(o.get("shipping_method"),80) if id(o) in live_row_ids and o.get("_member") is True else "","delivery_time":verified_text(o.get("delivery_time"),80) if id(o) in live_row_ids and o.get("_member") is True else "","stock_status":stock_status,"checked_at":checked.astimezone(timezone.utc).isoformat()})
     return sorted(found,key=lambda o:(o["currency"],o["shipping_cents"] is None,o["price_cents"]+(o["shipping_cents"] or 0)))
 
 def international_offers(query=""):
@@ -929,7 +936,7 @@ def compare_offers(offers):
     groups={}
     for o in offers:
         # approved_offers has already checked the market, GTIN, currency and timestamp.
-        if o.get("currency","EUR")!="EUR" or not gtin_ok(o.get("gtin","")): continue
+        if rockbros_stock_guard.blocked(o) or o.get("currency","EUR")!="EUR" or not gtin_ok(o.get("gtin","")): continue
         key=o["gtin"].zfill(14)
         shop=" ".join(o["shop"].casefold().split())
         seller=groups.setdefault(key,{})
@@ -1171,7 +1178,7 @@ def affiliate_pilot_enabled():
             and preview_legal_ready()
             and os.getenv("AC_CATALOG_APPROVED")=="yes")
 def affiliate_purchase_allowed(o):
-    if not affiliate_pilot_enabled() or o.get("_member") is not True: return False
+    if not affiliate_pilot_enabled() or o.get("_member") is not True or rockbros_stock_guard.blocked(o): return False
     merchant=str(o.get("merchant_id",""))
     if (merchant,o.get("market")) not in _AFFILIATE_PILOT_PARTNERS: return False
     if o.get("currency")!="EUR" or not valid_product_link(o.get("url",""),merchant): return False
@@ -1788,6 +1795,9 @@ def international_catalog_page(params,pending=False,full=False):
         if image: parts.append('<a class="photo" href="'+path+'"><img loading="lazy" referrerpolicy="no-referrer" src="'+escape(image,quote=True)+'" alt="'+title+'"></a>')
         eligible=affiliate_purchase_allowed(o)
         parts.append('<small class="product-category">'+escape(europe.LOCAL_GROUPS[lang][catalog_group(o)])+'</small><small>'+escape(copy["market_card"])+': <bdi>'+escape(country_ui_label(o["market"],lang))+'</bdi> · <bdi>'+escape(o["shop"])+'</bdi></small><h2>'+title+'</h2>'+title_note+'<strong class="price"><bdi>'+escape(catalog_source_price(o["price_cents"],o["currency"],lang))+'</bdi></strong><small>'+escape("Preis laut Händlerdaten" if lang=="de" else storefront["source_price"])+'</small><small>'+escape(copy["delivery_card"])+': <bdi>'+escape(country_ui_label(destination,lang) if destination else copy["unconfirmed"])+'</bdi></small>'+europe.compact_shipping_html(shipping_quote(o),lang))
+        hold_notice=rockbros_stock_guard.status_text(o,lang)
+        if hold_notice:
+            parts.append('<small class="stock-hold" role="status">'+escape(hold_notice)+'</small>')
         if affiliate_pilot_enabled() and not eligible:
             parts.append('<small><strong>'+escape(page_copy["preview_badge"])+'</strong></small>')
         if eligible:
@@ -1892,7 +1902,7 @@ def public_catalog(offers=None, *, category_section=""):
             parts.append('<a class="detail-link" href="'+product_path(o)+'">Produktdetails / Details</a><div class="card-actions"><button type="button" class="save-product" aria-pressed="false">♡ Merken</button><label><input type="checkbox" class="compare-check"> Vergleichen</label></div>')
             if affiliate_purchase_allowed(o):
                 parts.append('<small>Werbung · Kauf beim Händler</small><a class="live-buy" href="'+product_path(o)+'">Jetzt kaufen</a>')
-            elif live:
+            elif live and not rockbros_stock_guard.blocked(o):
                 parts.append('<a class="live-buy" href="'+escape(o["url"],quote=True)+'" target="_blank" rel="sponsored noopener noreferrer">Zum Händler · Werbung</a>')
             else:
                 parts.append('<small>Produktvorschau · Kauf noch nicht freigeschaltet</small>')
@@ -2322,7 +2332,7 @@ def product_search_metadata(o):
     checked=catalog_timestamp(o.get("checked_at"))
     now=datetime.now(timezone.utc)
     price=o.get("price_cents")
-    if checked and now-timedelta(hours=24)<=checked<=now+timedelta(minutes=5) and o.get("currency") in (INTERNATIONAL_CURRENCIES|{"EUR"}) and type(price) is int and 0<price<=100000000:
+    if not rockbros_stock_guard.blocked(o) and checked and now-timedelta(hours=24)<=checked<=now+timedelta(minutes=5) and o.get("currency") in (INTERNATIONAL_CURRENCIES|{"EUR"}) and type(price) is int and 0<price<=100000000:
         data["offers"] = {
             "@type": "Offer", "priceCurrency": o["currency"],
             "price": format(Decimal(price) / 100, ".2f"),
@@ -2411,7 +2421,7 @@ def shipping_summary(o):
     from html import escape
     money=lambda amount: offer_money(o,amount)
     q=shipping_quote(o)
-    stock="Auf Lager (laut Händlerdaten)" if o.get("stock_status")=="in_stock" else "Beim Händler prüfen"
+    stock=rockbros_stock_guard.status_text(o,"de") or ("Auf Lager (laut Händlerdaten)" if o.get("stock_status")=="in_stock" else "Beim Händler prüfen")
     carrier=escape(verified_text(o.get("shipping_method"),80)) or "Beim Händler wählen"
     delivery=escape(verified_text(o.get("delivery_time"),80)) or "Noch nicht angegeben"
     rockbros=o.get("merchant_id")=="122456" and o.get("market")=="DE" and o.get("currency")=="EUR"
@@ -2448,6 +2458,7 @@ def verified_offer_costs(o, catalogue, include_summary=True):
     same={}
     if gtin_ok(g):
         for p in catalogue:
+            if rockbros_stock_guard.blocked(p): continue
             pg=p.get("gtin","")
             if not gtin_ok(pg) or pg.zfill(14)!=g.zfill(14) or p.get("market")!=o.get("market") or p.get("currency")!=o.get("currency"): continue
             seller=" ".join(p["shop"].casefold().split())
@@ -3210,7 +3221,7 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     parts.append('<p class="price"><bdi>'+safe(money(o["price_cents"]))+'</bdi></p><p class="offer-note"><small>'+safe(d["stamp"])+': <bdi>'+safe(price_date)+'</bdi></small></p>')
     if o.get("gtin"): parts.append('<p>GTIN: <bdi>'+safe(o["gtin"])+'</bdi></p>')
     parts.append('<section class="shipping-summary" aria-label="'+safe(d["shipping"])+'"><h2>'+safe(d["shipping"])+'</h2>'+europe.compact_shipping_html(q,lang))
-    stock=d["stock"] if o.get("stock_status")=="in_stock" else card["confirm"]
+    stock=rockbros_stock_guard.status_text(o,lang) or (d["stock"] if o.get("stock_status")=="in_stock" else card["confirm"])
     destination=country_ui_label(country,lang) if country else d["unknown"]
     if delivery and country!=delivery: destination=country_ui_label(delivery,lang)+" · "+d["unknown"]
     parts.append('<dl>')
@@ -3231,7 +3242,7 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
         consent=safe(opt_in);declined=safe(opt_out)
         locale_note="" if language_matched else ('<p class="retailer-language-note">'+safe(_ROCKBROS_AS160_LANG_NOTE.get(lang,_RETAILER_LANGUAGE_NOTE[lang]) if known_rockbros else _RETAILER_LANGUAGE_NOTE[lang])+'</p>')
         parts.append('<section aria-label="'+safe(d["partner"])+'" class="affiliate-choice"><div class="affiliate-disclosure"><span class="affiliate-kicker">'+safe(CATALOG_PAGE_I18N[lang]["ad_badge"])+'</span><h2>'+safe(d["selected"])+'</h2><p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p></div><div class="affiliate-actions"><a class="buy" href="'+declined+'" rel="sponsored nofollow noopener noreferrer" target="_blank" data-opt-in-url="'+consent+'" id="affiliate-offer-link" data-ac-awin-offer="" data-opt-out-url="'+declined+'">'+safe(d["offer"])+' →</a>'+locale_note+'</div></section>')
-    elif commercial_ready() and (not delivery or country==delivery):
+    elif commercial_ready() and not rockbros_stock_guard.blocked(o) and (not delivery or country==delivery):
         parts.append('<p>'+safe(d["affiliate"].format(shop=o["shop"]))+'</p><a class="buy" href="'+safe(o["url"])+'" rel="sponsored noopener noreferrer" target="_blank">'+safe(d["offer"])+' →</a>')
     else:
         parts.append('<p>'+safe(d["preview"])+'</p>')
@@ -3254,6 +3265,7 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     same={}; g=o.get("gtin","")
     if gtin_ok(g):
         for item in compare_catalogue:
+            if rockbros_stock_guard.blocked(item): continue
             pg=item.get("gtin","")
             if not gtin_ok(pg) or pg.zfill(14)!=g.zfill(14) or item.get("market")!=o.get("market") or item.get("currency")!=o.get("currency"): continue
             if delivery and verified_delivery_country(item)!=delivery: continue
@@ -3281,6 +3293,20 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     structured=dict(o,title=name,supplier_description=description)
     return ''.join(parts).replace("</head>",product_search_metadata(structured)+"</head>",1).encode()
 
+def unavailable_known_product_page(lang="de"):
+    """Existing public exact URL only, without a live offer/price or partner link."""
+    from html import escape
+    lang=lang if lang in europe.LANGS else "de"
+    direction="rtl" if lang=="ar" else "ltr"
+    canonical=PUBLIC_URL.rstrip("/")+rockbros_stock_guard.ARCHIVE_PATH
+    title=europe.localized_product_title(rockbros_stock_guard.ARCHIVE_TITLE,lang)
+    data={"@context":"https://schema.org","@type":"Product","name":title,"url":canonical,"brand":{"@type":"Brand","name":"Qunature"},"gtin":rockbros_stock_guard.ARCHIVE_GTIN}
+    structured=json.dumps(data,ensure_ascii=True).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    safe=lambda x:escape(x,quote=True)
+    label=CATALOG_PAGE_I18N[lang]["all_catalog"]
+    return ('<!doctype html><html lang="'+lang+'" dir="'+direction+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow,max-image-preview:large"><title>'+safe(title)+' | AC GlobalShop</title><link rel="canonical" href="'+safe(canonical)+'"><script type="application/ld+json">'+structured+'</script><style>'+PRODUCT_DETAIL_CSS+'</style></head><body><main><nav><a href="/">AC GlobalShop</a></nav><h1>'+safe(title)+'</h1><p>GTIN: '+rockbros_stock_guard.ARCHIVE_GTIN+'</p><p role="status">'+safe(rockbros_stock_guard.archive_text(lang))+'</p><p><a href="'+safe(localized_detail_href("/produkte",lang))+'">'+safe(label)+' →</a></p></main></body></html>').encode()
+
+
 def public_product_page(o, catalogue=None, comparable=None,lang="de",delivery=""):
     if lang in europe.DETAIL_I18N: return localized_product_detail(o,catalogue,comparable,lang,delivery)
     from html import escape
@@ -3304,7 +3330,7 @@ def public_product_page(o, catalogue=None, comparable=None,lang="de",delivery=""
     if o.get("gtin"): parts.append('<p>GTIN: '+escape(o["gtin"])+'</p>')
     parts.append(shipping_summary(o))
     if affiliate_purchase_allowed(o) and (not delivery or verified_delivery_country(o)==delivery): parts.append(affiliate_choice_html(o))
-    elif commercial_ready() and (not delivery or verified_delivery_country(o)==delivery): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
+    elif commercial_ready() and not rockbros_stock_guard.blocked(o) and (not delivery or verified_delivery_country(o)==delivery): parts.append('<a class="buy" href="'+escape(o["url"],quote=True)+'" rel="sponsored noopener noreferrer" target="_blank">Zum Händler · Werbung</a><p>Bei einem qualifizierten Kauf können wir eine Provision erhalten.</p>')
     else:
         parts.append('<p><strong>Produktvorschau:</strong> Dieses Angebot dient aktuell zur Information. Ein Partnerlink zum Kauf ist noch nicht verfügbar.</p>')
         parts.append(offer_update_notice(o,"de",delivery))
@@ -3346,7 +3372,7 @@ def marketing_drafts():
     if commercial_ready():
         for o in approved_offers()[:3]:
             # Unknown shipping is not an all-in price.
-            if scoped_shipping_cents(o) is None: continue
+            if rockbros_stock_guard.blocked(o) or scoped_shipping_cents(o) is None: continue
             total=(o["price_cents"]+scoped_shipping_cents(o))/100
             offers.append({"title":o["title"],"caption_de":"Werbung / Affiliate-Link: "+o["title"]+" – Gesamtpreis "+format(total,".2f")+" EUR ("+shipping_destination(o)+") bei "+o["shop"]+". Stand: "+o["checked_at"]+". Preis und Verfügbarkeit können sich ändern. "+o["url"],"source_checked_at":o["checked_at"]})
     return {"state":"draft_only","publication":"not_connected","launch_copy":general,"offer_drafts":offers}
@@ -3630,6 +3656,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_body(503,b"Catalog synchronizing",extra={"Retry-After":"60"})
                 if sync_status().get("networks",{}).get("awin",{}).get("state")=="error":
                     return self.send_body(503,b"Catalog temporarily unavailable",extra={"Retry-After":"300"})
+                if (path==rockbros_stock_guard.ARCHIVE_PATH and _first_sync_complete.is_set()
+                        and sync_status().get("networks",{}).get("awin",{}).get("state")=="ok"
+                        and os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured()
+                        and (study_mode() and preview_legal_ready() or commercial_ready())):
+                    try: archive_lang=catalog_language(parse_qs(urlsplit(self.path).query,max_num_fields=8))
+                    except ValueError: archive_lang="de"
+                    return self.send_body(200,unavailable_known_product_page(archive_lang),"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
                 if study_mode():
                     return self.send_body(404,kaufhilfe.gone(),"text/html; charset=utf-8",{"X-Robots-Tag":"noindex, follow"})
                 return self.send_body(404,b"Product unavailable")

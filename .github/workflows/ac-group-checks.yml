@@ -37,7 +37,7 @@ jobs:
         run: python3 -m unittest test_server -q
       - name: Run bounded catalog, market, legal and guide regression tests
         # Local fixture tests; no production credentials or uptime keepalive probes.
-        run: python3 -m unittest test_match test_international test_catalog_bounded test_preview_legal test_kaufhilfe -q
+        run: python3 -m unittest test_match test_international test_catalog_bounded test_preview_legal test_kaufhilfe test_rockbros_stock_guard -q
 
       - name: Verify responsive shipping and consent layout (offline)
         run: python3 -m unittest test_shipping_layout -v
