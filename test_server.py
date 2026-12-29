@@ -708,6 +708,54 @@ class StartupPartnerTests(unittest.TestCase):
         data=dict(merchant_id="122456",_member=True,offer_id="122456:123",shop="ROCKBROS",title="Glove",url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p=123")
         data.update(overrides)
         return offer(**data)
+    def test_home_pilot_pruning_matches_full_catalogue_and_getgoods_hold(self):
+        def member(i,**extra):
+            m=extra.get("merchant_id","122456")
+            data=dict(gtin="",offer_id=m+":"+str(i),title="Rennrad Lenkertasche "+str(i),
+                      url="https://www.awin1.com/pclick.php?a=3184717&m="+m+"&p="+str(i))
+            data.update(extra)
+            return self.member(**data)
+        valid=member(8001)
+        held=member(8002,merchant_id="17430",market="AT",shop="getgoods DE")
+        rows=[valid,dict(valid),held,member(8003,_member=False),
+              member(8004,market="FR"),member(8005,market="US",currency="USD"),
+              member(8006,checked_at=(datetime.now(timezone.utc)-timedelta(hours=25)).isoformat()),
+              member(8007,url="https://invalid.example/"),member(8008,price_cents=0),
+              member(8009,market=["DE"]),member(8010,gtin="8581702384916")]
+        with patch.dict(os.environ,self.config(),clear=True),patch.object(s,"_GETGOODS_ACCESS_HOLD",True):
+            s._sync_rows["awin"]=rows;s._first_sync_complete.set()
+            full=s.approved_offers();all_currencies=s.approved_offers(scope="all")
+            fast=s.approved_offers(pilot_home=True)
+            expected=s.eligible_catalog_offers(all_currencies)
+            self.assertEqual(fast[:1],full[:1])
+            self.assertEqual(s.eligible_catalog_offers(fast),expected)
+            self.assertEqual(s.eligible_department_counts(fast),s.eligible_department_counts(all_currencies))
+            self.assertEqual(len(expected),1)
+            self.assertFalse(any(o["merchant_id"]=="17430" for o in fast))
+            with patch.dict(os.environ,{"AC_AFFILIATE_PILOT_APPROVED":""}):
+                self.assertEqual(s.approved_offers(pilot_home=True),s.approved_offers())
+                self.assertFalse(s.eligible_catalog_offers(s.approved_offers(pilot_home=True)))
+
+    def test_home_pilot_above_display_bound_retains_first_n_and_all_counts(self):
+        # The production bound is 10,000; a reduced bound keeps CI inexpensive
+        # while exercising exactly the same branch and pre-filter slice.
+        rows=[self.member(merchant_id="17430",market="AT",shop="getgoods DE",
+                    gtin="",offer_id="17430:"+str(i),price_cents=100+i,
+                    url="https://www.awin1.com/pclick.php?a=3184717&m=17430&p="+str(i))
+              for i in range(1,6)]
+        rows.append(self.member(gtin="",offer_id="122456:999",price_cents=2000,
+                    url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p=999"))
+        with patch.dict(os.environ,self.config(),clear=True),patch.object(s,"PUBLIC_CATALOG_LIMIT",5),patch.object(s,"_GETGOODS_ACCESS_HOLD",True):
+            s._sync_rows["awin"]=rows;s._first_sync_complete.set()
+            full=s.approved_offers()
+            fast=s.approved_offers(pilot_home=True)
+            self.assertEqual(fast,full)
+            self.assertFalse(s.eligible_catalog_offers(fast[:5]))
+            self.assertEqual(len(s.eligible_catalog_offers(fast)),1)
+            home=s.study_catalog_landing().decode()
+            self.assertIn('0 Produkte',home)
+            self.assertIn('1 Angebote',home)
+
     def test_department_groups_are_exact_unique_eligible_and_filterable(self):
         import re
         def member(i,title,category="sports",**extra):

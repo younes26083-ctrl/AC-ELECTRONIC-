@@ -874,7 +874,7 @@ def sync_worker():
                 print("owner_research_error", type(error).__name__, flush=True)
         time.sleep(max(60,SYNC_SECONDS-(time.monotonic()-cycle_start)))
 
-def approved_offers(query="",scope="eur"):
+def approved_offers(query="",scope="eur",*,pilot_home=False):
     # This preview accepts only owner-reviewed, authorized feed snapshots.
     # No scraping, automatic enrollment, or external requests occur here.
     if os.getenv("AC_CATALOG_APPROVED")!="yes": return []
@@ -891,8 +891,22 @@ def approved_offers(query="",scope="eur"):
     now=datetime.now(timezone.utc)
     found=[]
     require_member=auto and commercial_ready()
-    for o in rows[:PUBLIC_CATALOG_LIMIT+INTERNATIONAL_LIMIT]:
+    rows=rows[:PUBLIC_CATALOG_LIMIT+INTERNATIONAL_LIMIT]
+    # Home in pilot mode only displays authorized EUR partner rows. When the
+    # raw EUR count is within the existing pre-filter display bound, removing
+    # impossible candidates cannot alter the sorted first-N semantics. Above
+    # that bound retain the original full EUR normalization. No persistent
+    # cache: membership, timestamps, link validation and stock gates run again
+    # on every request and source generation.
+    prune_pilot_home=(pilot_home and scope=="eur" and not query
+        and affiliate_pilot_enabled()
+        and sum(isinstance(o,dict) and o.get("currency")=="EUR" for o in rows)<=PUBLIC_CATALOG_LIMIT)
+    for o in rows:
         if not isinstance(o,dict): continue
+        if prune_pilot_home and (id(o) not in live_row_ids or o.get("_member") is not True
+            or (str(o.get("merchant_id","")),str(o.get("market",""))) not in _AFFILIATE_PILOT_PARTNERS
+            or o.get("currency")!="EUR" or getgoods_access_blocked(o)):
+            continue
         if require_member and not o.get("_member"): continue
         # Automatic mode uses only live rows returned by the authenticated directory, never manual snapshots.
         if auto and not re.fullmatch(r"[A-Z]{2}",str(o.get("market",""))): continue
@@ -1864,7 +1878,8 @@ def public_catalog_sample(offers):
 def localized_storefront_data():
     # Exact same active-gate group counts and representative home catalog as
     # German landing. Cache-only approved_offers; no network fetch or tracking.
-    eligible=eligible_catalog_offers(approved_offers(scope="all"))
+    catalogue=approved_offers(pilot_home=True)
+    eligible=eligible_catalog_offers(catalogue)
     counts={}
     for o in eligible:
         key=catalog_group(o)
@@ -1874,7 +1889,7 @@ def localized_storefront_data():
                  crop=CATEGORY_PHOTO_CROPS[k][0] if asset_exists and k in CATEGORY_PHOTO_CROPS else "")
             for k,n in sorted(counts.items(),key=lambda pair:(-pair[1],pair[0]))]
     # Same source, EUR scope and pre-filter bounded snapshot as study homepage.
-    home=[o for o in approved_offers()[:PUBLIC_CATALOG_LIMIT] if affiliate_purchase_allowed(o)]
+    home=[o for o in catalogue[:PUBLIC_CATALOG_LIMIT] if affiliate_purchase_allowed(o)]
     sample,total=public_catalog_sample(home)
     products=[]
     for o in sample:
@@ -2067,9 +2082,9 @@ def offer_illustrations(offers):
 
 def public_landing():
     from html import escape
-    offers=approved_offers()
-    if affiliate_pilot_enabled():
-        offers=[o for o in offers if affiliate_purchase_allowed(o)]
+    pilot=affiliate_pilot_enabled()
+    catalogue=approved_offers(pilot_home=True) if pilot else approved_offers()
+    offers=[o for o in catalogue if affiliate_purchase_allowed(o)] if pilot else catalogue
     offers=offers[:PUBLIC_CATALOG_LIMIT]
     live=commercial_ready()
     cats={}
@@ -2080,7 +2095,7 @@ def public_landing():
     nav='<a href="#produkte" data-department="all">Alle Produkte</a>'+''.join('<a href="#produkte" data-department="'+escape(k,quote=True)+'">'+escape(label(k))+'</a>' for k in sorted(cats))
     hero=homepage_illustration()
     if affiliate_pilot_enabled():
-        groups=eligible_department_counts(approved_offers(scope="all"))
+        groups=eligible_department_counts(catalogue)
         nav=pilot_department_nav(groups)
         tiles=department_cards((),pilot=True,groups=groups)
     else:
@@ -2092,7 +2107,7 @@ def public_landing():
     page+='<div class="trustline"><div><strong>Originale Händlerdaten</strong><span>Produkte &amp; Preise aus den Datenfeeds</span></div><div><strong>Internationale Auswahl</strong><span>Mehrere Händler und Märkte</span></div><div><strong>Transparent vergleichen</strong><span>Versand und Zielmarkt beachten</span></div></div>'
     if affiliate_pilot_enabled(): page+='<aside class="editorial-note">Ausgewählte Partnerangebote: Kauf beim Händler. Andere Produkte bleiben Vorschau.</aside>'
     elif not live: page+='<aside class="editorial-note">Produktvorschau · Kaufvermittlung nach kommerzieller Freischaltung. In Vorbereitung sind ausschließlich die Kauf- und Provisionsfunktionen.</aside>'
-    page+=public_catalog(category_section=category_section)+international_catalog_link() if affiliate_pilot_enabled() else category_section+international_catalog_link()+public_catalog()
+    page+=public_catalog(catalogue,category_section=category_section)+international_catalog_link() if pilot else category_section+international_catalog_link()+public_catalog()
     if affiliate_pilot_enabled(): page+=secondary_shop_resources()+'<details class="shop-secondary"><summary>Weitere Rechner, Kaufberatung und Projektfilme</summary>'
     page+='<section class="utility-zone"><h2>Hilfreich vor dem Kauf</h2><p>Vergleiche den Gesamtpreis einschließlich Versand und nutze unsere Einkaufshilfen.</p>'+APP_PANEL+'</section>'
     # Keep legacy project films accessible in a secondary section; no distracting old ads in the hero.
@@ -2118,8 +2133,9 @@ def public_landing():
 def study_catalog_landing():
     """Public, read-only preview using approved feed rows; study and payment locks stay active."""
     from html import escape
-    all_offers=approved_offers()[:PUBLIC_CATALOG_LIMIT]
     pilot=affiliate_pilot_enabled()
+    catalogue=approved_offers(pilot_home=True) if pilot else approved_offers()
+    all_offers=catalogue[:PUBLIC_CATALOG_LIMIT]
     offers=[o for o in all_offers if affiliate_purchase_allowed(o)] if pilot else all_offers
     if not all_offers and not pilot:
         fallback=study_info_page()
@@ -2133,7 +2149,7 @@ def study_catalog_landing():
     def label(k): return CATEGORY_NAMES.get(k,k).split(" / ")[0]
     nav='<a href="#produkte" data-department="all">Alle Produkte</a>'+''.join('<a href="#produkte" data-department="'+escape(k,quote=True)+'">'+escape(label(k))+'</a>' for k in sorted(cats))
     if pilot:
-        groups=eligible_department_counts(approved_offers(scope="all"))
+        groups=eligible_department_counts(catalogue)
         nav=pilot_department_nav(groups)
         tiles=department_cards((),pilot=True,groups=groups)
     else:
