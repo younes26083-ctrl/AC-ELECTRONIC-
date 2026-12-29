@@ -3339,6 +3339,69 @@ def localized_product_detail(o,catalogue,comparable,lang,delivery=""):
     structured=dict(o,title=name,supplier_description=description)
     return ''.join(parts).replace("</head>",product_search_metadata(structured)+"</head>",1).encode()
 
+# Exact historical HTTP-200 AC product identities, verified 2026-12-29
+# against Wera article/GTIN and the reviewed ten-language registry.
+# Only a missing current row may use this identity-only archive. No prices,
+# images, links, purchase permission, additional sitemap entries or feed data.
+_GETGOODS_WERA_ARCHIVE={
+    "/product/20e4924317a234049dd92f79":("4013288173010","05003760001"),
+    "/product/43a6527ee2a3d86681b42309":("4013288173027","05003765001"),
+    "/product/c54ae796b212a62ec16794d4":("4013288210258","05004500001"),
+    "/product/508f0e46fafda6c973f8f7ac":("4013288210241","05004502001"),
+    "/product/c9879f7a45ae36bca9b50baa":("4013288210265","05004503001"),
+    "/product/c96c7851f4c75f50af55ec7d":("4013288210272","05004504001"),
+    "/product/57170cfb75c24ba3841b2dbd":("4013288210289","05004505001"),
+    "/product/c18bd44689484f89a99857ff":("4013288210319","05004508001"),
+    "/product/677df97f9af72ea05e52120b":("4013288210326","05004509001"),
+    "/product/fc6c879f41ee32904665058a":("4013288210425","05004534001"),
+    "/product/d0f044208fbbfb3d2af37012":("4013288210456","05004537001"),
+    "/product/bc91851b0f31355b6e14f8a0":("4013288210463","05004538001"),
+    "/product/6777d68ea0cb7b6c253e5043":("4013288210470","05004539001"),
+    "/product/77213ca9a6b634ce0f472451":("4013288210487","05004540001"),
+    "/product/015029b0d397daec471de8c6":("4013288210586","05004552001"),
+    "/product/69b664c1715b893fd67fb419":("4013288210616","05004555001"),
+    "/product/d83950e69bc017fda00ccbcd":("4013288184696","05020064001"),
+    "/product/1325a309d884cfe612e43436":("4013288183910","05020066001"),
+    "/product/29a77f887bed839f147558ef":("4013288184702","05020068001"),
+    "/product/7a4e22454dc0fbfa6f507a0d":("4013288210647","05004558001"),
+}
+_GETGOODS_WERA_ARCHIVE_NOTICE={
+ "de":"Für dieses Produkt liegt derzeit kein bestätigtes Händlerangebot vor. Preis, Lieferung und Kauf sind derzeit nicht verfügbar.",
+ "en":"There is currently no confirmed retailer offer for this product. Price, delivery and purchase are currently unavailable.",
+ "fr":"Aucune offre marchande n’est actuellement confirmée pour ce produit. Le prix, la livraison et l’achat sont indisponibles.",
+ "es":"Actualmente no hay una oferta comercial confirmada para este producto. El precio, la entrega y la compra no están disponibles.",
+ "it":"Al momento non è confermata alcuna offerta commerciale per questo prodotto. Prezzo, consegna e acquisto non sono disponibili.",
+ "nl":"Er is momenteel geen bevestigd winkelaanbod voor dit product. Prijs, levering en aankoop zijn momenteel niet beschikbaar.",
+ "pl":"Obecnie nie ma potwierdzonej oferty sprzedawcy dla tego produktu. Cena, dostawa i zakup są niedostępne.",
+ "pt":"Não existe atualmente uma oferta confirmada de um comerciante para este produto. Preço, entrega e compra estão indisponíveis.",
+ "ar":"لا يوجد حالياً عرض مؤكد من التاجر لهذا المنتج. السعر والتوصيل والشراء غير متاحة حالياً.",
+ "hi":"इस उत्पाद के लिए फिलहाल किसी विक्रेता का पुष्ट ऑफ़र नहीं है। मूल्य, डिलीवरी और खरीद अभी उपलब्ध नहीं हैं."
+}
+
+def unavailable_getgoods_wera_page(path,lang="de",delivery=""):
+    from html import escape
+    known=_GETGOODS_WERA_ARCHIVE.get(path)
+    if known is None: return None
+    gtin,part=known
+    # The historical identity must still match the precise public path
+    # and the existing reviewed German source title.
+    if not gtin_ok(gtin) or product_path({"market":"AT","gtin":gtin,"shop":"getgoods DE","currency":"EUR"})!=path: return None
+    family=europe.CARD_LABEL_FAMILIES.get("wera-at-verified20-"+part)
+    if not family or len(family)!=len(europe.CARD_LABEL_LANGS): return None
+    original=family[europe.CARD_LABEL_LANGS.index("de")]
+    if part not in original or not original.startswith("Wera "): return None
+    lang=lang if lang in europe.LANGS else "de"
+    direction="rtl" if lang=="ar" else "ltr"
+    canonical=PUBLIC_URL.rstrip("/")+path
+    title=europe.localized_product_title(original,lang)
+    data={"@context":"https://schema.org","@type":"Product","name":title,
+          "url":canonical,"brand":{"@type":"Brand","name":"Wera"},"gtin":gtin,"mpn":part}
+    structured=json.dumps(data,ensure_ascii=True).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    safe=lambda x:escape(x,quote=True)
+    label=CATALOG_PAGE_I18N[lang]["all_catalog"]
+    return ('<!doctype html><html lang="'+lang+'" dir="'+direction+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow,max-image-preview:large"><title>'+safe(title)+' | AC GlobalShop</title><link rel="canonical" href="'+safe(canonical)+'"><script type="application/ld+json">'+structured+'</script><style>'+PRODUCT_DETAIL_CSS+'</style></head><body><main><nav><a href="'+safe("/"+lang if lang!="de" else "/")+'">AC GlobalShop</a></nav><h1>'+safe(title)+'</h1><p>GTIN: '+safe(gtin)+'</p><p role="status">'+safe(_GETGOODS_WERA_ARCHIVE_NOTICE[lang])+'</p><p><a href="'+safe(localized_detail_href("/produkte",lang,delivery))+'">'+safe(label)+' →</a></p></main></body></html>').encode()
+
+
 def unavailable_known_product_page(lang="de"):
     """Existing public exact URL only, without a live offer/price or partner link."""
     from html import escape
@@ -3695,6 +3758,22 @@ class Handler(BaseHTTPRequestHandler):
             if catalog_pending(timeout=8):
                 return self.send_body(503,b"Catalog synchronizing","text/plain; charset=utf-8",{"Retry-After":"60"})
             available,offer,related,matching=lookup_product(path)
+            # A successful source refresh can temporarily drop a verified
+            # historic Wera identity. Keep its exact page reachable without
+            # restoring the feed row or granting a purchase. A cold/error
+            # sync still returns the existing 503, and current rows win.
+            if (offer is None and path in _GETGOODS_WERA_ARCHIVE
+                    and _first_sync_complete.is_set()
+                    and sync_status().get("networks",{}).get("awin",{}).get("state")=="ok"
+                    and os.getenv("AC_CATALOG_APPROVED")=="yes" and awin_configured()
+                    and (study_mode() and preview_legal_ready() or commercial_ready())):
+                try: archive_params=parse_qs(urlsplit(self.path).query,max_num_fields=8)
+                except ValueError: archive_params={}
+                archive_lang=catalog_language(archive_params)
+                archive_delivery=str(archive_params.get("delivery",[""])[0]).upper()
+                page=unavailable_getgoods_wera_page(path,archive_lang,archive_delivery)
+                if page is not None:
+                    return self.send_body(200,page,"text/html; charset=utf-8",{"X-Robots-Tag":"index, follow, max-image-preview:large"})
             if study_mode() and not available:
                 return self.send_body(503,b"Product preview temporarily unavailable",extra={"Retry-After":"300"})
             if offer is None:

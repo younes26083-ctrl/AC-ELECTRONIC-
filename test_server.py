@@ -756,6 +756,76 @@ class StartupPartnerTests(unittest.TestCase):
             self.assertIn('0 Produkte',home)
             self.assertIn('1 Angebote',home)
 
+    def test_getgoods_wera_exact_missing_archive_http_all_locales(self):
+        import http.client,threading,re
+        from html import escape
+        from urllib.parse import urlencode
+        unchanged=self.member(gtin="8581708543577",title="ROCKBROS AS-160",price_cents=3399)
+        known="/product/20e4924317a234049dd92f79"
+        unknown="/product/"+"f"*24
+        # Prior feed row had a conflicting supplier GTIN: deliberately excluded.
+        held_unverified="/product/ca2b843823dc53e1e8873b0f"
+        self.assertEqual(len(s._GETGOODS_WERA_ARCHIVE),20)
+        self.assertEqual(s._GETGOODS_WERA_ARCHIVE[known],("4013288173010","05003760001"))
+        self.assertNotIn(held_unverified,s._GETGOODS_WERA_ARCHIVE)
+        with patch.dict(os.environ,self.config(),clear=True),patch.object(s,"_GETGOODS_ACCESS_HOLD",True),patch.object(s,"_product_index",None),s.ThreadingHTTPServer(("127.0.0.1",0),s.Handler) as httpd:
+            s._sync_rows["awin"]=[unchanged]
+            s._sync_state["awin"]={"state":"ok"}
+            s._first_sync_complete.set()
+            t=threading.Thread(target=httpd.serve_forever,daemon=True);t.start()
+            client=http.client.HTTPConnection(*httpd.server_address,timeout=10)
+            def get(path):
+                client.request("GET",path);r=client.getresponse();return r.status,r.getheader("X-Robots-Tag"),r.read().decode()
+            try:
+                for path,(gtin,part) in s._GETGOODS_WERA_ARCHIVE.items():
+                    title=s.europe.CARD_LABEL_FAMILIES["wera-at-verified20-"+part][0]
+                    self.assertEqual(s.product_path(dict(market="AT",gtin=gtin,shop="getgoods DE",currency="EUR")),path)
+                    for lang in s.europe.LANGS:
+                        code,robots,body=get(path+"?lang="+lang+"&delivery=AT")
+                        self.assertEqual(code,200,(path,lang))
+                        self.assertEqual(robots,"index, follow, max-image-preview:large")
+                        self.assertIn('<html lang="'+lang+'" dir="'+("rtl" if lang=="ar" else "ltr")+'"',body)
+                        self.assertIn('rel="canonical" href="'+s.PUBLIC_URL.rstrip("/")+path+'"',body)
+                        self.assertIn(s._GETGOODS_WERA_ARCHIVE_NOTICE[lang],body)
+                        self.assertNotIn('id="affiliate-offer-link"',body)
+                        self.assertNotIn("awin1.com",body);self.assertNotIn("<img",body)
+                        self.assertNotIn('class="price"',body);self.assertNotIn('class="buy"',body)
+                        schema=json.loads(re.findall(r'<script type="application/ld\+json">(.*?)</script>',body)[0])
+                        self.assertEqual(schema["gtin"],gtin);self.assertEqual(schema["mpn"],part)
+                        self.assertEqual(schema["name"],s.europe.localized_product_title(title,lang))
+                        self.assertIn("<h1>"+escape(schema["name"],quote=True)+"</h1>",body)
+                        self.assertEqual(schema["url"],s.PUBLIC_URL.rstrip("/")+path)
+                        self.assertNotIn("offers",schema);self.assertNotIn("price",schema);self.assertNotIn("availability",schema)
+                for path in (unknown,held_unverified):
+                    self.assertEqual(get(path+"?lang=ar")[0],404)
+                for path in ("/produkte?buy=1","/produkte?buy=0","/sitemap-urls.xml","/sitemap.xml"):
+                    status,_,body=get(path)
+                    self.assertEqual(status,200)
+                    for archive_path in s._GETGOODS_WERA_ARCHIVE:self.assertNotIn(archive_path,body)
+                self.assertIn('id="affiliate-offer-link"',get(s.product_path(unchanged)+"?lang=ar")[2])
+                # Current verified source row takes priority and stays held.
+                gtin,part=s._GETGOODS_WERA_ARCHIVE[known]
+                current=self.member(gtin=gtin,merchant_id="17430",market="AT",shop="getgoods DE",title=s.europe.CARD_LABEL_FAMILIES["wera-at-verified20-"+part][0],
+                    offer_id="17430:123456",url="https://www.awin1.com/pclick.php?a=3184717&m=17430&p=123456",price_cents=2999,brand="Wera")
+                with patch.dict(s._sync_rows,{"awin":[unchanged,current]}):
+                    code,_,body=get(known+"?lang=ar&delivery=AT")
+                    self.assertEqual(code,200)
+                    self.assertIn(s._GETGOODS_ACCESS_NOTICE["ar"],body)
+                    self.assertNotIn(s._GETGOODS_WERA_ARCHIVE_NOTICE["ar"],body)
+                    self.assertNotIn('id="affiliate-offer-link"',body)
+                # Successful empty generation can still serve exact archive,
+                # while a real cold/error or approval revocation fails closed.
+                with patch.dict(s._sync_rows,{"awin":[]}):
+                    self.assertEqual(get(known+"?lang=ar")[0],200)
+                with patch.dict(s._sync_state,{"awin":{"state":"error"}}):
+                    self.assertEqual(get(known+"?lang=ar")[0],503)
+                with patch.object(s,"catalog_pending",return_value=True):
+                    self.assertEqual(get(known+"?lang=ar")[0],503)
+                with patch.dict(os.environ,{"AC_CATALOG_APPROVED":""}):
+                    self.assertEqual(get(known+"?lang=ar")[0],503)
+            finally:
+                client.close();httpd.shutdown();t.join()
+
     def test_department_groups_are_exact_unique_eligible_and_filterable(self):
         import re
         def member(i,title,category="sports",**extra):
