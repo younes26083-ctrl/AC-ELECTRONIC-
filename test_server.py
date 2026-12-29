@@ -925,6 +925,7 @@ class StartupPartnerTests(unittest.TestCase):
             self.assertEqual(s.awin_consent.decorate(body,lang),body)
             self.assertNotIn('https://www.awin1.com',text)
             self.assertIn('<p>original</p>',text)
+    @patch.object(s, "_GETGOODS_ACCESS_HOLD", False)  # healthy merchant fixture; production hold covered independently
     def test_shipping_summary_uses_only_verified_shipping_data(self):
         row=self.member(merchant_id="17430",market="AT",shop="getgoods DE",shipping_cents=499,shipping_country="AT",delivery_time="3–4 Werktage",stock_status="in_stock",url="https://www.awin1.com/pclick.php?a=3184717&m=17430&p=123")
         with patch.dict(os.environ,self.config(),clear=True):
