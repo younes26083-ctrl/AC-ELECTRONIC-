@@ -52,7 +52,7 @@ class BoundedPreviewTests(unittest.TestCase):
         for i,((path,gtin,raw),labels) in enumerate(s._EXACT_VARIANT_TITLES.items(),500):
             row=fx.member(gtin=gtin,title=raw,brand="ROCKBROS",offer_id="122456:"+str(i),url="https://www.awin1.com/pclick.php?a=3184717&m=122456&p="+str(i))
             self.assertEqual(s.product_path(row),path);self.assertEqual(labels['de'],raw);self.assertEqual(set(labels),set(s.europe.LANGS));rows.append(row)
-        self.assertEqual(len(rows),5)
+        self.assertEqual(len(rows),11)
         ready=threading.Event();ready.set()
         with patch.dict(os.environ,fx.config(),clear=True),patch.dict(s._sync_rows,{'awin':rows}),patch.dict(s._sync_state,{'awin':{'state':'ready'}}),patch.object(s,'_first_sync_complete',ready),patch.object(s,'_product_index',None),patch.object(s.europe,'record'):
             for row in rows:
@@ -60,9 +60,9 @@ class BoundedPreviewTests(unittest.TestCase):
                 for bad in (dict(row,gtin='0000000000000'),dict(row,shop='other'),dict(row,title=row['title']+' changed'),dict(row,merchant_id='17430'),dict(row,market='AT'),dict(row,currency='USD'),dict(row,_member=False),dict(row,checked_at='2020-01-01T00:00:00Z')):
                     self.assertEqual(s.verified_exact_titles(bad),{})
                 for lang,label in labels.items():self.assertEqual(s.localized_offer_title(row,lang),label)
-            coverage=s.compute_title_coverage(rows)['eligible'];self.assertEqual(coverage['unique_products'],5)
+            coverage=s.compute_title_coverage(rows)['eligible'];self.assertEqual(coverage['unique_products'],11)
             for lang in s.europe.LANGS:
-                self.assertEqual(coverage['locales'][lang]['source_language_review' if lang=='de' else 'reviewed_translation'],5)
+                self.assertEqual(coverage['locales'][lang]['source_language_review' if lang=='de' else 'reviewed_translation'],11)
             with s.ThreadingHTTPServer(('127.0.0.1',0),s.Handler) as httpd:
                 threading.Thread(target=httpd.serve_forever,daemon=True).start();c=http.client.HTTPConnection(*httpd.server_address,timeout=5)
                 try:
